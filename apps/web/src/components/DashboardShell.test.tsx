@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { navSectionIcon } from '@/components/ui/nav-icons';
+import { navGroupIcon } from '@/components/ui/nav-icons';
 import { NAV_GROUPS } from '@/lib/nav';
 
 const mockUsePathname = vi.fn(() => '/dashboard');
@@ -28,6 +28,8 @@ import { DashboardShell } from './DashboardShell';
 
 afterEach(() => {
   cleanup();
+  // The folded «Журналы» remember their state between visits.
+  window.localStorage.clear();
   mockUsePathname.mockReturnValue('/dashboard');
   mockUseSearchParams.mockReturnValue(new URLSearchParams());
   mockUseIsMobile.mockReturnValue(false);
@@ -79,14 +81,23 @@ describe('DashboardShell', () => {
     expect(screen.queryByText(/Жалоб в очереди/)).not.toBeInTheDocument();
   });
 
-  it('keeps the operator menu on the signed-in name in the header', () => {
+  it('keeps the operator menu on the signed-in name in the header and adds one to the sidebar footer', async () => {
     renderShell([]);
 
     const header = document.querySelector('header.sticky');
     expect(
       within(header as HTMLElement).getByRole('button', { name: 'Меню пользователя: Alice' }),
     ).toBeInTheDocument();
-    expect(document.querySelector('[data-slot="sidebar-footer"]')).toBeNull();
+    // Spec §3.2: the account menu lives at the foot of the sidebar too.
+    const footer = document.querySelector('[data-slot="sidebar-footer"]') as HTMLElement;
+    fireEvent.click(within(footer).getByRole('button', { name: 'Меню пользователя: Alice' }));
+    expect(await screen.findByRole('menuitem', { name: 'Мой VIP' })).toHaveAttribute('href', '/me');
+    expect(screen.getByRole('menuitem', { name: 'API-токены' })).toHaveAttribute(
+      'href',
+      '/settings/tokens',
+    );
+    expect(screen.getByRole('menuitem', { name: /Тема/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Выйти' })).toBeInTheDocument();
   });
 
   it('switches the document between the night console and the day palette', () => {
@@ -103,34 +114,29 @@ describe('DashboardShell', () => {
     expect(document.cookie).toContain('squad-theme=dark');
   });
 
-  it('gives every nested section an icon, so the collapsed rail is not clipped text', () => {
-    const sections = NAV_GROUPS.flatMap((group) => group.items.filter((item) => item.children));
-    expect(sections.map((section) => section.label)).toEqual([
-      'Статистика',
-      'Разбор',
-      'Панель',
-      'Модерация',
-      'Игра',
-      'Автоматика',
-    ]);
-    for (const section of sections) {
-      expect(navSectionIcon(section.label), section.label).not.toBeNull();
+  it('gives the folded «Журналы» group an icon, so the collapsed rail is not clipped text', () => {
+    const folded = NAV_GROUPS.filter((group) => group.collapsible);
+    expect(folded.map((group) => group.label)).toEqual(['Журналы']);
+    for (const group of folded) {
+      expect(navGroupIcon(group.label), group.label).not.toBeNull();
     }
   });
 
-  it('opens a nested section as a menu of its pages when the sidebar is collapsed', async () => {
+  it('folds «Журналы» by default and opens it as a menu of its pages when the sidebar is collapsed', async () => {
     renderShell([]);
 
-    const expanded = screen.getByRole('button', { name: 'Статистика' });
-    expect(expanded).toHaveTextContent('Статистика');
-    expect(expanded.querySelector('.sr-only')).toBeNull();
+    const expanded = screen.getByRole('button', { name: 'Журналы' });
+    expect(expanded).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: 'Боевой лог' })).not.toBeInTheDocument();
+    fireEvent.click(expanded);
+    expect(screen.getByRole('link', { name: 'Боевой лог' })).toHaveAttribute('href', '/combat-log');
 
     const toggles = screen.getAllByRole('button', { name: 'Боковая панель' });
     const collapse = toggles.at(-1);
     if (!collapse) throw new Error('нет кнопки боковой панели');
     fireEvent.click(collapse);
 
-    const collapsed = screen.getByRole('button', { name: 'Статистика' });
+    const collapsed = screen.getByRole('button', { name: 'Журналы' });
     expect(collapsed.querySelector('svg')).toBeTruthy();
     expect(collapsed.querySelector('span')).toHaveClass('sr-only');
     expect(document.querySelector('[data-slot="sidebar"]')).toHaveAttribute(
@@ -139,14 +145,24 @@ describe('DashboardShell', () => {
     );
 
     fireEvent.click(collapsed);
-    expect(screen.getByRole('menuitem', { name: 'Лидерборды' })).toHaveAttribute(
+    expect(await screen.findByRole('menuitem', { name: 'Журнал событий' })).toHaveAttribute(
       'href',
-      '/leaderboards',
+      '/events',
     );
-    expect(screen.getByRole('menuitem', { name: 'Статистика' })).toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: 'Журнал действий' })).toHaveAttribute(
       'href',
-      '/statistics',
+      '/audit',
     );
+  });
+
+  it('opens «Журналы» by itself while one of its pages is open', () => {
+    mockUsePathname.mockReturnValue('/audit');
+    renderShell([]);
+    expect(screen.getByRole('button', { name: 'Журналы' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(sidebarLink('Журнал действий')).toHaveAttribute('aria-current', 'page');
   });
 
   it('names the open page in the header breadcrumb', () => {
@@ -268,30 +284,50 @@ describe('DashboardShell', () => {
     );
   });
 
-  it('closes the mobile sidebar when a page is chosen and when the route changes', () => {
+  it('gives phones a bottom bar and opens «Ещё» from it and from ☰, closing on a route change', async () => {
     mockUseIsMobile.mockReturnValue(true);
     const view = renderShell(['server:view']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
-    const sheet = () => document.querySelector('[data-slot="sidebar"][data-mobile="true"]');
-    expect(sheet()).toHaveAttribute('data-open');
+    const bar = screen.getByRole('navigation', { name: 'Быстрая навигация' });
+    expect(
+      within(bar)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Панель', 'Серверы', 'Игроки', 'Чат']);
+    expect(within(bar).getByRole('link', { name: 'Панель' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    // Тема — в «Ещё», не в шапке телефона (решение 4a).
+    expect(screen.queryByRole('button', { name: 'Светлая тема' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Статистика' }));
-    expect(sheet()).toHaveAttribute('data-open');
-    expect(screen.getByRole('link', { name: 'Лидерборды' })).toBeInTheDocument();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Ещё' }));
+    const sheet = await screen.findByRole('dialog');
+    expect(within(sheet).getByRole('link', { name: 'Все серверы' })).toHaveAttribute(
+      'href',
+      '/servers',
+    );
+    expect(within(sheet).getByRole('button', { name: 'Светлая тема' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('link', { name: 'Боевой лог' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('link', { name: 'Все серверы' }));
-    expect(sheet()).not.toHaveAttribute('data-open');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
-    expect(sheet()).toHaveAttribute('data-open');
     mockUsePathname.mockReturnValue('/servers');
     view.rerender(
       <DashboardShell permissions={['server:view']} displayName="Alice" groups={NAV_GROUPS}>
         <p>страница</p>
       </DashboardShell>,
     );
-    expect(sheet()).not.toHaveAttribute('data-open');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Открыть меню' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('hands a server page over to the server tabs instead of the global bottom bar', () => {
+    mockUseIsMobile.mockReturnValue(true);
+    mockUsePathname.mockReturnValue('/servers/abc/monitoring');
+    renderShell(['server:view']);
+    expect(screen.queryByRole('navigation', { name: 'Быстрая навигация' })).not.toBeInTheDocument();
   });
 
   it('keeps the server switcher in the narrow trail and drops the parent crumb', () => {

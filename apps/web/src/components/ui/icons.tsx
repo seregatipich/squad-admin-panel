@@ -38,6 +38,7 @@ import {
   LogOut,
   Mail,
   Megaphone,
+  Menu,
   MessageCircleWarning,
   MessageSquare,
   MessagesSquare,
@@ -167,3 +168,4 @@ export const HeartIcon = createIcon(Heart);
 export const MoonIcon = createIcon(Moon);
 export const SunIcon = createIcon(Sun);
 export const PanelLeftIcon = createIcon(PanelLeft);
+export const MenuIcon = createIcon(Menu);

@@ -86,6 +86,8 @@ const BY_HREF: Record<string, Entry> = {
   '/audit': [ClipboardIcon, 'purple'],
   '/logs': [TerminalIcon, 'purple'],
 
+  '/settings': [CogIcon, 'emerald'],
+  '/me': [CrownIcon, 'emerald'],
   '/settings/account': [UserIcon, 'emerald'],
   '/settings/groups': [UsersIcon, 'emerald'],
   '/settings/tokens': [KeyIcon, 'emerald'],
@@ -106,6 +108,10 @@ const BY_HREF: Record<string, Entry> = {
 /** Разделы верхней панели — по русскому `label` группы из `NAV_GROUPS`. */
 const BY_GROUP: Record<string, Entry> = {
   Серверы: [ServerIcon, 'indigo'],
+  Модерация: [ShieldIcon, 'teal'],
+  Аналитика: [BarChartIcon, 'amber'],
+  Журналы: [ClipboardIcon, 'purple'],
+  Система: [CogIcon, 'emerald'],
   Игроки: [UsersIcon, 'teal'],
   Инструменты: [WrenchIcon, 'amber'],
   Сообщество: [HeartIcon, 'pink'],
@@ -124,6 +130,8 @@ const BY_SECTION: Record<string, Entry> = {
   Модерация: [ShieldIcon, 'emerald'],
   Игра: [SwordsIcon, 'emerald'],
   Автоматика: [BoltIcon, 'emerald'],
+  // Свёрнутая группа сайдбара: в рельсе это одна иконка с меню журналов (спека §3.2).
+  Журналы: [ClipboardIcon, 'purple'],
 };
 
 function render(entry: Entry | undefined, className: string, colored: boolean) {

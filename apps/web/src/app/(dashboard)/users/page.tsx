@@ -5,7 +5,7 @@ import { UsersBrowser } from './UsersBrowser';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = pageTitle('nav.administration');
+export const metadata = pageTitle('nav.playerRoles');
 
 /**
  * `/users` — panel-role registry, editable (assign/unassign) with `user:manage_roles`. Gated like `/vips` and `/suspects`:

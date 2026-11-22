@@ -8,11 +8,11 @@
 
 import type { TranslationKey } from '@/i18n/translate';
 import { t } from '@/i18n/translate';
-import { isNavHrefActive, NAV_GROUPS, type NavGroup } from '@/lib/nav';
+import { isNavHrefActive, NAV_ALL, type NavGroup } from '@/lib/nav';
 
 /**
  * Section roots that are real pages. Other groups are labels only: linking
- * «Инструменты» at the first child would pretend statistics is the section.
+ * «Аналитика» at the first child would pretend statistics is the section.
  */
 const GROUP_ROOT: Partial<Record<string, string>> = {
   'nav.group.servers': '/servers',
@@ -118,14 +118,15 @@ function sectionLabel(pathname: string, serverId: string): string | null {
 }
 
 /**
- * Breadcrumb for `pathname`. `groups` is the same tree the sidebar renders.
+ * Breadcrumb for `pathname`. `groups` is the sidebar tree plus the pages that left it
+ * (`NAV_ALL`), so a settings page still reads «Настройки / Автоматика / Discord».
  * `search` is the query string (`server`, without a leading `?`): on
  * `/statistics` a chosen server replaces the tools trail with
  * «Серверы / сервер / Статистика».
  */
 export function shellTrail(
   pathname: string,
-  groups: readonly NavGroup[] = NAV_GROUPS,
+  groups: readonly NavGroup[] = NAV_ALL,
   search = '',
 ): ShellTrail {
   const pathServerId = serverIdFromPath(pathname);

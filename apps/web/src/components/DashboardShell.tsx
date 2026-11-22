@@ -32,7 +32,9 @@ import {
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
+  SidebarGroupAction,
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarInset,
@@ -50,18 +52,33 @@ import { TooltipProvider } from '@/components/shadcn/tooltip';
 import { IconButton } from '@/components/ui/Button';
 import {
   ChevronRightIcon,
+  ChevronUpIcon,
+  CrownIcon,
+  KeyIcon,
+  LogoutIcon,
+  MenuIcon,
   MoonIcon,
-  PanelLeftIcon,
+  PlusIcon,
   SearchIcon,
   SunIcon,
+  UserIcon,
 } from '@/components/ui/icons';
-import { navPageIcon, navSectionIcon } from '@/components/ui/nav-icons';
+import { navGroupIcon, navPageIcon, navSectionIcon } from '@/components/ui/nav-icons';
 import { t } from '@/i18n/translate';
 import { openCommandPalette } from '@/lib/commandPalette';
-import { isNavHrefActive, type NavGroup, type NavItem, visibleNavGroups } from '@/lib/nav';
+import {
+  isNavHrefActive,
+  NAV_EXTRA,
+  type NavGroup,
+  type NavItem,
+  visibleNavGroups,
+} from '@/lib/nav';
 import { shellHeaderHeight } from '@/lib/shell-layout';
 import { type ShellCrumb, shellTrail } from '@/lib/shell-trail';
-import { applyTheme, type PanelTheme } from '@/lib/theme';
+import type { PanelTheme } from '@/lib/theme';
+import { useJournalsOpen } from './shell/journals-open';
+import { BOTTOM_NAV_HEIGHT, BottomNav, MoreSheet, showsBottomNav } from './shell/MobileNav';
+import { ShellStateProvider, useShellState } from './shell/shell-state';
 
 function itemLabel(item: NavItem): string {
   return item.labelKey ? t(item.labelKey) : item.label;
@@ -141,14 +158,16 @@ function NestedGroup({
   item,
   pathname,
   hrefs,
+  icon: iconOverride,
 }: {
   item: NavItem;
   pathname: string;
   hrefs: readonly string[];
+  icon?: ReactNode;
 }) {
   const { state, isMobile } = useSidebar();
   const label = itemLabel(item);
-  const icon = navSectionIcon(item.label, 'size-4', false);
+  const icon = iconOverride ?? navSectionIcon(item.label, 'size-4', false);
   const sectionActive =
     item.children?.some((child) => isCurrentPage(pathname, child.href, hrefs)) ?? false;
   const [open, setOpen] = useState(sectionActive);
@@ -207,6 +226,88 @@ function NestedGroup({
   );
 }
 
+/**
+ * A folded sidebar group (spec 4a: «Журналы»): closed by default, open by itself while one of its
+ * pages is open, the operator's choice remembered. In the icon rail it is one icon that opens a
+ * menu of its pages.
+ */
+function CollapsibleNavGroup({
+  group,
+  pathname,
+  hrefs,
+}: {
+  group: NavGroup;
+  pathname: string;
+  hrefs: readonly string[];
+}) {
+  const { state, isMobile } = useSidebar();
+  const label = group.labelKey ? t(group.labelKey) : (group.label ?? '');
+  const active = group.items.some((item) => isCurrentPage(pathname, item.href, hrefs));
+  const [open, setOpen] = useJournalsOpen(active);
+
+  if (state === 'collapsed' && !isMobile) {
+    return (
+      <SidebarGroup>
+        <SidebarGroupContent>
+          <SidebarMenu>
+            <NestedGroup
+              item={{ label, children: group.items }}
+              pathname={pathname}
+              hrefs={hrefs}
+              icon={navGroupIcon(group.label, 'size-4')}
+            />
+          </SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    );
+  }
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="group/collapsible">
+      <SidebarGroup>
+        <SidebarGroupLabel
+          render={<CollapsibleTrigger />}
+          className="w-full cursor-pointer justify-between hover:text-sidebar-foreground"
+        >
+          {label}
+          <ChevronRightIcon className="transition-transform group-data-open/collapsible:rotate-90" />
+        </SidebarGroupLabel>
+        <CollapsibleContent>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {group.items.map((item) => (
+                <PageLink
+                  key={item.href ?? item.label}
+                  item={item}
+                  pathname={pathname}
+                  hrefs={hrefs}
+                />
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
+  );
+}
+
+/** `[+]` beside a group label (spec §3.2: «Серверы» → «Создать сервер»). */
+function GroupAction({ item, pathname }: { item: NavItem; pathname: string }) {
+  const label = itemLabel(item);
+  const active = isNavHrefActive(pathname, item.href);
+  return (
+    <SidebarGroupAction
+      render={<Link href={item.href ?? '#'} />}
+      aria-label={label}
+      title={label}
+      aria-current={active ? 'page' : undefined}
+      className={active ? 'bg-sidebar-accent text-sidebar-accent-foreground' : undefined}
+    >
+      <PlusIcon aria-hidden />
+    </SidebarGroupAction>
+  );
+}
+
 function NavSections({
   groups,
   permissions,
@@ -217,27 +318,32 @@ function NavSections({
   pathname: string;
 }) {
   const visible = visibleNavGroups(groups, permissions);
-  const hrefs = visible.flatMap((group) =>
-    group.items.flatMap((item) =>
+  const hrefs = visible.flatMap((group) => [
+    ...(group.action?.href ? [group.action.href] : []),
+    ...group.items.flatMap((item) =>
       item.children
         ? item.children.flatMap((child) => (child.href ? [child.href] : []))
         : item.href
           ? [item.href]
           : [],
     ),
-  );
+  ]);
 
   return (
-    <nav aria-label={t('nav.mainNav')} className="flex flex-col gap-2">
+    <nav aria-label={t('nav.mainNav')} className="flex flex-col">
       {visible.map((group) => {
         const key = group.label ?? group.items.map((item) => item.href).join('|');
+        if (group.collapsible) {
+          return <CollapsibleNavGroup key={key} group={group} pathname={pathname} hrefs={hrefs} />;
+        }
         return (
-          <SidebarGroup key={key}>
+          <SidebarGroup key={key} className="py-1">
             {group.label ? (
               <SidebarGroupLabel>
                 {group.labelKey ? t(group.labelKey) : group.label}
               </SidebarGroupLabel>
             ) : null}
+            {group.action ? <GroupAction item={group.action} pathname={pathname} /> : null}
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) =>
@@ -285,6 +391,7 @@ function UserMenu({ displayName }: { displayName: string }) {
           <DropdownMenuItem render={<Link href="/settings/tokens" />}>
             {t('nav.tokens')}
           </DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/me" />}>{t('nav.myVip')}</DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void logout()}>{t('nav.logout')}</DropdownMenuItem>
@@ -293,28 +400,100 @@ function UserMenu({ displayName }: { displayName: string }) {
   );
 }
 
-function ThemeToggle({ theme }: { theme: PanelTheme }) {
-  const [current, setCurrent] = useState(theme);
-  const next: PanelTheme = current === 'dark' ? 'light' : 'dark';
+/**
+ * Account menu in the sidebar footer (spec §3.2, mockup nav-sidebar-desktop.png): Аккаунт ·
+ * API-токены · Мой VIP · Тема · Поиск · Выйти. In the icon rail only the avatar is left.
+ */
+function SidebarAccountMenu({ displayName }: { displayName: string }) {
+  const { theme, toggleTheme } = useShellState();
+  const initial = displayName.slice(0, 1).toUpperCase();
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuButton
+                size="lg"
+                tooltip={displayName}
+                aria-label={`${t('nav.userMenu')}: ${displayName}`}
+              />
+            }
+          >
+            <Avatar size="sm">
+              <AvatarFallback>{initial}</AvatarFallback>
+            </Avatar>
+            <span className="min-w-0 flex-1 truncate text-left text-sm">{displayName}</span>
+            <ChevronUpIcon aria-hidden className="ml-auto size-3.5 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="min-w-56">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="truncate">{displayName}</DropdownMenuLabel>
+              <DropdownMenuItem render={<Link href="/settings/account" />}>
+                <UserIcon aria-hidden />
+                {t('nav.account')}
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/settings/tokens" />}>
+                <KeyIcon aria-hidden />
+                {t('nav.tokens')}
+              </DropdownMenuItem>
+              <DropdownMenuItem render={<Link href="/me" />}>
+                <CrownIcon aria-hidden />
+                {t('nav.myVip')}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem closeOnClick={false} onClick={toggleTheme}>
+              {theme === 'dark' ? <MoonIcon aria-hidden /> : <SunIcon aria-hidden />}
+              {t('nav.theme')}
+              <span className="ml-auto text-xs text-muted-foreground">
+                {t(theme === 'dark' ? 'nav.themeDark' : 'nav.themeLight')}
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={openCommandPalette}>
+              <SearchIcon aria-hidden />
+              {t('nav.searchShort')}
+              <span className="ml-auto font-mono text-xs text-muted-foreground">Ctrl K</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => void logout()}>
+              <LogoutIcon aria-hidden />
+              {t('nav.logout')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+function ThemeToggle() {
+  const { theme, toggleTheme } = useShellState();
+  const next: PanelTheme = theme === 'dark' ? 'light' : 'dark';
   return (
     <IconButton
       icon={
-        current === 'dark' ? (
+        theme === 'dark' ? (
           <SunIcon aria-hidden className="size-3.5" />
         ) : (
           <MoonIcon aria-hidden className="size-3.5" />
         )
       }
       label={t(next === 'light' ? 'nav.theme.light' : 'nav.theme.dark')}
-      onClick={() => {
-        applyTheme(next);
-        setCurrent(next);
-      }}
+      onClick={toggleTheme}
     />
   );
 }
 
-function AppSidebar({ permissions, groups }: { permissions: string[]; groups: NavGroup[] }) {
+function AppSidebar({
+  permissions,
+  groups,
+  displayName,
+}: {
+  permissions: string[];
+  groups: NavGroup[];
+  displayName: string;
+}) {
   const pathname = usePathname() ?? '';
   const { setOpenMobile } = useSidebar();
   const seenPath = useRef(pathname);
@@ -332,6 +511,9 @@ function AppSidebar({ permissions, groups }: { permissions: string[]; groups: Na
       <SidebarContent>
         <NavSections groups={groups} permissions={permissions} pathname={pathname} />
       </SidebarContent>
+      <SidebarFooter className="border-t border-sidebar-border">
+        <SidebarAccountMenu displayName={displayName} />
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );
@@ -366,13 +548,14 @@ function Crumbs({ crumbs, pageAtEnd }: { crumbs: ShellCrumb[]; pageAtEnd: boolea
   ));
 }
 
+/** ☰ in the phone header: opens the same «Ещё» sheet as the bottom bar (spec §3.3). */
 function ShellSidebarTrigger() {
-  const { toggleSidebar } = useSidebar();
+  const { setMoreOpen } = useShellState();
   return (
     <IconButton
-      icon={<PanelLeftIcon aria-hidden className="size-3.5" />}
+      icon={<MenuIcon aria-hidden className="size-4" />}
       label={t('nav.openMenu')}
-      onClick={toggleSidebar}
+      onClick={() => setMoreOpen(true)}
       data-sidebar="trigger"
       data-slot="sidebar-trigger"
     />
@@ -461,17 +644,10 @@ function useCompactTrail(): boolean {
   return compact;
 }
 
-function ShellHeader({
-  groups,
-  displayName,
-  theme,
-}: {
-  groups: NavGroup[];
-  displayName: string;
-  theme: PanelTheme;
-}) {
+function ShellHeader({ groups, displayName }: { groups: NavGroup[]; displayName: string }) {
   const pathname = usePathname() ?? '';
-  const trail = shellTrail(pathname, groups, useSearchParams().toString());
+  // Pages that left the sidebar (settings, VIP, creating a server) still get a named trail.
+  const trail = shellTrail(pathname, [...groups, ...NAV_EXTRA], useSearchParams().toString());
   const { isMobile, state } = useSidebar();
   const collapsedRail = !isMobile && state === 'collapsed';
   const compactViewport = useCompactTrail();
@@ -509,7 +685,8 @@ function ShellHeader({
       </Breadcrumb>
       <div className="flex shrink-0 items-center gap-1 pr-1.5 pl-2 sm:pr-4">
         <PanelSearch />
-        <ThemeToggle theme={theme} />
+        {/* На телефоне тема — в «Ещё» (решение 4a): шапке нужны эти 40px. */}
+        {isMobile ? null : <ThemeToggle />}
         <UserMenu displayName={displayName} />
       </div>
     </header>
@@ -545,16 +722,56 @@ export function DashboardShell({
 }) {
   return (
     <TooltipProvider>
-      <SidebarProvider
-        className="flex-col"
-        style={{ '--sidebar-top': shellHeaderHeight } as CSSProperties}
-      >
-        <ShellHeader groups={groups} displayName={displayName} theme={theme} />
-        <div className="flex w-full flex-1">
-          <AppSidebar permissions={permissions} groups={groups} />
-          <SidebarInset className="min-w-0 bg-bg">{children}</SidebarInset>
-        </div>
-      </SidebarProvider>
+      <ShellStateProvider initialTheme={theme}>
+        <SidebarProvider
+          className="flex-col"
+          style={{ '--sidebar-top': shellHeaderHeight } as CSSProperties}
+        >
+          <ShellHeader groups={groups} displayName={displayName} />
+          <div className="flex w-full flex-1">
+            <AppSidebar permissions={permissions} groups={groups} displayName={displayName} />
+            <ShellBody groups={groups} permissions={permissions} displayName={displayName}>
+              {children}
+            </ShellBody>
+          </div>
+        </SidebarProvider>
+      </ShellStateProvider>
     </TooltipProvider>
+  );
+}
+
+/**
+ * The page column. On a phone it reserves room for the bottom bar (`--bottom-nav-h`, also read by
+ * floating bars such as the bulk-actions panel) and carries the bar and the «Ещё» sheet.
+ */
+function ShellBody({
+  groups,
+  permissions,
+  displayName,
+  children,
+}: {
+  groups: NavGroup[];
+  permissions: string[];
+  displayName: string;
+  children: ReactNode;
+}) {
+  const { isMobile } = useSidebar();
+  const pathname = usePathname() ?? '';
+  const bottomNav = isMobile && showsBottomNav(pathname);
+  return (
+    <SidebarInset
+      className={
+        bottomNav
+          ? 'min-w-0 bg-bg pb-[calc(var(--bottom-nav-h)+env(safe-area-inset-bottom))]'
+          : 'min-w-0 bg-bg'
+      }
+      style={{ '--bottom-nav-h': bottomNav ? BOTTOM_NAV_HEIGHT : '0px' } as CSSProperties}
+    >
+      {children}
+      {bottomNav ? <BottomNav permissions={permissions} /> : null}
+      {isMobile ? (
+        <MoreSheet groups={groups} permissions={permissions} displayName={displayName} />
+      ) : null}
+    </SidebarInset>
   );
 }

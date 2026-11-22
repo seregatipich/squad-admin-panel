@@ -4,7 +4,10 @@ import {
   activeNavGroupLabel,
   flattenNavItems,
   isNavHrefActive,
+  NAV_ALL,
+  NAV_EXTRA,
   NAV_GROUPS,
+  SETTINGS_COLUMNS,
   visibleNavGroups,
 } from './nav';
 
@@ -15,7 +18,7 @@ describe('NAV_GROUPS', () => {
     ['/matches', 'events:view'],
     ['/settings/remote-lists', 'config:edit'],
   ])('gates %s on %s, which its API requires', (href, permission) => {
-    const item = flattenNavItems(NAV_GROUPS).find((entry) => entry.href === href);
+    const item = flattenNavItems(NAV_ALL).find((entry) => entry.href === href);
     expect(item?.permission).toBe(permission);
   });
 
@@ -27,8 +30,8 @@ describe('NAV_GROUPS', () => {
     });
   });
 
-  it('has unique hrefs across every group', () => {
-    const hrefs = flattenNavItems(NAV_GROUPS).map((item) => item.href);
+  it('has unique hrefs across every group, the sidebar and the extra pages together', () => {
+    const hrefs = flattenNavItems(NAV_ALL).map((item) => item.href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
@@ -44,31 +47,72 @@ describe('NAV_GROUPS', () => {
     }
   });
 
-  it('gives «Игроки» its own top-bar entry listing every player page in order', () => {
-    const players = NAV_GROUPS.find((group) => group.label === 'Игроки');
-    expect(players?.items.map((item) => item.href)).toEqual([
-      '/all-players',
-      '/suspects',
-      '/banned-names',
-      '/external-bans',
-      '/vips',
-      '/users',
+  it('lays the sidebar out as the redesign spec §3.2 tree', () => {
+    expect(
+      NAV_GROUPS.map((group) => [group.label ?? null, group.items.map((item) => item.href)]),
+    ).toEqual([
+      [null, ['/dashboard']],
+      ['Серверы', ['/servers', '/servers/archive']],
+      [
+        'Модерация',
+        [
+          '/all-players',
+          '/chat',
+          '/suspects',
+          '/moderation/teamkills',
+          '/banned-names',
+          '/external-bans',
+          '/notes',
+        ],
+      ],
+      ['Сообщество', ['/clans', '/users']],
+      ['Аналитика', ['/statistics', '/leaderboards', '/matches']],
+      ['Журналы', ['/combat-log', '/events', '/audit', '/logs']],
+      ['Система', ['/settings']],
     ]);
-    expect(players?.items.find((item) => item.href === '/vips')?.permission).toBe('user:view');
-    expect(players?.items.find((item) => item.href === '/users')?.permission).toBe('user:view');
   });
 
-  it('splits «Инструменты» into the statistics and analysis columns', () => {
-    const tools = NAV_GROUPS.find((group) => group.label === 'Инструменты');
-    expect(tools?.items.map((item) => item.label)).toEqual(['Статистика', 'Разбор']);
-    for (const column of tools?.items ?? []) expect(column.href).toBeUndefined();
-    expect(tools?.items.flatMap((c) => c.children ?? []).map((c) => c.href)).toEqual([
-      '/statistics',
-      '/leaderboards',
-      '/matches',
-      '/combat-log',
-      '/moderation/teamkills',
+  it('uses the renamed labels (spec 4a)', () => {
+    const label = (href: string) =>
+      flattenNavItems(NAV_GROUPS).find((item) => item.href === href)?.label;
+    expect(label('/all-players')).toBe('Игроки');
+    expect(label('/suspects')).toBe('Под наблюдением');
+    expect(label('/banned-names')).toBe('Баны ников');
+    expect(label('/events')).toBe('Журнал событий');
+    expect(label('/users')).toBe('Роли игроков');
+  });
+
+  it('folds only «Журналы» and has no nested sections in the sidebar', () => {
+    expect(NAV_GROUPS.filter((group) => group.collapsible).map((group) => group.label)).toEqual([
+      'Журналы',
     ]);
+    expect(NAV_GROUPS.flatMap((group) => group.items).some((item) => item.children)).toBe(false);
+  });
+
+  it('offers creating a server as the «Серверы» [+], gated on server:install', () => {
+    const servers = NAV_GROUPS.find((group) => group.label === 'Серверы');
+    expect(servers?.action).toMatchObject({ href: '/servers/new', permission: 'server:install' });
+    expect(visibleNavGroups(NAV_GROUPS, ['server:view'])[1]?.action).toBeUndefined();
+    expect(visibleNavGroups(NAV_GROUPS, ['server:view', 'server:install'])[1]?.action?.href).toBe(
+      '/servers/new',
+    );
+  });
+
+  it('keeps the pages that left the sidebar findable in NAV_EXTRA', () => {
+    const extra = flattenNavItems(NAV_EXTRA).map((item) => item.href);
+    expect(extra).toContain('/servers/new');
+    expect(extra).toContain('/vips');
+    expect(extra).toContain('/settings/integrations/discord');
+    expect(flattenNavItems(NAV_EXTRA).find((item) => item.href === '/vips')?.permission).toBe(
+      'user:view',
+    );
+  });
+
+  it('finds «Роли игроков» by «персонал», «администрация» and «VIP», with no «Персонал» entry', () => {
+    const roles = flattenNavItems(NAV_GROUPS).find((item) => item.href === '/users');
+    expect(roles?.permission).toBe('user:view');
+    expect(roles?.keywords).toEqual(['персонал', 'администрация', 'vip']);
+    expect(flattenNavItems(NAV_ALL).some((item) => item.label === 'Персонал')).toBe(false);
   });
 
   it('has no reports entry', () => {
@@ -76,20 +120,18 @@ describe('NAV_GROUPS', () => {
     expect(hrefs).not.toContain('/reports');
   });
 
-  it('splits «Настройки» into the panel, moderation, game and automation columns', () => {
-    const settings = NAV_GROUPS.find((group) => group.label === 'Настройки');
-    expect(settings?.items.map((item) => item.label)).toEqual([
+  it('splits the settings pages into the panel, moderation, game and automation columns', () => {
+    expect(SETTINGS_COLUMNS.map((item) => item.label)).toEqual([
       'Панель',
       'Модерация',
       'Игра',
       'Автоматика',
     ]);
-    for (const column of settings?.items ?? []) expect(column.href).toBeUndefined();
+    for (const column of SETTINGS_COLUMNS) expect(column.href).toBeUndefined();
   });
 
   it('keeps «Модерация» pointing at the moderation/access-control settings pages', () => {
-    const settings = NAV_GROUPS.find((group) => group.label === 'Настройки');
-    const moderation = settings?.items.find((item) => item.label === 'Модерация');
+    const moderation = SETTINGS_COLUMNS.find((item) => item.label === 'Модерация');
     expect(moderation?.children?.map((c) => c.label)).toEqual([
       'Типы меток',
       'Флаги чата',
@@ -101,7 +143,7 @@ describe('NAV_GROUPS', () => {
   });
 
   it('keeps every third-party integration page gated on integration:manage', () => {
-    const integrations = flattenNavItems(NAV_GROUPS).filter((item) =>
+    const integrations = flattenNavItems(NAV_ALL).filter((item) =>
       item.href?.startsWith('/settings/integrations/'),
     );
     expect(integrations.map((item) => item.href)).toEqual([
@@ -111,35 +153,13 @@ describe('NAV_GROUPS', () => {
     for (const item of integrations) expect(item.permission).toBe('integration:manage');
   });
 
-  it('surfaces the servers list and the create-server page the sidebar never linked', () => {
-    const servers = NAV_GROUPS.find((group) => group.label === 'Серверы');
-    expect(servers?.items.map((item) => item.href)).toEqual([
-      '/servers',
-      '/servers/new',
-      '/servers/archive',
-    ]);
-    expect(servers?.items.find((item) => item.href === '/servers/new')?.permission).toBe(
-      'server:install',
-    );
-  });
-
-  it('gives «Сообщество» the clan, event, chat and note pages', () => {
-    const community = NAV_GROUPS.find((group) => group.label === 'Сообщество');
-    expect(community?.items.map((item) => item.href)).toEqual([
-      '/clans',
-      '/events',
-      '/chat',
-      '/notes',
-    ]);
-  });
-
-  it('leaves only «Журнал действий» and «Логи» under «Аудит» — teamkills live under «Инструменты»', () => {
-    const audit = NAV_GROUPS.find((group) => group.label === 'Аудит');
-    expect(audit?.items.map((item) => item.label)).toEqual(['Журнал действий', 'Логи']);
+  it('gives «События» a hint that matches the technical event journal (BUG-8)', () => {
+    const events = flattenNavItems(NAV_GROUPS).find((item) => item.href === '/events');
+    expect(events?.hint).not.toMatch(/ивент|расписан/);
   });
 
   it('reads every label and hint from the Russian dictionary through its key', () => {
-    for (const group of NAV_GROUPS) {
+    for (const group of NAV_ALL) {
       if (group.labelKey) expect(group.label).toBe(ru[group.labelKey]);
       for (const item of group.items) {
         for (const entry of [item, ...(item.children ?? [])]) {
@@ -231,7 +251,7 @@ describe('activeNavGroupLabel', () => {
   it('resolves a nested page to the top-bar entry that owns it', () => {
     expect(activeNavGroupLabel('/servers/01a0/monitoring')).toBe('Серверы');
     expect(activeNavGroupLabel('/settings/integrations/discord')).toBe('Настройки');
-    expect(activeNavGroupLabel('/moderation/teamkills')).toBe('Инструменты');
+    expect(activeNavGroupLabel('/moderation/teamkills')).toBe('Модерация');
     expect(activeNavGroupLabel('/clans/7/roster')).toBe('Сообщество');
   });
 

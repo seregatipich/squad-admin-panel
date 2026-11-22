@@ -2,18 +2,12 @@
 
 import { GroupedList, GroupedRow, PageHeader, Skeleton } from '@/components/ui';
 import { useMe } from '@/lib/me-context';
-import { NAV_GROUPS, type NavItem } from '@/lib/nav';
-
-/**
- * Колонки раздела «Настройки» как в верхней панели. Дерево читается из `lib/nav.ts` и не копируется сюда,
- * чтобы новая страница меню сразу появлялась и на витрине.
- */
-const SETTINGS_COLUMNS: NavItem[] =
-  NAV_GROUPS.find((group) => group.labelKey === 'nav.group.settings')?.items ?? [];
+import { type NavItem, SETTINGS_COLUMNS } from '@/lib/nav';
 
 /**
  * Витрина раздела настроек: собственный экран для `/settings` и место, куда возвращает `PageHeader backHref`.
  * Права те же, что у меню (`permission` — ключ из `GET /api/v1/me`); недоступная страница не показывается.
+ * Колонки (`SETTINGS_COLUMNS`) читаются из `lib/nav.ts`, как и у левого навигатора настроек.
  */
 export default function SettingsIndexPage() {
   const { me } = useMe();

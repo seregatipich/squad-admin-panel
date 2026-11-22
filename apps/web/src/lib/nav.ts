@@ -1,9 +1,9 @@
 /**
  * Single source of truth for the panel's page navigation tree.
  *
- * Shared by {@link DashboardShell} (the sidebar) and {@link CommandPalette}
- * (flattens it into a searchable "Pages" section), so a new page only needs to
- * be added here once.
+ * {@link NAV_GROUPS} is the sidebar (and the mobile «Ещё» sheet); {@link NAV_ALL} adds the pages
+ * that left the sidebar and is what {@link CommandPalette} and the breadcrumb search, so a new page
+ * only needs to be added here once.
  *
  * The tree is read as a sidebar: every {@link NavGroup} is one section. A
  * group with no `label` contributes its items as direct links; a labeled
@@ -30,10 +30,12 @@ export interface NavItem {
   label: string;
   labelKey?: NavLabelKey;
   permission?: string;
-  /** Short gloss rendered under the label inside a dropdown. */
+  /** Short gloss: the second line of a ⌘K result (not shown in the sidebar, spec 4a). */
   hint?: string;
   /** i18n key for {@link hint}. */
   hintKey?: NavLabelKey;
+  /** Extra ⌘K search words: the old names of a merged or renamed page. */
+  keywords?: readonly string[];
   /** When set, the item is a menu column of sub-items rather than a link. */
   children?: NavItem[];
 }
@@ -43,6 +45,13 @@ export interface NavGroup {
   label?: string;
   labelKey?: NavLabelKey;
   items: NavItem[];
+  /**
+   * Folded by default, unfolds by itself while one of its pages is open, and remembers what the
+   * operator chose (spec 4a: «Журналы»).
+   */
+  collapsible?: boolean;
+  /** `[+]` next to the group label: the page that creates an entity of the group. */
+  action?: NavItem;
 }
 
 /** {@link NavItem} as written below: the texts come from the dictionary. */
@@ -55,26 +64,35 @@ type RawNavItem = Omit<NavItem, 'label' | 'labelKey' | 'hint' | 'children'> & {
 interface RawNavGroup {
   labelKey?: NavLabelKey;
   items: RawNavItem[];
+  collapsible?: boolean;
+  action?: RawNavItem;
 }
 
+const CREATE_SERVER: RawNavItem = {
+  href: '/servers/new',
+  labelKey: 'nav.serversNew',
+  hintKey: 'nav.hint.serversNew',
+  permission: 'server:install',
+};
+
+/**
+ * The sidebar, as in the redesign spec §3.2: 16 pages in six groups. Pages that left it (creating
+ * a server, VIP, every `/settings/*` page) live in {@link NAV_EXTRA}, so ⌘K and the breadcrumb
+ * still know them.
+ */
 const RAW_NAV_GROUPS: RawNavGroup[] = [
   {
     items: [{ href: '/dashboard', labelKey: 'nav.dashboard' }],
   },
   {
     labelKey: 'nav.group.servers',
+    action: CREATE_SERVER,
     items: [
       {
         href: '/servers',
         labelKey: 'nav.servers',
         hintKey: 'nav.hint.servers',
         permission: 'server:view',
-      },
-      {
-        href: '/servers/new',
-        labelKey: 'nav.serversNew',
-        hintKey: 'nav.hint.serversNew',
-        permission: 'server:install',
       },
       {
         href: '/servers/archive',
@@ -85,7 +103,7 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
     ],
   },
   {
-    labelKey: 'nav.players',
+    labelKey: 'nav.moderation',
     items: [
       {
         href: '/all-players',
@@ -93,14 +111,26 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         hintKey: 'nav.hint.allPlayers',
       },
       {
+        href: '/chat',
+        labelKey: 'nav.chat',
+        hintKey: 'nav.hint.chat',
+      },
+      {
         href: '/suspects',
         labelKey: 'nav.suspects',
         hintKey: 'nav.hint.suspects',
+        keywords: ['метки'],
+      },
+      {
+        href: '/moderation/teamkills',
+        labelKey: 'nav.teamkills',
+        hintKey: 'nav.hint.teamkills',
       },
       {
         href: '/banned-names',
         labelKey: 'nav.bannedNames',
         hintKey: 'nav.hint.bannedNames',
+        keywords: ['забаненные ники'],
       },
       {
         href: '/external-bans',
@@ -108,58 +138,9 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         hintKey: 'nav.hint.externalBans',
       },
       {
-        href: '/vips',
-        labelKey: 'nav.vips',
-        hintKey: 'nav.hint.vips',
-        permission: 'user:view',
-      },
-      {
-        href: '/users',
-        labelKey: 'nav.administration',
-        hintKey: 'nav.hint.administration',
-        permission: 'user:view',
-      },
-    ],
-  },
-  {
-    labelKey: 'nav.tools',
-    items: [
-      {
-        labelKey: 'nav.statistics',
-        children: [
-          {
-            href: '/statistics',
-            labelKey: 'nav.statistics',
-            hintKey: 'nav.hint.statistics',
-          },
-          {
-            href: '/leaderboards',
-            labelKey: 'nav.leaderboards',
-            hintKey: 'nav.hint.leaderboards',
-          },
-          {
-            href: '/matches',
-            labelKey: 'nav.matches',
-            hintKey: 'nav.hint.matches',
-            // The page reads GET /api/v1/matches, which needs events:view.
-            permission: 'events:view',
-          },
-        ],
-      },
-      {
-        labelKey: 'nav.section.analysis',
-        children: [
-          {
-            href: '/combat-log',
-            labelKey: 'nav.combatLog',
-            hintKey: 'nav.hint.combatLog',
-          },
-          {
-            href: '/moderation/teamkills',
-            labelKey: 'nav.teamkills',
-            hintKey: 'nav.hint.teamkills',
-          },
-        ],
+        href: '/notes',
+        labelKey: 'nav.notes',
+        hintKey: 'nav.hint.notes',
       },
     ],
   },
@@ -172,25 +153,51 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         hintKey: 'nav.hint.clans',
       },
       {
-        href: '/events',
-        labelKey: 'nav.events',
-        hintKey: 'nav.hint.events',
-      },
-      {
-        href: '/chat',
-        labelKey: 'nav.chat',
-        hintKey: 'nav.hint.chat',
-      },
-      {
-        href: '/notes',
-        labelKey: 'nav.notes',
-        hintKey: 'nav.hint.notes',
+        href: '/users',
+        labelKey: 'nav.playerRoles',
+        hintKey: 'nav.hint.playerRoles',
+        permission: 'user:view',
+        // «Персонал» is a segment of this page, not a menu entry (spec §4b.5).
+        keywords: ['персонал', 'администрация', 'vip'],
       },
     ],
   },
   {
-    labelKey: 'nav.group.audit',
+    labelKey: 'nav.group.analytics',
     items: [
+      {
+        href: '/statistics',
+        labelKey: 'nav.statistics',
+        hintKey: 'nav.hint.statistics',
+      },
+      {
+        href: '/leaderboards',
+        labelKey: 'nav.leaderboards',
+        hintKey: 'nav.hint.leaderboards',
+      },
+      {
+        href: '/matches',
+        labelKey: 'nav.matches',
+        hintKey: 'nav.hint.matches',
+        // The page reads GET /api/v1/matches, which needs events:view.
+        permission: 'events:view',
+      },
+    ],
+  },
+  {
+    labelKey: 'nav.group.journals',
+    collapsible: true,
+    items: [
+      {
+        href: '/combat-log',
+        labelKey: 'nav.combatLog',
+        hintKey: 'nav.hint.combatLog',
+      },
+      {
+        href: '/events',
+        labelKey: 'nav.events',
+        hintKey: 'nav.hint.events',
+      },
       {
         href: '/audit',
         labelKey: 'nav.audit',
@@ -205,125 +212,154 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
     ],
   },
   {
-    labelKey: 'nav.group.settings',
+    labelKey: 'nav.group.system',
     items: [
       {
-        labelKey: 'nav.section.panel',
-        children: [
-          {
-            href: '/settings/account',
-            labelKey: 'nav.account',
-            hintKey: 'nav.hint.account',
-          },
-          {
-            href: '/settings/groups',
-            labelKey: 'nav.groups',
-            hintKey: 'nav.hint.groups',
-            permission: 'role:view',
-          },
-          {
-            href: '/settings/tokens',
-            labelKey: 'nav.tokens',
-            hintKey: 'nav.hint.tokens',
-          },
-          {
-            href: '/settings/backup',
-            labelKey: 'nav.backup',
-            hintKey: 'nav.hint.backup',
-            permission: 'host:manage',
-          },
-        ],
-      },
-      {
-        labelKey: 'nav.moderation',
-        children: [
-          {
-            href: '/settings/mark-types',
-            labelKey: 'nav.markTypes',
-            hintKey: 'nav.hint.markTypes',
-            permission: 'role:edit',
-          },
-          {
-            href: '/settings/chat-flags',
-            labelKey: 'nav.chatFlags',
-            hintKey: 'nav.hint.chatFlags',
-            permission: 'role:edit',
-          },
-          {
-            href: '/settings/alt-detection',
-            labelKey: 'nav.altDetection',
-            hintKey: 'nav.hint.altDetection',
-            permission: 'player:view_ips',
-          },
-          {
-            href: '/settings/whitelist',
-            labelKey: 'nav.whitelist',
-            hintKey: 'nav.hint.whitelist',
-            permission: 'whitelist:view',
-          },
-          {
-            href: '/settings/ban-sources',
-            labelKey: 'nav.banSources',
-            hintKey: 'nav.hint.banSources',
-          },
-          {
-            href: '/settings/remote-lists',
-            labelKey: 'nav.remoteLists',
-            hintKey: 'nav.hint.remoteLists',
-            permission: 'config:edit',
-          },
-        ],
-      },
-      {
-        labelKey: 'nav.section.game',
-        children: [
-          {
-            href: '/settings/seasons',
-            labelKey: 'nav.seasons',
-            hintKey: 'nav.hint.seasons',
-            permission: 'role:edit',
-          },
-          {
-            href: '/settings/message-templates',
-            labelKey: 'nav.messageTemplates',
-            hintKey: 'nav.hint.messageTemplates',
-            permission: 'role:edit',
-          },
-        ],
-      },
-      {
-        labelKey: 'nav.section.automation',
-        children: [
-          {
-            href: '/settings/alerts',
-            labelKey: 'nav.alerts',
-            hintKey: 'nav.hint.alerts',
-            // The page reads GET /api/v1/alert-rules, which needs trigger:view.
-            permission: 'trigger:view',
-          },
-          {
-            href: '/settings/automation',
-            labelKey: 'nav.automation',
-            hintKey: 'nav.hint.automation',
-            // The page reads GET /api/v1/automation-rules, which needs trigger:view.
-            permission: 'trigger:view',
-          },
-          {
-            href: '/settings/integrations/discord',
-            labelKey: 'nav.discord',
-            hintKey: 'nav.hint.discord',
-            permission: 'integration:manage',
-          },
-          {
-            href: '/settings/integrations/geoip',
-            labelKey: 'nav.geoip',
-            hintKey: 'nav.hint.geoip',
-            permission: 'integration:manage',
-          },
-        ],
+        href: '/settings',
+        labelKey: 'nav.group.settings',
+        hintKey: 'nav.hint.settings',
       },
     ],
   },
+];
+
+/** Settings pages by column: the `/settings` hub, its left navigator, ⌘K and the breadcrumb. */
+const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
+  {
+    labelKey: 'nav.section.panel',
+    children: [
+      {
+        href: '/settings/account',
+        labelKey: 'nav.account',
+        hintKey: 'nav.hint.account',
+      },
+      {
+        href: '/settings/groups',
+        labelKey: 'nav.groups',
+        hintKey: 'nav.hint.groups',
+        permission: 'role:view',
+      },
+      {
+        href: '/settings/tokens',
+        labelKey: 'nav.tokens',
+        hintKey: 'nav.hint.tokens',
+      },
+      {
+        href: '/settings/backup',
+        labelKey: 'nav.backup',
+        hintKey: 'nav.hint.backup',
+        permission: 'host:manage',
+      },
+    ],
+  },
+  {
+    labelKey: 'nav.moderation',
+    children: [
+      {
+        href: '/settings/mark-types',
+        labelKey: 'nav.markTypes',
+        hintKey: 'nav.hint.markTypes',
+        permission: 'role:edit',
+      },
+      {
+        href: '/settings/chat-flags',
+        labelKey: 'nav.chatFlags',
+        hintKey: 'nav.hint.chatFlags',
+        permission: 'role:edit',
+      },
+      {
+        href: '/settings/alt-detection',
+        labelKey: 'nav.altDetection',
+        hintKey: 'nav.hint.altDetection',
+        permission: 'player:view_ips',
+      },
+      {
+        href: '/settings/whitelist',
+        labelKey: 'nav.whitelist',
+        hintKey: 'nav.hint.whitelist',
+        permission: 'whitelist:view',
+      },
+      {
+        href: '/settings/ban-sources',
+        labelKey: 'nav.banSources',
+        hintKey: 'nav.hint.banSources',
+      },
+      {
+        href: '/settings/remote-lists',
+        labelKey: 'nav.remoteLists',
+        hintKey: 'nav.hint.remoteLists',
+        permission: 'config:edit',
+      },
+    ],
+  },
+  {
+    labelKey: 'nav.section.game',
+    children: [
+      {
+        href: '/settings/seasons',
+        labelKey: 'nav.seasons',
+        hintKey: 'nav.hint.seasons',
+        permission: 'role:edit',
+      },
+      {
+        href: '/settings/message-templates',
+        labelKey: 'nav.messageTemplates',
+        hintKey: 'nav.hint.messageTemplates',
+        permission: 'role:edit',
+      },
+    ],
+  },
+  {
+    labelKey: 'nav.section.automation',
+    children: [
+      {
+        href: '/settings/alerts',
+        labelKey: 'nav.alerts',
+        hintKey: 'nav.hint.alerts',
+        // The page reads GET /api/v1/alert-rules, which needs trigger:view.
+        permission: 'trigger:view',
+      },
+      {
+        href: '/settings/automation',
+        labelKey: 'nav.automation',
+        hintKey: 'nav.hint.automation',
+        // The page reads GET /api/v1/automation-rules, which needs trigger:view.
+        permission: 'trigger:view',
+      },
+      {
+        href: '/settings/integrations/discord',
+        labelKey: 'nav.discord',
+        hintKey: 'nav.hint.discord',
+        permission: 'integration:manage',
+      },
+      {
+        href: '/settings/integrations/geoip',
+        labelKey: 'nav.geoip',
+        hintKey: 'nav.hint.geoip',
+        permission: 'integration:manage',
+      },
+    ],
+  },
+];
+
+/**
+ * Pages that are not in the sidebar (spec §3.2) but must stay findable: ⌘K searches them and the
+ * breadcrumb names them. Grouped like the sidebar so a crumb still reads «Настройки / Панель / …».
+ */
+const RAW_NAV_EXTRA: RawNavGroup[] = [
+  { labelKey: 'nav.group.servers', items: [CREATE_SERVER] },
+  {
+    labelKey: 'nav.group.community',
+    items: [
+      {
+        href: '/vips',
+        labelKey: 'nav.vips',
+        hintKey: 'nav.hint.vips',
+        permission: 'user:view',
+      },
+    ],
+  },
+  { labelKey: 'nav.group.settings', items: RAW_SETTINGS_COLUMNS },
 ];
 
 /**
@@ -341,11 +377,26 @@ function resolveItem(item: RawNavItem): NavItem {
   };
 }
 
-/** The navigation tree with its Russian texts filled in from the dictionary. */
-export const NAV_GROUPS: NavGroup[] = RAW_NAV_GROUPS.map((group) => ({
-  ...(group.labelKey ? { labelKey: group.labelKey, label: ru[group.labelKey] } : {}),
-  items: group.items.map(resolveItem),
-}));
+function resolveGroup(group: RawNavGroup): NavGroup {
+  return {
+    ...(group.labelKey ? { labelKey: group.labelKey, label: ru[group.labelKey] } : {}),
+    ...(group.collapsible ? { collapsible: true } : {}),
+    ...(group.action ? { action: resolveItem(group.action) } : {}),
+    items: group.items.map(resolveItem),
+  };
+}
+
+/** The sidebar tree with its Russian texts filled in from the dictionary. */
+export const NAV_GROUPS: NavGroup[] = RAW_NAV_GROUPS.map(resolveGroup);
+
+/** Pages outside the sidebar, for ⌘K and the breadcrumb ({@link RAW_NAV_EXTRA}). */
+export const NAV_EXTRA: NavGroup[] = RAW_NAV_EXTRA.map(resolveGroup);
+
+/** Every page the panel names: the sidebar first, then {@link NAV_EXTRA}. */
+export const NAV_ALL: NavGroup[] = [...NAV_GROUPS, ...NAV_EXTRA];
+
+/** Settings columns (Панель · Модерация · Игра · Автоматика) with their pages. */
+export const SETTINGS_COLUMNS: NavItem[] = RAW_SETTINGS_COLUMNS.map(resolveItem);
 
 /**
  * Drops items the session cannot open. A column whose children are all hidden
@@ -369,7 +420,10 @@ export function visibleNavGroups(
     const items = group.items
       .map((item) => visibleNavItem(item, permissions))
       .filter((item): item is NavItem => item !== null);
-    return items.length > 0 ? [{ ...group, items }] : [];
+    if (items.length === 0) return [];
+    const { action, ...rest } = group;
+    const shownAction = action ? visibleNavItem(action, permissions) : null;
+    return [{ ...rest, items, ...(shownAction ? { action: shownAction } : {}) }];
   });
 }
 
@@ -393,13 +447,13 @@ export function isNavHrefActive(pathname: string, href: string | undefined): boo
  * `/dashboard` does not lose to a shorter accidental prefix.
  *
  * @param pathname Current location pathname.
- * @param groups Navigation tree; defaults to {@link NAV_GROUPS}.
+ * @param groups Navigation tree; defaults to {@link NAV_ALL}.
  * @returns The owning group's `label`, `undefined` for the unlabeled bar links
  *   (which are matched by href instead), or `null` when nothing matches.
  */
 export function activeNavGroupLabel(
   pathname: string,
-  groups: NavGroup[] = NAV_GROUPS,
+  groups: NavGroup[] = NAV_ALL,
 ): string | null | undefined {
   let best: { label: string | undefined; length: number } | null = null;
 
