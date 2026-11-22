@@ -23,7 +23,7 @@ type PortalState = 'loading' | 'open' | 'closed' | 'error';
  * OpenID-обмен и требует полной навигации документа.
  */
 const STEAM_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg no-underline transition-colors duration-150 hover:brightness-110';
+  'inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg no-underline transition-colors duration-150 hover:brightness-110 pointer-coarse:h-10';
 
 /**
  * Public whitelist/VIP application portal. Reads the open/closed switch from `/api/v1/public/whitelist/settings` and, when open,
