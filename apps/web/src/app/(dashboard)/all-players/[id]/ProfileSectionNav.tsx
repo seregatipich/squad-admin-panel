@@ -11,8 +11,9 @@ export interface ProfileSection {
 
 /**
  * Ряд «вкладок» профиля (§2.C: Обзор · Наказания · Чат · Онлайн · Заметки (n) · Доказательства).
- * Активный раздел подсвечен: после клика по якорю и при прокрутке — тот, чей блок сейчас
- * верхний под шапкой (review-pkg4 W4б).
+ * Активный раздел подсвечен: после клика по якорю — выбранный (до конца прокрутки), при
+ * прокрутке — самый поздний раздел, чей верх дошёл до шапки, у низа страницы — последний
+ * (review-pkg4 W4б, review-pkg6 W1).
  * Это переходы по якорям, а не скрытие блоков: все карточки остаются на странице, как раньше,
  * ссылки вида `/all-players/:id#notes` из ленты заметок теперь ведут к своему блоку.
  * На телефоне ряд прокручивается вбок (макет `player-profile-mobile.png`).
@@ -40,31 +41,61 @@ export function ProfileSectionNav({ sections }: { sections: readonly ProfileSect
     return () => observer.disconnect();
   }, [syncEdges]);
 
+  // После клика по вкладке держим её выбранной, пока идёт плавная прокрутка к якорю:
+  // иначе по пути подсвечиваются соседние разделы (ревью П6 W1).
+  const clickLockRef = useRef<{ id: string; until: number; endedAt?: number } | null>(null);
+
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const targets = ids
-      .split(' ')
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (targets.length === 0) return;
-    const visible = new Map<string, number>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) visible.set(entry.target.id, entry.boundingClientRect.top);
-          else visible.delete(entry.target.id);
-        }
-        // Вложенные блоки (Обзор содержит остальные): берём самый глубокий из видимых —
-        // тот, что идёт в документе позже.
-        const order = ids.split(' ');
-        const current = order.filter((id) => visible.has(id)).at(-1);
-        if (current) setActive(current);
-      },
-      // Полоса под липкой шапкой: раздел активен, пока его верх в верхней трети экрана.
-      { rootMargin: '-96px 0px -66% 0px' },
-    );
-    for (const target of targets) observer.observe(target);
-    return () => observer.disconnect();
+    const order = ids.split(' ').filter(Boolean);
+    if (order.length === 0) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const lock = clickLockRef.current;
+      if (lock) {
+        if (lock.endedAt !== undefined || Date.now() < lock.until) return;
+        clickLockRef.current = null;
+      }
+      const doc = document.documentElement;
+      // Внизу страницы последний раздел может так и не дойти до верха — активируем его у низа.
+      if (window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 4) {
+        setActive(order[order.length - 1] ?? null);
+        return;
+      }
+      // Активен самый поздний раздел, чей верх уже дошёл до полосы под липкой шапкой и вкладками.
+      const chrome = Number.parseFloat(getComputedStyle(doc).getPropertyValue('--chrome-h')) || 48;
+      const line = chrome + 64;
+      let current = order[0] ?? null;
+      for (const id of order) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= line) current = id;
+      }
+      setActive(current);
+    };
+    const schedule = () => {
+      // Новая прокрутка уже после конца прокрутки к якорю — это пользователь: снова следим.
+      const lock = clickLockRef.current;
+      if (lock?.endedAt !== undefined && Date.now() - lock.endedAt > 150) {
+        clickLockRef.current = null;
+      }
+      if (frame === 0) frame = window.requestAnimationFrame(update);
+    };
+    // Конец прокрутки к якорю: выбранная вкладка остаётся, пересчёт — со следующей прокрутки
+    // пользователя (иначе у низа страницы «Заметки» сменялись бы «Доказательствами»).
+    const release = () => {
+      const lock = clickLockRef.current;
+      if (lock && lock.endedAt === undefined) lock.endedAt = Date.now();
+    };
+    schedule();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    window.addEventListener('scrollend', release);
+    return () => {
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scrollend', release);
+    };
   }, [ids]);
 
   return (
@@ -88,7 +119,11 @@ export function ProfileSectionNav({ sections }: { sections: readonly ProfileSect
             <a
               href={`#${section.id}`}
               aria-current={active === section.id ? 'location' : undefined}
-              onClick={() => setActive(section.id)}
+              onClick={() => {
+                // Держим выбор до конца плавной прокрутки (`scrollend`), но не дольше 1,5 с.
+                clickLockRef.current = { id: section.id, until: Date.now() + 1500 };
+                setActive(section.id);
+              }}
               className={`-mb-px inline-flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[13px] no-underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-10 ${
                 active === section.id
                   ? 'border-accent text-ink'
