@@ -59,11 +59,13 @@ export function ResponsiveList<T>({
  * @param meta Ключевые значения второй строкой.
  * @param actions Обычно {@link RowActions}.
  * @param leading Чекбокс выбора или аватар слева.
+ * @param subtitle Строка под заголовком — ID игрока ({@link PlayerIdLine}), §1.3 mobile: ник, под ним ID, ниже 2–3 значения.
  */
 export function ListCard({
   title,
   href,
   status,
+  subtitle,
   meta,
   actions,
   leading,
@@ -71,19 +73,22 @@ export function ListCard({
   title: ReactNode;
   href?: string;
   status?: ReactNode;
+  subtitle?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
   leading?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 items-center gap-3 px-3 py-2.5">
-      {leading && <div className="shrink-0">{leading}</div>}
+    // Ссылка растянута на всю карточку (`after:inset-0`): на телефоне открывает тап в любом месте,
+    // а не только по нику (§1.7, ≥40px). Чекбокс, ⋯ и строка ID лежат над ней (`relative z-10`).
+    <div className="relative flex min-h-14 items-center gap-3 px-3 py-2.5">
+      {leading && <div className="relative z-10 shrink-0">{leading}</div>}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           {href ? (
             <Link
               href={href}
-              className="truncate text-[13px] font-medium text-ink no-underline hover:text-accent"
+              className="truncate text-[13px] font-medium text-ink no-underline after:absolute after:inset-0 after:content-[''] hover:text-accent"
             >
               {title}
             </Link>
@@ -92,13 +97,18 @@ export function ListCard({
           )}
           {status && <span className="shrink-0">{status}</span>}
         </div>
+        {subtitle && (
+          <div data-slot="list-card-subtitle" className="relative z-10 mt-0.5 min-w-0">
+            {subtitle}
+          </div>
+        )}
         {meta && (
           <div className="mt-0.5 flex min-w-0 flex-wrap gap-x-3 font-mono text-[11px] text-ink-3">
             {meta}
           </div>
         )}
       </div>
-      {actions && <div className="shrink-0">{actions}</div>}
+      {actions && <div className="relative z-10 shrink-0">{actions}</div>}
     </div>
   );
 }
