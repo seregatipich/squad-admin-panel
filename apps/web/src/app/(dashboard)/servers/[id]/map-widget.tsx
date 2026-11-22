@@ -353,7 +353,7 @@ export const MapWidget = memo(function MapWidget({
           </>
         }
         confirmLabel="Завершить"
-        tone="default"
+        tone="destructive"
         busy={busy}
         onConfirm={submitEndMatch}
       />
@@ -389,7 +389,8 @@ export const MapWidget = memo(function MapWidget({
               <Button size="sm" onClick={() => openPicker('change')}>
                 Сменить сейчас
               </Button>
-              <Button size="sm" onClick={() => setEndMatchConfirmOpen(true)}>
+              {/* Разрушительное действие: красный текст в outline, заливка — только в диалоге (§2.B, 4a.3). */}
+              <Button size="sm" variant="destructive" onClick={() => setEndMatchConfirmOpen(true)}>
                 Завершить матч
               </Button>
             </>
