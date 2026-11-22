@@ -66,6 +66,7 @@ export function ServerControls({
   const { can } = useServerPermissions();
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [updateRunning, setUpdateRunning] = useState(false);
+  const [confirmUpdate, setConfirmUpdate] = useState(false);
 
   // `server.status` already pushes changes live; this poll is a backstop that skips hidden-tab ticks and never overlaps an in-flight
   // request (containerInspect + docker stats via the bridge are expensive).
@@ -255,7 +256,7 @@ export function ServerControls({
             {can('server:update') &&
             (server.status === 'stopped' || server.status === 'ready' || updateRunning) ? (
               <Button
-                onClick={() => void startUpdate()}
+                onClick={() => (updateRunning ? void startUpdate() : setConfirmUpdate(true))}
                 disabled={acting !== null}
                 title="Обновить Squad через SteamCMD"
               >
@@ -314,6 +315,20 @@ export function ServerControls({
           const next = confirmAction;
           setConfirmAction(null);
           void action(next);
+        }}
+      />
+
+      {/* Обновление меняет общий depot хоста, а не один сервер: перед ним — предупреждение
+          (recheck, условие 2). По подтверждению — тот же запуск, что и раньше. */}
+      <AlertDialog
+        open={confirmUpdate}
+        onClose={() => setConfirmUpdate(false)}
+        title="Обновить Squad"
+        body="Обновление меняет общий depot Squad на этом хосте: новую версию игры получат все серверы хоста, а не только этот. Запущенные серверы нужно остановить заранее."
+        confirmLabel="Обновить"
+        onConfirm={() => {
+          setConfirmUpdate(false);
+          void startUpdate();
         }}
       />
 
