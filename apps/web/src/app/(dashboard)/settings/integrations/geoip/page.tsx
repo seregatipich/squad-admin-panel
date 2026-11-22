@@ -113,7 +113,7 @@ export default function GeoipIntegrationPage() {
     <>
       <PageHeader
         title="GeoIP (MaxMind)"
-        subtitle="Account ID и License Key от MaxMind для базы GeoLite2-City. Ключ хранится в зашифрованном виде. Пока база не загружена, IP сохраняется, но страна и город по нему не определяются."
+        subtitle="Account ID и лицензионный ключ от MaxMind для базы GeoLite2-City. Ключ хранится в зашифрованном виде. Пока база не загружена, IP сохраняется, но страна и город по нему не определяются."
         // Состояние — мета-строкой под заголовком, а не отдельной карточкой с бейджами, которые
         // повторяли янтарное предупреждение (§2.G): «Ключ настроен · база не загружена · обновлено …».
         meta={
@@ -181,7 +181,7 @@ export default function GeoipIntegrationPage() {
           </FieldRow>
 
           <FieldRow
-            label="License Key"
+            label="Лицензионный ключ"
             hint="Лицензионный ключ из личного кабинета MaxMind. Оставьте поле пустым, чтобы сохранить текущий."
           >
             <TextInput
