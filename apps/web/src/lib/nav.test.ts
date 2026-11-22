@@ -101,11 +101,12 @@ describe('NAV_GROUPS', () => {
   it('keeps the pages that left the sidebar findable in NAV_EXTRA', () => {
     const extra = flattenNavItems(NAV_EXTRA).map((item) => item.href);
     expect(extra).toContain('/servers/new');
-    expect(extra).toContain('/vips');
+    expect(extra).toContain('/users?segment=vip');
+    expect(extra).toContain('/users?segment=staff');
     expect(extra).toContain('/settings/integrations/discord');
-    expect(flattenNavItems(NAV_EXTRA).find((item) => item.href === '/vips')?.permission).toBe(
-      'user:view',
-    );
+    expect(
+      flattenNavItems(NAV_EXTRA).find((item) => item.href === '/users?segment=vip')?.permission,
+    ).toBe('user:view');
   });
 
   it('finds «Роли игроков» by «персонал», «администрация» and «VIP», with no «Персонал» entry', () => {
