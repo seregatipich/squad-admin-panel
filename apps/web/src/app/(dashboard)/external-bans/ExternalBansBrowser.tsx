@@ -411,7 +411,7 @@ function ExpandToggle({
       aria-label={expanded ? 'Скрыть' : `Показать (${row.bans.length})`}
       title={expanded ? 'Скрыть баны' : `Баны: ${row.bans.length}`}
       onClick={onToggle}
-      className="relative z-10 inline-flex h-7 items-center gap-1 rounded-ctl px-1.5 text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink pointer-coarse:h-10"
+      className="relative z-10 inline-flex h-7 items-center gap-1 rounded-ctl px-1.5 text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink pointer-coarse:h-10 pointer-coarse:min-w-10 pointer-coarse:justify-center"
     >
       <span className="font-mono tabular-nums">{row.bans.length}</span>
       <ChevronDownIcon
