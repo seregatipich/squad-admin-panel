@@ -111,9 +111,11 @@ describe('BackupPage', () => {
   it('falls back to the HTTP status when the error body is not JSON', async () => {
     mockFetchOnce(new Response('nope', { status: 500 }));
     render(<BackupPage />);
+    // The status code is set apart from the reason (design spec §1.6).
     await waitFor(() =>
-      expect(screen.getByText(/Не удалось загрузить список бэкапов: HTTP 500/)).toBeInTheDocument(),
+      expect(screen.getByText(/Не удалось загрузить список бэкапов/)).toBeInTheDocument(),
     );
+    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
   });
 
   it('shows a transport error when fetch throws', async () => {

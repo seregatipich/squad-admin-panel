@@ -207,9 +207,9 @@ describe('SettingsPage — источник логов внешнего серв
       render(<SettingsPage params={Promise.resolve({ id: 'srv-ext' })} />);
     });
     await screen.findByText('Источник логов (SSH)');
-    expect(
-      await screen.findByText('Не удалось загрузить источник логов: HTTP 500'),
-    ).toBeInTheDocument();
+    // The status code is set apart from the reason (design spec §1.6).
+    expect(await screen.findByText('Не удалось загрузить источник логов')).toBeInTheDocument();
+    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Создать источник и ключ' })).toBeDisabled();
   });
 

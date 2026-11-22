@@ -139,9 +139,9 @@ describe('ArchiveDetailPage', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Server.cfg' }));
     });
 
-    expect(
-      await screen.findByText('Не удалось открыть файл Server.cfg: HTTP 500'),
-    ).toBeInTheDocument();
+    // The status code is set apart from the reason (design spec §1.6).
+    expect(await screen.findByText('Не удалось открыть файл Server.cfg')).toBeInTheDocument();
+    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
     expect(screen.queryByText('Не удалось получить запись архива')).not.toBeInTheDocument();
   });
 });

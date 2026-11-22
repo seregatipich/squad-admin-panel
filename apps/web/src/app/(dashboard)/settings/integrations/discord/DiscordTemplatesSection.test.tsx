@@ -294,7 +294,9 @@ describe('DiscordTemplatesSection', () => {
     await screen.findByLabelText('Заголовок');
     await user.click(screen.getByRole('button', { name: 'Сохранить шаблон' }));
 
-    expect(await screen.findByText(/Шаблон не найден \(HTTP 404\)/)).toBeInTheDocument();
+    // The status code is set apart from the reason (design spec §1.6).
+    expect(await screen.findByText(/Шаблон не найден/)).toBeInTheDocument();
+    expect(screen.getByText('HTTP 404')).toBeInTheDocument();
     expect(screen.getByText('Шаблоны сообщений')).toBeInTheDocument();
   });
 

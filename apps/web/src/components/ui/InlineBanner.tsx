@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { splitErrorCode } from './error-code';
 import { CloseIcon, WarningIcon } from './icons';
 
 /** Состояние системы, о котором сообщает полоса. */
@@ -64,6 +65,8 @@ type DismissProps =
  * @param title Главная строка сообщения.
  * @param description Подробности: что произошло и что делать.
  * @param action Кнопка действия, например «Повторить».
+ * @param code Технический код («HTTP 409»): мелко моноширинным справа, не в тексте причины.
+ *   У `warn` и `crit` код из строкового описания или заголовка отделяется сам (спека §1.6).
  * @param onDismiss Обработчик закрытия; передаётся вместе с `dismissLabel`.
  * @param dismissLabel Доступное имя кнопки закрытия.
  */
@@ -72,6 +75,7 @@ export function InlineBanner({
   title,
   description,
   action,
+  code,
   onDismiss,
   dismissLabel,
 }: {
@@ -79,7 +83,23 @@ export function InlineBanner({
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  code?: string;
 } & DismissProps) {
+  let shownTitle = title;
+  let shownDescription = description;
+  let shownCode = code ?? null;
+  if (tone === 'warn' || tone === 'crit') {
+    if (typeof description === 'string') {
+      const split = splitErrorCode(description);
+      shownDescription = split.reason || undefined;
+      shownCode ??= split.code;
+    }
+    if (typeof title === 'string') {
+      const split = splitErrorCode(title);
+      if (split.reason) shownTitle = split.reason;
+      shownCode ??= split.code;
+    }
+  }
   return (
     <div
       role={TONE_ROLE[tone]}
@@ -89,9 +109,18 @@ export function InlineBanner({
         {TONE_GLYPH[tone]}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium">{title}</p>
-        {description && <div className="mt-1 text-xs text-ink-3">{description}</div>}
+        <p className="text-[13px] font-medium">{shownTitle}</p>
+        {shownDescription && <div className="mt-1 text-xs text-ink-3">{shownDescription}</div>}
       </div>
+      {shownCode && (
+        <span
+          data-slot="error-code"
+          title={shownCode}
+          className="shrink-0 self-center font-mono text-[11px] text-ink-4"
+        >
+          {shownCode}
+        </span>
+      )}
       {action && <div className="shrink-0">{action}</div>}
       {onDismiss && (
         <button

@@ -477,9 +477,11 @@ describe('ошибки API на русском (#712)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Удалить вебхук' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить вебхук' }));
 
+    // The status code is set apart from the reason (design spec §1.6).
     expect(
-      await screen.findByText('Вебхук не найден — возможно, он уже удалён (HTTP 404)'),
+      await screen.findByText('Вебхук не найден — возможно, он уже удалён'),
     ).toBeInTheDocument();
+    expect(screen.getByText('HTTP 404')).toBeInTheDocument();
   });
 });
 

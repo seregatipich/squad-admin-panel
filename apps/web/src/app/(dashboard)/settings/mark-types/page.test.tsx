@@ -149,7 +149,9 @@ describe('MarkTypesPage', () => {
         fireEvent.change(screen.getByLabelText('Название (RU)'), { target: { value: 'Новый' } });
         fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }));
 
-        expect(await screen.findByText('Запрос не выполнен (HTTP 400).')).toBeInTheDocument();
+        // The status code is set apart from the reason (design spec §1.6).
+        expect(await screen.findByText('Запрос не выполнен.')).toBeInTheDocument();
+        expect(screen.getByText('HTTP 400')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull();
       },
       TEST_TIMEOUT_MS,
