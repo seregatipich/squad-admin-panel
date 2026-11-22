@@ -8,7 +8,6 @@ import { DetailHeader } from '@/components/templates';
 import {
   Badge,
   Button,
-  ButtonLink,
   Card,
   CardHeader,
   EmptyState,
@@ -322,17 +321,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         title={clan?.name ?? 'Клан'}
         backHref="/clans"
         backLabel="Все кланы"
-        actions={
-          settingsInitial && canManageClans ? (
-            <ButtonLink
-              href={`#${SETTINGS_ANCHOR}`}
-              variant="secondary"
-              onClick={() => setTab('settings')}
-            >
-              Настройки клана
-            </ButtonLink>
-          ) : undefined
-        }
         badges={
           clan ? (
             <>

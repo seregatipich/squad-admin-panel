@@ -192,7 +192,7 @@ export default function ClanStatsPanel({
   // KPI и график: во вкладке «Статистика» и копией из того же ответа в «Обзоре».
   const summary = data ? (
     <>
-      <CardGrid cols={4}>
+      <CardGrid cols={4} className="max-sm:grid-cols-2 max-sm:gap-2">
         <StatTile
           size="sm"
           label="Онлайн"
