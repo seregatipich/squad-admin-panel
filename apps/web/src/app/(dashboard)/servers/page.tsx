@@ -638,7 +638,7 @@ function ServerListCard({
             <div className="min-w-0">
               <Link
                 href={`/servers/${server.id}`}
-                className="block truncate text-base font-semibold text-ink no-underline hover:text-accent"
+                className="block truncate text-base font-semibold text-ink no-underline hover:text-accent pointer-coarse:-my-2 pointer-coarse:py-2"
               >
                 {server.display_name}
               </Link>
