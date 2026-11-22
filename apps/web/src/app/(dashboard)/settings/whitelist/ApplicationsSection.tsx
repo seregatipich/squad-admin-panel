@@ -2,6 +2,7 @@
 
 import type { RoleOption } from '@squad/shared-types';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   Badge,
@@ -109,9 +110,19 @@ function parseDefaultDays(raw: string): number | null | undefined {
 export function ApplicationsSection({
   canEdit,
   canManageRoles,
+  settingsSlot,
+  onPendingCount,
 }: {
   canEdit: boolean;
   canManageRoles: boolean;
+  /**
+   * Куда вынести настройки портала (приём заявок, срок по умолчанию): §2.G относит их к вкладке
+   * «Настройки» (ревью П5 W12). `undefined` — рядом со списком, как раньше; `null` — слот ещё не
+   * смонтирован. Состояние формы остаётся здесь, запросы те же.
+   */
+  settingsSlot?: HTMLElement | null;
+  /** Число заявок на рассмотрении — для счётчика на вкладке; из того же ответа списка. */
+  onPendingCount?: (count: number) => void;
 }) {
   const [settings, setSettings] = useState<ApplicationSettings | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -289,6 +300,43 @@ export function ApplicationsSection({
     enabled === settings.enabled &&
     parseDefaultDays(defaultDays) === settings.default_days;
 
+  const portalSettings = (
+    <div
+      className={`flex flex-wrap items-end gap-4${settingsSlot === undefined ? ' border-b border-line pb-4' : ''}`}
+    >
+      <Checkbox
+        label="Приём заявок открыт"
+        checked={enabled}
+        disabled={!canEdit}
+        onChange={(e) => setEnabled(e.target.checked)}
+      />
+      <FieldRow label="Срок по умолчанию (дней)" hint="Пусто — бессрочно." className="w-52">
+        <TextInput
+          type="number"
+          min={1}
+          value={defaultDays}
+          disabled={!canEdit}
+          onChange={(e) => setDefaultDays(e.target.value)}
+          placeholder="бессрочно"
+        />
+      </FieldRow>
+      {canEdit ? (
+        <Button
+          variant="primary"
+          loading={savingSettings}
+          disabled={settingsUnchanged}
+          onClick={() => void saveSettings()}
+        >
+          Сохранить настройки портала
+        </Button>
+      ) : null}
+    </div>
+  );
+
+  useEffect(() => {
+    if (statusFilter === 'pending') onPendingCount?.(total);
+  }, [statusFilter, total, onPendingCount]);
+
   return (
     <Card padding="none">
       <CardHeader
@@ -314,34 +362,7 @@ export function ApplicationsSection({
           />
         ) : null}
 
-        <div className="flex flex-wrap items-end gap-4 border-b border-line pb-4">
-          <Checkbox
-            label="Приём заявок открыт"
-            checked={enabled}
-            disabled={!canEdit}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />
-          <FieldRow label="Срок по умолчанию (дней)" hint="Пусто — бессрочно." className="w-52">
-            <TextInput
-              type="number"
-              min={1}
-              value={defaultDays}
-              disabled={!canEdit}
-              onChange={(e) => setDefaultDays(e.target.value)}
-              placeholder="бессрочно"
-            />
-          </FieldRow>
-          {canEdit ? (
-            <Button
-              variant="primary"
-              loading={savingSettings}
-              disabled={settingsUnchanged}
-              onClick={() => void saveSettings()}
-            >
-              Сохранить настройки портала
-            </Button>
-          ) : null}
-        </div>
+        {settingsSlot === undefined ? portalSettings : null}
 
         <SegmentedControl
           ariaLabel="Статус заявок"
@@ -477,6 +498,18 @@ export function ApplicationsSection({
           </div>
         ) : null}
       </CardBody>
+      {settingsSlot
+        ? createPortal(
+            <Card padding="none">
+              <CardHeader
+                title="Портал заявок"
+                description="Публичная страница /public/whitelist: открыт ли приём и срок, который подставляется при одобрении."
+              />
+              <CardBody>{portalSettings}</CardBody>
+            </Card>,
+            settingsSlot,
+          )
+        : null}
     </Card>
   );
 }

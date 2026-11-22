@@ -89,6 +89,8 @@ type WhitelistTab = 'applications' | 'settings' | 'io';
 
 export default function WhitelistSettingsPage() {
   const [tab, setTab] = useState<WhitelistTab>('applications');
+  const [portalSlot, setPortalSlot] = useState<HTMLDivElement | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
   const [settings, setSettings] = useState<WhitelistSettings | null>(null);
   const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
   const { me } = useMe();
@@ -243,17 +245,27 @@ export default function WhitelistSettingsPage() {
             value={tab}
             onChange={(value) => setTab(value as WhitelistTab)}
             items={[
-              { value: 'applications', label: 'Заявки' },
+              {
+                value: 'applications',
+                label: pendingCount > 0 ? `Заявки (${pendingCount})` : 'Заявки',
+              },
               { value: 'settings', label: 'Настройки' },
               { value: 'io', label: 'Импорт / экспорт' },
             ]}
           />
 
           <div hidden={tab !== 'applications'}>
-            <ApplicationsSection canEdit={canEdit} canManageRoles={canManageRoles} />
+            <ApplicationsSection
+              canEdit={canEdit}
+              canManageRoles={canManageRoles}
+              settingsSlot={portalSlot}
+              onPendingCount={setPendingCount}
+            />
           </div>
 
-          <div hidden={tab !== 'settings'}>
+          <div hidden={tab !== 'settings'} className="space-y-4">
+            {/* Настройки портала заявок приходят сюда из ApplicationsSection (§2.G, ревью П5 W12). */}
+            <div ref={setPortalSlot} className="empty:hidden" />
             <Card padding="none">
               <CardHeader title="Роль whitelist" />
               <CardBody className="space-y-3">
