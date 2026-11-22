@@ -44,8 +44,15 @@ export function Toolbar({ search, filters, summary, actions, onReset, resetLabel
     <div className="flex flex-wrap items-center gap-2">
       {/* Гибкая ячейка остаётся в разметке и без поиска: она и прижимает
           остальные слоты вправо, поэтому список без поиска выглядит так же,
-          как список с ним. */}
-      <div className="min-w-0 flex-1">{search}</div>
+          как список с ним. Поиск на телефоне занимает всю строку, а шире 640px
+          не уже 16rem: иначе фильтры отнимали у поля всю ширину (BUG-2). */}
+      <div
+        className={
+          search ? 'min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-64' : 'min-w-0 flex-1'
+        }
+      >
+        {search}
+      </div>
 
       {/* `min-w-0 max-w-full`: a filter row wider than the screen (status tabs on a phone)
           scrolls inside its own control instead of widening the page. */}
