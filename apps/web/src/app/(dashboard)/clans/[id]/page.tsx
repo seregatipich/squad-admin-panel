@@ -8,6 +8,7 @@ import { DetailHeader } from '@/components/templates';
 import {
   Badge,
   Button,
+  ButtonLink,
   Card,
   CardHeader,
   EmptyState,
@@ -142,6 +143,9 @@ function winnerLabel(match: Pick<ClanMatch, 'winner' | 'ended_at'>): string {
   if (match.winner === 'draw') return 'Ничья';
   return '—';
 }
+
+/** Якорь блока настроек: к нему ведёт «Настройки клана» в шапке. */
+const SETTINGS_ANCHOR = 'clan-settings';
 
 export default function ClanDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: clanId } = use(params);
@@ -301,6 +305,13 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         title={clan?.name ?? 'Клан'}
         backHref="/clans"
         backLabel="Все кланы"
+        actions={
+          settingsInitial && canManageClans ? (
+            <ButtonLink href={`#${SETTINGS_ANCHOR}`} variant="secondary">
+              Настройки клана
+            </ButtonLink>
+          ) : undefined
+        }
         badges={
           clan ? (
             <>
@@ -402,23 +413,6 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
       </section>
 
       <ClanStatsPanel clanId={clanId} />
-
-      {clan && canManageClans === false && viewerManageLevel !== null ? (
-        <PublicPageCard
-          clanId={clanId}
-          initialPublic={clan.is_public}
-          onSaved={() => void loadClan()}
-        />
-      ) : null}
-
-      {settingsInitial && canManageClans ? (
-        <ClanSettingsPanel
-          clanId={clanId}
-          initial={settingsInitial}
-          servers={allServers}
-          onSaved={() => void loadClan()}
-        />
-      ) : null}
 
       <RosterPanel
         clanId={clanId}
@@ -532,6 +526,25 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
           </Card>
         )}
       </section>
+      {/* Настройки клана с «Опасной зоной» — последними на странице, под ростером и историей (§1.4, W10). */}
+      {clan && canManageClans === false && viewerManageLevel !== null ? (
+        <PublicPageCard
+          clanId={clanId}
+          initialPublic={clan.is_public}
+          onSaved={() => void loadClan()}
+        />
+      ) : null}
+
+      {settingsInitial && canManageClans ? (
+        <div id={SETTINGS_ANCHOR} className="scroll-mt-[calc(var(--chrome-h,3rem)+1rem)]">
+          <ClanSettingsPanel
+            clanId={clanId}
+            initial={settingsInitial}
+            servers={allServers}
+            onSaved={() => void loadClan()}
+          />
+        </div>
+      ) : null}
     </PageContainer>
   );
 }
