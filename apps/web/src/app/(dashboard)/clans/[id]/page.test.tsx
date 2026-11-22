@@ -239,6 +239,7 @@ describe('ClanDetailPage — race between loadMatches() calls (#519)', () => {
         </Suspense>,
       );
     });
+    await openTab('Матчи');
 
     await screen.findByText('InitialMap');
     await screen.findByText('OtherServerMap');
@@ -280,6 +281,11 @@ async function renderDetail(fetchMock: ReturnType<typeof vi.fn>) {
       </Suspense>,
     );
   });
+}
+
+/** Вкладки клана: неактивные панели скрыты, поэтому роли внутри ищутся после переключения. */
+async function openTab(name: string) {
+  fireEvent.click(await screen.findByRole('tab', { name }));
 }
 
 function rosterBody(viewerManageLevel: 'full' | 'deputy' | null) {
@@ -334,6 +340,7 @@ describe('ClanDetailPage — ошибки загрузки', () => {
         },
       }),
     );
+    await openTab('Матчи');
 
     expect(await screen.findByText('Не удалось загрузить историю матчей')).toBeInTheDocument();
     expect(screen.getByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
@@ -463,6 +470,7 @@ describe('ClanDetailPage — ошибки загрузки', () => {
         },
       }),
     );
+    await openTab('Матчи');
 
     await screen.findByText('InitialMap');
     fireEvent.change(await screen.findByRole('combobox', { name: /сервер матча/i }), {
@@ -526,6 +534,7 @@ describe('ClanDetailPage — публичная страница клана дл
       await renderDetail(
         detailFetch({ [`/api/v1/clans/${CLAN.id}/members`]: () => json(rosterBody(level)) }),
       );
+      await openTab('Настройки');
 
       expect(
         await screen.findByRole('switch', { name: 'Публичная страница клана' }),
@@ -550,6 +559,7 @@ describe('ClanDetailPage — публичная страница клана дл
         { canManageClans: true },
       ),
     );
+    await openTab('Настройки');
 
     expect(await screen.findByRole('switch', { name: 'Публичный клан' })).toBeInTheDocument();
     expect(
@@ -593,6 +603,7 @@ describe('ClanDetailPage — match server filter (#523)', () => {
         </Suspense>,
       );
     });
+    await openTab('Матчи');
 
     await screen.findByText('InitialMap');
     const select = await screen.findByRole('combobox', { name: /сервер матча/i });
