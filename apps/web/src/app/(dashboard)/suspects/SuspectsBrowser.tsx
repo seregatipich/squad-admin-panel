@@ -3,9 +3,10 @@
 import { useCallback, useId, useMemo, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
 import { MarkTypeIcon } from '@/components/MarkTypeIcon';
-import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
+import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import { RoleName } from '@/components/RoleIcon';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
@@ -228,62 +229,92 @@ export function SuspectsBrowser() {
           />
         ) : (
           <>
-            <Table ariaLabel="Игроки с активными метками">
-              <TableHead>
-                <tr>
-                  <Th>Игрок</Th>
-                  <Th>Метки</Th>
-                  <Th>Последний визит</Th>
-                  <Th>Бан</Th>
-                </tr>
-              </TableHead>
-              <TableBody>
-                {rows.map((suspect) => (
-                  <TableRow key={suspect.id} interactive>
-                    <Td className="whitespace-nowrap">
-                      <PlayerIdentityCell
-                        name={suspect.canonical_name}
-                        href={`/all-players/${suspect.id}`}
-                        playerId={suspect.steam_id64}
-                        extra={
-                          suspect.role ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs">
-                              <RoleColorDot color={suspect.role.color} size="sm" />
-                              <RoleName name={suspect.role.name} color={suspect.role.color} />
-                            </span>
-                          ) : null
-                        }
-                      />
-                    </Td>
-                    <Td>
-                      <span className="flex flex-wrap gap-1">
-                        {suspect.marks.map((mark) => (
-                          <Badge
-                            key={mark.mark_type_id}
-                            size="sm"
-                            tone={MARK_TONE[severityTone(mark.severity)]}
-                            title={mark.label_ru}
-                          >
-                            <MarkTypeIcon icon={mark.icon} className="size-3" />
-                            <span>{mark.label_ru}</span>
-                          </Badge>
-                        ))}
-                      </span>
-                    </Td>
-                    <Td className="whitespace-nowrap text-ink-3">
-                      {formatDateOrDash(suspect.last_seen_at)}
-                    </Td>
-                    <Td className="whitespace-nowrap">
-                      {suspect.has_active_ban ? (
-                        <Badge tone="crit">забанен</Badge>
-                      ) : (
-                        <span className="text-ink-3">—</span>
-                      )}
-                    </Td>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ResponsiveList
+              label="Игроки с активными метками"
+              framed={false}
+              items={rows}
+              getKey={(suspect) => suspect.id}
+              table={
+                <Table ariaLabel="Игроки с активными метками">
+                  <TableHead>
+                    <tr>
+                      <Th>Игрок</Th>
+                      <Th>Метки</Th>
+                      <Th>Последний визит</Th>
+                      <Th>Бан</Th>
+                    </tr>
+                  </TableHead>
+                  <TableBody>
+                    {rows.map((suspect) => (
+                      <TableRow key={suspect.id} interactive>
+                        <Td className="whitespace-nowrap">
+                          <PlayerIdentityCell
+                            name={suspect.canonical_name}
+                            href={`/all-players/${suspect.id}`}
+                            playerId={suspect.steam_id64}
+                            extra={
+                              suspect.role ? (
+                                <span className="inline-flex items-center gap-1.5 text-xs">
+                                  <RoleColorDot color={suspect.role.color} size="sm" />
+                                  <RoleName name={suspect.role.name} color={suspect.role.color} />
+                                </span>
+                              ) : null
+                            }
+                          />
+                        </Td>
+                        <Td>
+                          <span className="flex flex-wrap gap-1">
+                            {suspect.marks.map((mark) => (
+                              <Badge
+                                key={mark.mark_type_id}
+                                size="sm"
+                                tone={MARK_TONE[severityTone(mark.severity)]}
+                                title={mark.label_ru}
+                              >
+                                <MarkTypeIcon icon={mark.icon} className="size-3" />
+                                <span>{mark.label_ru}</span>
+                              </Badge>
+                            ))}
+                          </span>
+                        </Td>
+                        <Td className="whitespace-nowrap text-ink-3">
+                          {formatDateOrDash(suspect.last_seen_at)}
+                        </Td>
+                        <Td className="whitespace-nowrap">
+                          {suspect.has_active_ban ? (
+                            <Badge tone="crit">забанен</Badge>
+                          ) : (
+                            <span className="text-ink-3">—</span>
+                          )}
+                        </Td>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              }
+              renderCard={(suspect) => (
+                <ListCard
+                  title={suspect.canonical_name}
+                  href={`/all-players/${suspect.id}`}
+                  status={
+                    suspect.has_active_ban ? (
+                      <Badge tone="crit" size="sm">
+                        забанен
+                      </Badge>
+                    ) : undefined
+                  }
+                  meta={
+                    <>
+                      {suspect.steam_id64 ? <PlayerIdLine value={suspect.steam_id64} /> : null}
+                      <span>{formatDateOrDash(suspect.last_seen_at)}</span>
+                      {suspect.marks.map((mark) => (
+                        <span key={mark.mark_type_id}>{mark.label_ru}</span>
+                      ))}
+                    </>
+                  }
+                />
+              )}
+            />
             <LoadMoreFooter
               bordered
               hasMore={list.nextCursor !== null}

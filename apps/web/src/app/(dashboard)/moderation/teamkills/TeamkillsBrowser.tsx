@@ -3,7 +3,8 @@
 import type { ServerListResponse } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
-import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
+import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Button,
   ButtonLink,
@@ -206,88 +207,112 @@ function TeamkillTable({
 
   return (
     <Card padding="none">
-      <Table ariaLabel="Нарушители по тимкиллам">
-        <TableCaption>
-          Нарушители, упорядоченные по колонке «{teamkillSortLabel(filters.sort)}».
-        </TableCaption>
-        <TableHead>
-          <TableRow>
-            <Th>Игрок</Th>
-            <SortableTh
-              sortKey="tk_7d"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as TeamkillSort)}
-              label={teamkillSortLabel('tk_7d')}
-              directionText={SORT_DIRECTION_TEXT}
-              align="right"
-            />
-            <SortableTh
-              sortKey="tk_30d"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as TeamkillSort)}
-              label={teamkillSortLabel('tk_30d')}
-              directionText={SORT_DIRECTION_TEXT}
-              align="right"
-            />
-            <SortableTh
-              sortKey="total"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as TeamkillSort)}
-              label={teamkillSortLabel('total')}
-              directionText={SORT_DIRECTION_TEXT}
-              align="right"
-            />
-            <Th align="right">Получал TK</Th>
-            <Th>Последний TK</Th>
-            <Th>Модерация</Th>
-            <Th>Переходы</Th>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.player_id} interactive>
-              <Td>
-                <PlayerIdentityCell
-                  name={row.current_name ?? row.player_id.slice(0, 8)}
-                  href={`/all-players/${row.player_id}`}
-                  nameClassName="font-medium text-accent no-underline hover:brightness-110"
-                  playerId={row.steam_id64 ?? row.eos_id ?? row.player_id}
+      <ResponsiveList
+        label="Нарушители по тимкиллам"
+        framed={false}
+        items={rows}
+        getKey={(row) => row.player_id}
+        table={
+          <Table ariaLabel="Нарушители по тимкиллам">
+            <TableCaption>
+              Нарушители, упорядоченные по колонке «{teamkillSortLabel(filters.sort)}».
+            </TableCaption>
+            <TableHead>
+              <TableRow>
+                <Th>Игрок</Th>
+                <SortableTh
+                  sortKey="tk_7d"
+                  activeKey={filters.sort}
+                  direction={filters.order}
+                  onSort={(key) => onSort(key as TeamkillSort)}
+                  label={teamkillSortLabel('tk_7d')}
+                  directionText={SORT_DIRECTION_TEXT}
+                  align="right"
                 />
-              </Td>
-              <Td numeric>{formatTeamkillCount(row.tk_7d)}</Td>
-              <Td numeric>{formatTeamkillCount(row.tk_30d)}</Td>
-              <Td numeric>{formatTeamkillCount(row.tk_total)}</Td>
-              <Td numeric className="text-ink-3">
-                {formatTeamkillCount(row.victim_of_tk_total)}
-              </Td>
-              <Td className="whitespace-nowrap text-xs text-ink-2">
-                {formatDateTimeRu(row.last_tk_at)}
-              </Td>
-              <Td
-                className={`whitespace-nowrap text-xs ${
-                  row.moderation_total > 0 ? 'text-warn' : 'text-ink-3'
-                }`}
-              >
-                {formatModerationSummary(row)}
-              </Td>
-              <Td>
-                <Link
-                  href={buildCombatLogTeamkillHref({
-                    role: 'attacker',
-                    playerId: row.player_id,
-                  })}
-                  className="text-xs text-accent no-underline hover:brightness-110"
-                >
-                  Боевой лог
-                </Link>
-              </Td>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+                <SortableTh
+                  sortKey="tk_30d"
+                  activeKey={filters.sort}
+                  direction={filters.order}
+                  onSort={(key) => onSort(key as TeamkillSort)}
+                  label={teamkillSortLabel('tk_30d')}
+                  directionText={SORT_DIRECTION_TEXT}
+                  align="right"
+                />
+                <SortableTh
+                  sortKey="total"
+                  activeKey={filters.sort}
+                  direction={filters.order}
+                  onSort={(key) => onSort(key as TeamkillSort)}
+                  label={teamkillSortLabel('total')}
+                  directionText={SORT_DIRECTION_TEXT}
+                  align="right"
+                />
+                <Th align="right">Получал TK</Th>
+                <Th>Последний TK</Th>
+                <Th>Модерация</Th>
+                <Th>Переходы</Th>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.player_id} interactive>
+                  <Td>
+                    <PlayerIdentityCell
+                      name={row.current_name ?? row.player_id.slice(0, 8)}
+                      href={`/all-players/${row.player_id}`}
+                      nameClassName="font-medium text-accent no-underline hover:brightness-110"
+                      playerId={row.steam_id64 ?? row.eos_id ?? row.player_id}
+                    />
+                  </Td>
+                  <Td numeric>{formatTeamkillCount(row.tk_7d)}</Td>
+                  <Td numeric>{formatTeamkillCount(row.tk_30d)}</Td>
+                  <Td numeric>{formatTeamkillCount(row.tk_total)}</Td>
+                  <Td numeric className="text-ink-3">
+                    {formatTeamkillCount(row.victim_of_tk_total)}
+                  </Td>
+                  <Td className="whitespace-nowrap text-xs text-ink-2">
+                    {formatDateTimeRu(row.last_tk_at)}
+                  </Td>
+                  <Td
+                    className={`whitespace-nowrap text-xs ${
+                      row.moderation_total > 0 ? 'text-warn' : 'text-ink-3'
+                    }`}
+                  >
+                    {formatModerationSummary(row)}
+                  </Td>
+                  <Td>
+                    <Link
+                      href={buildCombatLogTeamkillHref({
+                        role: 'attacker',
+                        playerId: row.player_id,
+                      })}
+                      className="text-xs text-accent no-underline hover:brightness-110"
+                    >
+                      Боевой лог
+                    </Link>
+                  </Td>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        }
+        renderCard={(row) => (
+          <ListCard
+            title={row.current_name ?? row.player_id.slice(0, 8)}
+            href={`/all-players/${row.player_id}`}
+            meta={
+              <>
+                <PlayerIdLine value={row.steam_id64 ?? row.eos_id ?? row.player_id} />
+                <span>
+                  TK 7д {formatTeamkillCount(row.tk_7d)} · 30д {formatTeamkillCount(row.tk_30d)} ·
+                  всего {formatTeamkillCount(row.tk_total)}
+                </span>
+                <span>{formatDateTimeRu(row.last_tk_at)}</span>
+              </>
+            }
+          />
+        )}
+      />
     </Card>
   );
 }
