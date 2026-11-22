@@ -46,6 +46,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Источники — выпадающий список (§2.E): чекбоксы появляются после открытия. */
+async function openSources() {
+  fireEvent.click(screen.getByRole('button', { name: /^Источники/ }));
+  await screen.findByRole('checkbox', { name: 'rcon' });
+}
+
 describe('LogList', () => {
   it('renders the entries as a table with Russian column headers', async () => {
     stubFetch();
@@ -121,6 +127,7 @@ describe('LogList', () => {
     render(<LogList servers={SERVERS} canExport={true} />);
     await screen.findByText('запрос обработан');
 
+    if (!screen.queryByRole('checkbox', { name: 'rcon' })) await openSources();
     fireEvent.click(screen.getByRole('checkbox', { name: 'rcon' }));
 
     await waitFor(() =>
@@ -162,7 +169,9 @@ describe('LogList', () => {
     render(<LogList servers={SERVERS} canExport={true} />);
     await screen.findByText('запрос обработан');
 
+    await openSources();
     expect(screen.getByRole('checkbox', { name: 'config-sync' })).toBeChecked();
+    if (!screen.queryByRole('checkbox', { name: 'rcon' })) await openSources();
     fireEvent.click(screen.getByRole('checkbox', { name: 'rcon' }));
 
     await waitFor(() => {
@@ -269,6 +278,7 @@ describe('LogList', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Сервер' }), {
       target: { value: 'srv-1' },
     });
+    if (!screen.queryByRole('checkbox', { name: 'rcon' })) await openSources();
     fireEvent.click(screen.getByRole('checkbox', { name: 'rcon' }));
 
     await waitFor(() => {

@@ -2,14 +2,16 @@
 
 // Sources and their wire codes come from the shared table, never a local copy.
 import { LOG_SOURCES, type LogSource, sourceCode } from '@squad/shared-config/log-stream';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/shadcn/popover';
 import {
   Badge,
   type BadgeTone,
   Button,
   Card,
   Checkbox,
+  ChevronDownIcon,
   EmptyState,
   InlineBanner,
   SearchField,
@@ -24,17 +26,22 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import { useMediaQuery } from '@/lib/use-media-query';
 
 const LEVELS = ['debug', 'info', 'warn', 'error'] as const;
 type Level = (typeof LEVELS)[number];
 
 const DEFAULT_LEVEL: Level = 'info';
 
+const SOURCES_TRIGGER =
+  'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-surface px-2.5 text-xs text-ink-2 transition-colors duration-150 hover:border-ink-3 hover:text-ink pointer-coarse:h-10';
+
 /** Тон пилюли только дублирует уровень, написанный в ней же словом. */
 const LEVEL_TONE: Record<Level, BadgeTone> = {
   error: 'crit',
   warn: 'warn',
-  info: 'good',
+  // §2.E: цветом выделяются только warn / error.
+  info: 'neutral',
   debug: 'neutral',
 };
 
@@ -75,10 +82,13 @@ const LogRow = memo(function LogRow({
   entry,
   open,
   onToggle,
+  serverName,
 }: {
   entry: Entry;
   open: boolean;
   onToggle: (id: string) => void;
+  /** Имя сервера вместо обрезанного UUID (§2.E). */
+  serverName?: string;
 }) {
   const detailId = `log-detail-${entry.id}`;
   return (
@@ -95,8 +105,10 @@ const LogRow = memo(function LogRow({
         <Td truncate className="font-mono text-xs text-ink-2">
           {entry.source}
         </Td>
-        <Td truncate className="font-mono text-xs text-ink-3">
-          {entry.serverId ? entry.serverId.slice(0, 8) : '—'}
+        <Td truncate className="text-xs text-ink-3">
+          <span title={entry.serverId}>
+            {entry.serverId ? (serverName ?? entry.serverId.slice(0, 8)) : '—'}
+          </span>
         </Td>
         {/* Раскрывается только запись с контекстом: кнопка, которая
             ничего не открывает, врёт и скринридеру, и указателю.
@@ -154,6 +166,11 @@ export function LogList(props: {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [paused, setPaused] = useState(false);
   const lastIdRef = useRef<string | null>(null);
+  const phone = useMediaQuery('(max-width: 767px)', false);
+  const serverNames = useMemo(
+    () => new Map(props.servers.map((server) => [server.id, server.display_name])),
+    [props.servers],
+  );
 
   // The src/lvl/srv/q query shared by the list and the export link.
   const filterParams = useCallback(() => {
@@ -275,6 +292,27 @@ export function LogList(props: {
     ),
     filters: (
       <>
+        {/* §2.E: источники — выпадающий список с чекбоксами вместо отдельной строки. */}
+        <Popover>
+          <PopoverTrigger className={SOURCES_TRIGGER}>
+            {`Источники (${src.size}/${LOG_SOURCES.length})`}
+            <ChevronDownIcon aria-hidden className="size-3.5 text-ink-4" />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-56">
+            <fieldset className="space-y-1">
+              <legend className="sr-only">Источники</legend>
+              {LOG_SOURCES.map((s) => (
+                <Checkbox
+                  key={s}
+                  label={s}
+                  checked={src.has(s)}
+                  onChange={(e) => toggleSrc(s, e.target.checked)}
+                  className="px-1.5"
+                />
+              ))}
+            </fieldset>
+          </PopoverContent>
+        </Popover>
         <Select
           value={lvl}
           onChange={(e) => setLvl(e.target.value as Level)}
@@ -322,20 +360,6 @@ export function LogList(props: {
         <Toolbar {...toolbarSlots} />
       )}
 
-      <fieldset>
-        <legend className="text-2xs uppercase tracking-[0.06em] text-ink-3">Источники</legend>
-        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-          {LOG_SOURCES.map((s) => (
-            <Checkbox
-              key={s}
-              label={s}
-              checked={src.has(s)}
-              onChange={(e) => toggleSrc(s, e.target.checked)}
-            />
-          ))}
-        </div>
-      </fieldset>
-
       <Card padding="none">
         {loadFailed ? (
           <div className="p-4">
@@ -371,6 +395,30 @@ export function LogList(props: {
               description="Коннекторы панели ещё ничего не записали."
             />
           )
+        ) : phone ? (
+          // §2.E mobile: лента — «15:46:53 info api», сообщение второй строкой во всю ширину.
+          <ul
+            aria-label="Логи панели"
+            className="max-h-[68vh] divide-y divide-line overflow-y-auto"
+          >
+            {entries.map((entry) => (
+              <li key={entry.id} className="space-y-0.5 px-3 py-2">
+                <div className="flex items-center gap-2 font-mono text-2xs text-ink-3">
+                  <span className="tabular-nums">{formatLogTime(entry.ts)}</span>
+                  <Badge tone={LEVEL_TONE[entry.level]} size="sm">
+                    {entry.level}
+                  </Badge>
+                  <span>{entry.source}</span>
+                  {entry.serverId ? (
+                    <span className="truncate">
+                      {serverNames.get(entry.serverId) ?? entry.serverId.slice(0, 8)}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="break-words font-mono text-xs text-ink">{entry.msg}</p>
+              </li>
+            ))}
+          </ul>
         ) : (
           <Table dense layout="fixed" maxHeight="68vh" ariaLabel="Логи панели">
             <TableHead>
@@ -389,6 +437,7 @@ export function LogList(props: {
                   entry={entry}
                   open={expanded.has(entry.id)}
                   onToggle={toggleExpand}
+                  serverName={entry.serverId ? serverNames.get(entry.serverId) : undefined}
                 />
               ))}
             </TableBody>
