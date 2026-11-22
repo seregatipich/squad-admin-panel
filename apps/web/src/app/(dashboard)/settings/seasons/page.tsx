@@ -1,18 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   AlertDialog,
   Badge,
   Button,
   Card,
   CardBody,
-  CardFooter,
   CardHeader,
   DateField,
   EmptyState,
   FieldRow,
   InlineBanner,
+  Modal,
   PageHeader,
   Select,
   SkeletonTable,
@@ -121,11 +121,22 @@ export default function SeasonsSettingsPage() {
   const [actionError, setError] = useState<string | null>(null);
   const error = actionError ?? seasonsRead.errorMessage;
   const [notice, setNotice] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const formId = useId();
 
   function resetForm() {
     setForm(EMPTY_FORM);
     setEditingId(null);
     setError(null);
+    setFormOpen(false);
+  }
+
+  function openCreate() {
+    setForm(EMPTY_FORM);
+    setEditingId(null);
+    setError(null);
+    setNotice(null);
+    setFormOpen(true);
   }
 
   function startEdit(season: Season) {
@@ -140,6 +151,7 @@ export default function SeasonsSettingsPage() {
       endsAt: isoToDay(season.ends_at),
       status: season.status,
     });
+    setFormOpen(true);
   }
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
@@ -217,10 +229,23 @@ export default function SeasonsSettingsPage() {
       <PageHeader
         title="Сезоны"
         subtitle="Именованные интервалы для сезонных лидербордов. Активным может быть только один сезон."
+        actions={
+          canManage ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новый сезон
+            </Button>
+          ) : undefined
+        }
       />
 
+      {canManage ? null : (
+        <InlineBanner
+          tone="info"
+          title="Управление сезонами требует права на редактирование ролей."
+        />
+      )}
       {notice ? <InlineBanner tone="good" title={notice} /> : null}
-      {error ? <InlineBanner tone="crit" title={error} /> : null}
+      {error && !formOpen ? <InlineBanner tone="crit" title={error} /> : null}
 
       <Card padding="none" as="section">
         <CardHeader title="Все сезоны" count={seasons.length > 0 ? seasons.length : undefined} />
@@ -231,7 +256,7 @@ export default function SeasonsSettingsPage() {
         ) : seasons.length === 0 ? (
           <EmptyState
             title="Сезонов пока нет"
-            description="Создайте первый сезон формой ниже — до этого сезонные лидерборды пусты."
+            description="Создайте первый сезон кнопкой «Новый сезон» — до этого сезонные лидерборды пусты."
           />
         ) : (
           <Table ariaLabel="Сезоны">
@@ -301,11 +326,30 @@ export default function SeasonsSettingsPage() {
         }}
       />
 
-      {canManage ? (
-        <Card padding="none" as="section">
-          <CardHeader title={editingId ? 'Изменение сезона' : 'Новый сезон'} />
-          <form onSubmit={submit}>
-            <CardBody className="grid gap-4 sm:grid-cols-2">
+      {canManage && formOpen ? (
+        <Modal
+          open
+          onClose={() => {
+            if (!submitting) resetForm();
+          }}
+          title={editingId ? 'Изменение сезона' : 'Новый сезон'}
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть окно"
+          footer={
+            <>
+              <Button onClick={resetForm} disabled={submitting}>
+                Отмена
+              </Button>
+              <Button type="submit" form={formId} variant="primary" loading={submitting}>
+                {editingId ? 'Сохранить' : 'Создать'}
+              </Button>
+            </>
+          }
+        >
+          <form id={formId} onSubmit={submit} className="space-y-4">
+            {error ? <InlineBanner tone="crit" title={error} /> : null}
+            <div className="grid gap-4 sm:grid-cols-2">
               <FieldRow label="Название">
                 <TextInput
                   value={form.name}
@@ -335,25 +379,10 @@ export default function SeasonsSettingsPage() {
                   onChange={(endsAt) => setForm({ ...form, endsAt })}
                 />
               </FieldRow>
-            </CardBody>
-            <CardFooter>
-              {editingId ? (
-                <Button variant="secondary" onClick={resetForm}>
-                  Отмена
-                </Button>
-              ) : null}
-              <Button type="submit" variant="primary" loading={submitting}>
-                {editingId ? 'Сохранить' : 'Создать'}
-              </Button>
-            </CardFooter>
+            </div>
           </form>
-        </Card>
-      ) : (
-        <InlineBanner
-          tone="info"
-          title="Управление сезонами требует права на редактирование ролей."
-        />
-      )}
+        </Modal>
+      ) : null}
     </>
   );
 }
