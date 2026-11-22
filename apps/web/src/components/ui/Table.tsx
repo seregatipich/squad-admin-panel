@@ -1,6 +1,13 @@
 'use client';
 
-import type { CSSProperties, ReactNode } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { SortAscIcon, SortDescIcon, SortIcon } from './icons';
 
 /** Горизонтальное выравнивание ячейки — заголовка или тела. */
@@ -43,6 +50,33 @@ function classes(...parts: Array<string | false | null | undefined>): string {
 }
 
 /**
+ * Таблица шире своей обёртки: тогда обёртка прокручивается вбок сама, а не растягивает страницу.
+ * Пересчитывается при изменении размеров обёртки и таблицы (колонка ужалась, пришли строки).
+ */
+function useHorizontalOverflow(
+  wrapperRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+): boolean {
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    const table = wrapper?.firstElementChild;
+    if (!enabled || !wrapper || !(table instanceof HTMLElement)) return;
+    if (typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      // Блочная обёртка всегда шириной с колонку, даже когда таблица из неё вылезает.
+      setOverflows(table.offsetWidth > wrapper.clientWidth + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(table);
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, [wrapperRef, enabled]);
+  return overflows;
+}
+
+/**
  * Оболочка таблицы во всю ширину, набранной базовым кеглем 13px. Уже 1024px (телефон,
  * планшет) обёртка прокручивается вбок, чтобы таблица с `min-w-[…]` не делала страницу шире экрана.
  *
@@ -79,21 +113,27 @@ export function Table({
   children?: ReactNode;
 }) {
   const scrolls = maxHeight !== undefined;
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const overflows = useHorizontalOverflow(wrapperRef, !scrolls);
   return (
     <div
-      // Смещение прилипшей шапки публикуется переменной, а не пропсом: сама
-      // шапка не должна знать, кто её прокручивает, а вызывающий код — помнить
-      // про это при каждом использовании.
-      style={
-        {
-          maxHeight,
-          '--table-head-top': scrolls ? '0px' : 'var(--chrome-h)',
-        } as CSSProperties
+      ref={wrapperRef}
+      style={scrolls ? ({ maxHeight, '--table-head-top': '0px' } as CSSProperties) : undefined}
+      // Смещение прилипшей шапки публикуется переменной, а не пропсом: сама шапка не должна знать,
+      // кто её прокручивает. Шире 1024px страница остаётся скроллером, и шапка липнет под панель
+      // (`--chrome-h`). Ниже 1024px (телефон, планшет) обёртка прокручивается вбок, а блок с
+      // `overflow-x: auto` становится скроллером и для `sticky`: смещение 48px от его же края
+      // накрывало бы первую строку (BUG-1), поэтому там оно нулевое. Таблица, которая не влезла
+      // в свою колонку и на широком экране, тоже получает свой скроллер, а не растягивает
+      // страницу вбок (BUG-6).
+      className={
+        scrolls
+          ? 'overflow-auto'
+          : overflows
+            ? 'overflow-x-auto [--table-head-top:0px]'
+            : 'max-lg:overflow-x-auto [--table-head-top:var(--chrome-h)] max-lg:[--table-head-top:0px]'
       }
-      // Below 1024 px (phones, tablets) the wrapper scrolls sideways, so a table with a
-      // `min-w-[…]` (820 px for matches) stays readable without widening the page; wider
-      // screens keep the page-level sticky header.
-      className={scrolls ? 'overflow-auto' : 'max-lg:overflow-x-auto'}
+      data-overflow={overflows ? 'x' : undefined}
     >
       <table
         aria-label={ariaLabel}

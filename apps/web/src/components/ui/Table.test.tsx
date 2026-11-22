@@ -104,8 +104,44 @@ describe('TableHead', () => {
     const wrapper = screen.getByRole('table').parentElement as HTMLElement;
     // Only screens below 1024 px get a sideways scroller (e2e/mocked/no-horizontal-scroll.spec.ts);
     // wider screens keep the page as the scroller so the sticky header follows the page.
-    expect(wrapper.className).toBe('max-lg:overflow-x-auto');
-    expect(wrapper.style.getPropertyValue('--table-head-top')).toBe('var(--chrome-h)');
+    expect(wrapper).toHaveClass('max-lg:overflow-x-auto');
+    expect(wrapper).not.toHaveClass('overflow-x-auto');
+    // The header sits under the shell bar while the page scrolls, and at the top of the wrapper
+    // once the wrapper scrolls itself below 1024 px (BUG-1: 48 px there covered the first row).
+    expect(wrapper).toHaveClass('[--table-head-top:var(--chrome-h)]');
+    expect(wrapper).toHaveClass('max-lg:[--table-head-top:0px]');
+  });
+
+  it('scrolls sideways on its own when the table does not fit its column on a wide screen', () => {
+    const observers: Array<() => void> = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          observers.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1200);
+    const room = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
+    render(
+      <Table ariaLabel="Матчи">
+        <TableHead>
+          <TableRow>
+            <Th>Сервер</Th>
+          </TableRow>
+        </TableHead>
+      </Table>,
+    );
+
+    const wrapper = screen.getByRole('table').parentElement as HTMLElement;
+    expect(wrapper).toHaveClass('overflow-x-auto');
+    expect(wrapper).toHaveClass('[--table-head-top:0px]');
+    width.mockRestore();
+    room.mockRestore();
+    vi.unstubAllGlobals();
   });
 
   it('takes its own scroller when a height is given, and pins the header to it', () => {
