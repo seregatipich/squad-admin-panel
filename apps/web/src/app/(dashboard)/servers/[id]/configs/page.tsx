@@ -49,6 +49,8 @@ import { useManagedSegmentGuard } from './useManagedSegmentGuard';
 /** Drift markers of a read-only server: there is no disk to drift from. */
 const NO_DRIFT: DriftItem[] = [];
 
+/** Ширина, на которой список файлов и редактор стоят друг под другом (ниже `lg`). */
+const STACKED_LAYOUT = '(max-width: 1023px)';
 export default function ConfigsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [selected, setSelected] = useState<string | null>(null);
@@ -468,8 +470,22 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     void load(requestedFile);
   }, [files, requestedFile, load]);
 
+  // На телефоне и планшете редактор стоит под списком файлов: после выбора файла прокручиваем к
+  // нему, иначе тап выглядит так, будто ничего не произошло (ревью П5 W19).
+  const listTopRef = useRef<HTMLDivElement>(null);
+  const editorTopRef = useRef<HTMLDivElement>(null);
+  const scrollToEditorRef = useRef(false);
+  useEffect(() => {
+    if (!selected || !scrollToEditorRef.current) return;
+    scrollToEditorRef.current = false;
+    if (typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia(STACKED_LAYOUT).matches) return;
+    editorTopRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [selected]);
+
   const selectFile = useCallback(
     (name: string) => {
+      scrollToEditorRef.current = true;
       if (dirty) {
         setConfirmation({ kind: 'switch-file', name });
         return;
@@ -716,6 +732,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         />
       )}
 
+      <div ref={listTopRef} className="scroll-mt-16" />
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
         <FileList
           files={files}
@@ -739,6 +756,15 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
             />
           ) : (
             <>
+              <div ref={editorTopRef} className="scroll-mt-16 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => listTopRef.current?.scrollIntoView?.({ block: 'start' })}
+                  className="flex min-h-10 w-full items-center gap-1 border-b border-line px-4 text-left text-xs text-accent"
+                >
+                  <span aria-hidden="true">←</span> К списку файлов
+                </button>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[13px] font-semibold text-ink">{selected}</span>
