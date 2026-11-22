@@ -1,5 +1,5 @@
 'use client';
-import { Button, Card, Checkbox, Select } from '@/components/ui';
+import { Button, Card, Checkbox, DateField, Select } from '@/components/ui';
 import { COMMON_DATE_PRESETS } from '@/lib/date-range';
 import { type ServerOption, toggleValue } from '@/lib/list-filters';
 import type { EventFilters } from './helpers';
@@ -64,24 +64,26 @@ export function FilterPanel({
         </Select>
         {filters.preset === 'custom' ? (
           <div className="flex flex-col gap-2 pt-1">
-            <label className="flex items-center justify-between gap-2 text-xs text-ink-3">
-              С
-              <input
-                type="date"
+            <div className="flex items-center justify-between gap-2 text-xs text-ink-3">
+              <span aria-hidden="true">С</span>
+              <DateField
+                aria-label="С"
+                size="sm"
+                className="w-32"
                 value={filters.from}
-                onChange={(event) => onChange({ from: event.target.value })}
-                className="h-8 rounded-ctl border border-line bg-raised px-2 text-xs text-ink"
+                onChange={(from) => onChange({ from })}
               />
-            </label>
-            <label className="flex items-center justify-between gap-2 text-xs text-ink-3">
-              По
-              <input
-                type="date"
+            </div>
+            <div className="flex items-center justify-between gap-2 text-xs text-ink-3">
+              <span aria-hidden="true">По</span>
+              <DateField
+                aria-label="По"
+                size="sm"
+                className="w-32"
                 value={filters.to}
-                onChange={(event) => onChange({ to: event.target.value })}
-                className="h-8 rounded-ctl border border-line bg-raised px-2 text-xs text-ink"
+                onChange={(to) => onChange({ to })}
               />
-            </label>
+            </div>
           </div>
         ) : null}
       </div>

@@ -192,6 +192,12 @@ async function mount(node: ReactElement) {
   });
 }
 
+/** DateField (BUG-12) принимает «дд.мм.гггг» и сообщает дату при уходе фокуса. */
+function typeDate(input: HTMLElement, iso: string) {
+  fireEvent.change(input, { target: { value: iso.split('-').reverse().join('.') } });
+  fireEvent.blur(input);
+}
+
 describe('StatisticsBrowser — branch coverage', () => {
   it('renders every block once the post-mount range is set and data loads', async () => {
     await mount(<StatisticsBrowser />);
@@ -268,10 +274,8 @@ describe('StatisticsBrowser — branch coverage', () => {
       pickPeriod('Произвольно');
     });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Начало периода'), {
-        target: { value: '2026-01-01' },
-      });
-      fireEvent.change(screen.getByLabelText('Конец периода'), { target: { value: '2026-07-01' } });
+      typeDate(screen.getByLabelText('Начало периода'), '2026-01-01');
+      typeDate(screen.getByLabelText('Конец периода'), '2026-07-01');
     });
 
     expect(screen.getByText('Период не может быть длиннее 92 дней.')).toBeInTheDocument();
@@ -300,15 +304,13 @@ describe('StatisticsBrowser — branch coverage', () => {
       pickPeriod('Произвольно');
     });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Начало периода'), {
-        target: { value: '2026-07-05' },
-      });
-      fireEvent.change(screen.getByLabelText('Конец периода'), { target: { value: '2026-07-01' } });
+      typeDate(screen.getByLabelText('Начало периода'), '2026-07-05');
+      typeDate(screen.getByLabelText('Конец периода'), '2026-07-01');
     });
     expect(screen.getByText('Начало периода позже его конца.')).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Конец периода'), { target: { value: '2026-07-06' } });
+      typeDate(screen.getByLabelText('Конец периода'), '2026-07-06');
     });
 
     expect(await screen.findByText('Население')).toBeInTheDocument();
@@ -395,10 +397,8 @@ describe('StatisticsBrowser — branch coverage', () => {
     expect(screen.getByLabelText('Конец периода')).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('Начало периода'), {
-        target: { value: '2026-07-01' },
-      });
-      fireEvent.change(screen.getByLabelText('Конец периода'), { target: { value: '2026-07-02' } });
+      typeDate(screen.getByLabelText('Начало периода'), '2026-07-01');
+      typeDate(screen.getByLabelText('Конец периода'), '2026-07-02');
     });
     expect(screen.getByRole('link', { name: 'CSV' }).getAttribute('href')).toContain(
       'from=2026-07-01T00%3A00%3A00.000Z',

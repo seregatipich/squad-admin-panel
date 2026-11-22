@@ -11,6 +11,12 @@ const PRESETS = [
   { value: 'custom', label: 'Свой период' },
 ] as const;
 
+/** DateField (BUG-12) принимает «дд.мм.гггг» и сообщает дату при уходе фокуса. */
+function typeDate(input: HTMLElement, iso: string) {
+  fireEvent.change(input, { target: { value: iso.split('-').reverse().join('.') } });
+  fireEvent.blur(input);
+}
+
 describe('PeriodFields', () => {
   it('reports the chosen preset', () => {
     const onChange = vi.fn();
@@ -50,11 +56,11 @@ describe('PeriodFields', () => {
       />,
     );
 
-    expect(screen.getByLabelText('С')).toHaveValue('2026-07-01');
-    expect(screen.getByLabelText('По')).toHaveValue('2026-07-14');
+    expect(screen.getByLabelText('С')).toHaveValue('01.07.2026');
+    expect(screen.getByLabelText('По')).toHaveValue('14.07.2026');
 
-    fireEvent.change(screen.getByLabelText('С'), { target: { value: '2026-07-05' } });
-    fireEvent.change(screen.getByLabelText('По'), { target: { value: '2026-07-10' } });
+    typeDate(screen.getByLabelText('С'), '2026-07-05');
+    typeDate(screen.getByLabelText('По'), '2026-07-10');
 
     expect(onChange).toHaveBeenNthCalledWith(1, { from: '2026-07-05' });
     expect(onChange).toHaveBeenNthCalledWith(2, { to: '2026-07-10' });

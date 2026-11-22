@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Button, Checkbox, FieldRow, Modal, Select, TextInput } from '@/components/ui';
+import { Button, Checkbox, DateField, FieldRow, Modal, Select } from '@/components/ui';
 import { toggleValue } from '@/lib/list-filters';
 
 /** Phone-sized drawer that holds the filter panel the list pages show inline on wide screens. */
@@ -60,18 +60,10 @@ export function PeriodFields<P extends string>({
       {filters.preset === 'custom' ? (
         <div className="flex flex-col gap-2">
           <FieldRow label="С">
-            <TextInput
-              type="date"
-              value={filters.from}
-              onChange={(event) => onChange({ from: event.target.value })}
-            />
+            <DateField value={filters.from} onChange={(from) => onChange({ from })} />
           </FieldRow>
           <FieldRow label="По">
-            <TextInput
-              type="date"
-              value={filters.to}
-              onChange={(event) => onChange({ to: event.target.value })}
-            />
+            <DateField value={filters.to} onChange={(to) => onChange({ to })} />
           </FieldRow>
         </div>
       ) : null}
