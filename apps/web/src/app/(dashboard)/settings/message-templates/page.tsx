@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { TemplatePicker } from '@/components/TemplatePicker';
 import {
   AlertDialog,
@@ -7,12 +7,12 @@ import {
   Button,
   Card,
   CardBody,
-  CardFooter,
   CardHeader,
   EmptyState,
   FieldRow,
   IconButton,
   InlineBanner,
+  Modal,
   PageHeader,
   Select,
   Skeleton,
@@ -88,6 +88,8 @@ export default function MessageTemplatesPage() {
   const [sampleServer, setSampleServer] = useState('Squad #1');
   const [composed, setComposed] = useState('');
   const [pendingDelete, setPendingDelete] = useState<MessageTemplate | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const formId = useId();
 
   const canEdit = hasPermission(me, 'message_template:manage');
   const msg: typeof actionMsg = templatesRead.error
@@ -105,6 +107,14 @@ export default function MessageTemplatesPage() {
   function resetDraft() {
     setDraft(EMPTY_DRAFT);
     setEditingId(null);
+    setFormOpen(false);
+  }
+
+  function openCreate() {
+    setDraft(EMPTY_DRAFT);
+    setEditingId(null);
+    setMsg(null);
+    setFormOpen(true);
   }
 
   function startEdit(template: MessageTemplate) {
@@ -117,6 +127,7 @@ export default function MessageTemplatesPage() {
       sortOrder: template.sort_order,
     });
     setMsg(null);
+    setFormOpen(true);
   }
 
   async function submitDraft(e: React.SubmitEvent<HTMLFormElement>) {
@@ -216,17 +227,24 @@ export default function MessageTemplatesPage() {
       <PageHeader
         title="Шаблоны сообщений"
         subtitle={
-          <>
-            Заготовленные фразы для модерации. Токены{' '}
+          <span title="Токены {player} и {server} подставляются при выборе шаблона в окне отправки; шаблон с подстановкой, которой в окне нет (например, {player} в объявлении), там не предлагается. Отключённые шаблоны не показываются.">
+            Заготовленные фразы для модерации с подстановкой{' '}
             <code className="rounded-ctl bg-raised px-1 font-mono">{'{player}'}</code> и{' '}
-            <code className="rounded-ctl bg-raised px-1 font-mono">{'{server}'}</code> подставляются
-            при выборе шаблона в окне отправки; шаблон с подстановкой, которой в окне нет (например,
-            {'{player}'} в объявлении), там не предлагается. Отключённые шаблоны не показываются.
-          </>
+            <code className="rounded-ctl bg-raised px-1 font-mono">{'{server}'}</code>.
+          </span>
+        }
+        actions={
+          canEdit && !loading ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новый шаблон
+            </Button>
+          ) : undefined
         }
       />
 
-      {msg ? <InlineBanner tone={msg.kind === 'ok' ? 'good' : 'crit'} title={msg.text} /> : null}
+      {msg && !formOpen ? (
+        <InlineBanner tone={msg.kind === 'ok' ? 'good' : 'crit'} title={msg.text} />
+      ) : null}
 
       {loading ? (
         <Card>
@@ -234,108 +252,6 @@ export default function MessageTemplatesPage() {
         </Card>
       ) : (
         <>
-          {canEdit ? (
-            <Card padding="none" as="section">
-              <CardHeader title={editingId ? 'Редактировать шаблон' : 'Новый шаблон'} />
-              <form onSubmit={submitDraft}>
-                <CardBody className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-                    <FieldRow label="Название" className="sm:col-span-2">
-                      <TextInput
-                        value={draft.title}
-                        onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-                        maxLength={120}
-                      />
-                    </FieldRow>
-                    <FieldRow label="Категория">
-                      <Select
-                        value={draft.category}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            category: e.target.value as MessageTemplateCategory,
-                          }))
-                        }
-                      >
-                        {MESSAGE_TEMPLATE_CATEGORIES.map((category) => (
-                          <option key={category} value={category}>
-                            {CATEGORY_LABELS[category]}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow label="Язык">
-                      <Select
-                        value={draft.locale}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            locale: e.target.value as MessageTemplateLocale,
-                          }))
-                        }
-                      >
-                        {MESSAGE_TEMPLATE_LOCALES.map((locale) => (
-                          <option key={locale} value={locale}>
-                            {LOCALE_LABELS[locale]}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                  </div>
-
-                  <FieldRow
-                    label="Текст"
-                    hint={
-                      <>
-                        <span className={draft.body.length > MESSAGE_BODY_MAX ? 'text-crit' : ''}>
-                          {draft.body.length} / {MESSAGE_BODY_MAX}
-                        </span>
-                        {draft.body ? (
-                          <>
-                            {' · Предпросмотр: '}
-                            <span className="text-ink-2">{bodyPreview}</span>
-                          </>
-                        ) : null}
-                        {bodyAudience ? <span className="block">{bodyAudience}</span> : null}
-                      </>
-                    }
-                  >
-                    <Textarea
-                      value={draft.body}
-                      onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))}
-                      maxLength={MESSAGE_BODY_MAX}
-                      rows={3}
-                      placeholder="{player}, освободите технику без экипажа на {server}."
-                    />
-                  </FieldRow>
-
-                  <FieldRow label="Порядок" className="max-w-[8rem]">
-                    <TextInput
-                      type="number"
-                      min={0}
-                      max={SORT_ORDER_MAX}
-                      step={1}
-                      value={draft.sortOrder}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, sortOrder: Number(e.target.value) || 0 }))
-                      }
-                    />
-                  </FieldRow>
-                </CardBody>
-                <CardFooter>
-                  {editingId ? (
-                    <Button variant="secondary" onClick={resetDraft}>
-                      Отмена
-                    </Button>
-                  ) : null}
-                  <Button type="submit" variant="primary" loading={busy}>
-                    {editingId ? 'Сохранить' : 'Создать'}
-                  </Button>
-                </CardFooter>
-              </form>
-            </Card>
-          ) : null}
-
           <Card padding="none" as="section">
             <CardHeader
               title="Шаблоны"
@@ -346,7 +262,7 @@ export default function MessageTemplatesPage() {
                 title="Шаблонов пока нет"
                 description={
                   canEdit
-                    ? 'Создайте первый шаблон формой выше — он сразу появится в композере.'
+                    ? 'Создайте первый шаблон кнопкой «Новый шаблон» — он сразу появится в композере.'
                     : 'Шаблоны создаёт администратор с правом изменения ролей.'
                 }
               />
@@ -369,7 +285,12 @@ export default function MessageTemplatesPage() {
                       <Td>{template.title}</Td>
                       <Td className="text-ink-2">{CATEGORY_LABELS[template.category]}</Td>
                       <Td className="text-ink-2">{LOCALE_LABELS[template.locale]}</Td>
-                      <Td className="max-w-md text-ink-2">{template.body}</Td>
+                      <Td className="max-w-md text-ink-2">
+                        {/* Одна строка вместо 5–8 (§2.G): полный текст — в подсказке и в редакторе. */}
+                        <span className="block truncate" title={template.body}>
+                          {template.body}
+                        </span>
+                      </Td>
                       <Td numeric className="text-ink-3">
                         {template.sort_order}
                       </Td>
@@ -449,6 +370,117 @@ export default function MessageTemplatesPage() {
           </Card>
         </>
       )}
+
+      {canEdit && formOpen ? (
+        <Modal
+          open
+          onClose={() => {
+            if (!busy) resetDraft();
+          }}
+          title={editingId ? 'Редактировать шаблон' : 'Новый шаблон'}
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть окно"
+          footer={
+            <>
+              <Button onClick={resetDraft} disabled={busy}>
+                Отмена
+              </Button>
+              <Button type="submit" form={formId} variant="primary" loading={busy}>
+                {editingId ? 'Сохранить' : 'Создать'}
+              </Button>
+            </>
+          }
+        >
+          <form id={formId} onSubmit={submitDraft} className="space-y-4">
+            {msg ? (
+              <InlineBanner tone={msg.kind === 'ok' ? 'good' : 'crit'} title={msg.text} />
+            ) : null}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+              <FieldRow label="Название" className="sm:col-span-2">
+                <TextInput
+                  value={draft.title}
+                  onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                  maxLength={120}
+                />
+              </FieldRow>
+              <FieldRow label="Категория">
+                <Select
+                  value={draft.category}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      category: e.target.value as MessageTemplateCategory,
+                    }))
+                  }
+                >
+                  {MESSAGE_TEMPLATE_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {CATEGORY_LABELS[category]}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+              <FieldRow label="Язык">
+                <Select
+                  value={draft.locale}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      locale: e.target.value as MessageTemplateLocale,
+                    }))
+                  }
+                >
+                  {MESSAGE_TEMPLATE_LOCALES.map((locale) => (
+                    <option key={locale} value={locale}>
+                      {LOCALE_LABELS[locale]}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+            </div>
+
+            <FieldRow
+              label="Текст"
+              hint={
+                <>
+                  <span className={draft.body.length > MESSAGE_BODY_MAX ? 'text-crit' : ''}>
+                    {draft.body.length} / {MESSAGE_BODY_MAX}
+                  </span>
+                  {draft.body ? (
+                    <>
+                      {' · Предпросмотр: '}
+                      <span className="text-ink-2">{bodyPreview}</span>
+                    </>
+                  ) : null}
+                  {bodyAudience ? <span className="block">{bodyAudience}</span> : null}
+                </>
+              }
+            >
+              <Textarea
+                value={draft.body}
+                onChange={(e) => setDraft((d) => ({ ...d, body: e.target.value }))}
+                maxLength={MESSAGE_BODY_MAX}
+                rows={3}
+                placeholder="{player}, освободите технику без экипажа на {server}."
+              />
+            </FieldRow>
+
+            <FieldRow label="Порядок" className="max-w-[8rem]">
+              <TextInput
+                type="number"
+                min={0}
+                max={SORT_ORDER_MAX}
+                step={1}
+                value={draft.sortOrder}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, sortOrder: Number(e.target.value) || 0 }))
+                }
+              />
+            </FieldRow>
+          </form>
+        </Modal>
+      ) : null}
 
       <AlertDialog
         open={pendingDelete !== null}
