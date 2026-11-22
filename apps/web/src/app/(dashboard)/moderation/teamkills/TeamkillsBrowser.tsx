@@ -300,9 +300,9 @@ function TeamkillTable({
           <ListCard
             title={row.current_name ?? row.player_id.slice(0, 8)}
             href={`/all-players/${row.player_id}`}
+            subtitle={<PlayerIdLine value={row.steam_id64 ?? row.eos_id ?? row.player_id} />}
             meta={
               <>
-                <PlayerIdLine value={row.steam_id64 ?? row.eos_id ?? row.player_id} />
                 <span>
                   TK 7д {formatTeamkillCount(row.tk_7d)} · 30д {formatTeamkillCount(row.tk_30d)} ·
                   всего {formatTeamkillCount(row.tk_total)}

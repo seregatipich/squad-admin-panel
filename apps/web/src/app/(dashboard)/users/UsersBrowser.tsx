@@ -562,6 +562,7 @@ export function UsersBrowser() {
                           name={u.canonical_name}
                           href={`/all-players/${u.id}`}
                           playerId={u.steam_id64 ?? u.eos_id}
+                          eosId={u.eos_id}
                           extra={discordBadge(u)}
                         />
                       </Td>
@@ -599,11 +600,16 @@ export function UsersBrowser() {
                 title={u.canonical_name}
                 href={`/all-players/${u.id}`}
                 status={<RoleBadge name={u.role.name} color={u.role.color} />}
+                subtitle={
+                  u.steam_id64 || u.eos_id ? (
+                    <PlayerIdLine
+                      value={(u.steam_id64 ?? u.eos_id) as string}
+                      title={u.steam_id64 && u.eos_id ? `EOS ID: ${u.eos_id}` : undefined}
+                    />
+                  ) : undefined
+                }
                 meta={
                   <>
-                    {u.steam_id64 || u.eos_id ? (
-                      <PlayerIdLine value={(u.steam_id64 ?? u.eos_id) as string} />
-                    ) : null}
                     {expiryCell(u)}
                     <span>
                       был(а) <DateTime value={u.last_seen_at} />
