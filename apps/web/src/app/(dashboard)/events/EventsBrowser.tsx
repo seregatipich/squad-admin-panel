@@ -5,9 +5,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu';
+import {
   Badge,
   Button,
   Card,
+  ChevronDownIcon,
   CloseIcon,
   IconButton,
   InlineBanner,
@@ -68,6 +75,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     useApiResource<ServerListResponse>('/api/v1/servers', { enabled: !lockedServerId }).data
       ?.items ?? NO_SERVERS;
   const [selected, setSelected] = useState<EventListItem | null>(null);
+  // «Идентификатор» — колонка шума, по умолчанию скрыта в «Колонки ▾» (§2.D, P2-10); только вид.
+  const [showId, setShowId] = useState(false);
 
   // Live-refresh bookkeeping. A new first page cancels the pending refresh of the previous query.
   const liveRef = useRef({ inFlight: false, again: false, lastAt: 0 });
@@ -322,6 +331,23 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
               </span>
             ) : null}
             <DownloadLink href={exportHref}>Экспорт CSV</DownloadLink>
+            {/* На телефоне — лента без колонок, меню там не нужно. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button size="sm" variant="secondary" className="max-md:hidden" />}
+              >
+                Колонки
+                <ChevronDownIcon aria-hidden className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                <DropdownMenuCheckboxItem
+                  checked={showId}
+                  onCheckedChange={(checked) => setShowId(checked === true)}
+                >
+                  Идентификатор
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
       />
@@ -346,6 +372,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
               failed={error !== null}
               filtersApplied={filtersApplied}
               showServer={!lockedServerId}
+              showId={showId}
               onSelect={setSelected}
               onResetFilters={resetFilters}
             />
