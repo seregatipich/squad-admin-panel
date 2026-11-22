@@ -1,11 +1,11 @@
 'use client';
 
 import type { ServerListResponse } from '@squad/shared-types';
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
-import { ListCard, ResponsiveList } from '@/components/templates';
+import { ListCard, ResponsiveList, RowActions } from '@/components/templates';
 import {
+  Badge,
   Button,
   ButtonLink,
   Card,
@@ -250,7 +250,9 @@ function TeamkillTable({
                 <Th align="right">Получал TK</Th>
                 <Th>Последний TK</Th>
                 <Th>Модерация</Th>
-                <Th>Переходы</Th>
+                <Th align="right" width="3rem">
+                  <span className="sr-only">Действия</span>
+                </Th>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -273,23 +275,18 @@ function TeamkillTable({
                   <Td className="whitespace-nowrap text-xs text-ink-2">
                     {formatDateTimeRu(row.last_tk_at)}
                   </Td>
-                  <Td
-                    className={`whitespace-nowrap text-xs ${
-                      row.moderation_total > 0 ? 'text-warn' : 'text-ink-3'
-                    }`}
-                  >
-                    {formatModerationSummary(row)}
+                  <Td className="whitespace-nowrap text-xs">
+                    {/* §2.C: модерация — бейджем, а не янтарным текстом. */}
+                    {row.moderation_total > 0 ? (
+                      <Badge size="sm" tone="warn">
+                        {formatModerationSummary(row)}
+                      </Badge>
+                    ) : (
+                      <span className="text-ink-3">{formatModerationSummary(row)}</span>
+                    )}
                   </Td>
-                  <Td>
-                    <Link
-                      href={buildCombatLogTeamkillHref({
-                        role: 'attacker',
-                        playerId: row.player_id,
-                      })}
-                      className="text-xs text-accent no-underline hover:brightness-110"
-                    >
-                      Боевой лог
-                    </Link>
+                  <Td align="right">
+                    <TeamkillRowActions row={row} />
                   </Td>
                 </TableRow>
               ))}
@@ -300,6 +297,7 @@ function TeamkillTable({
           <ListCard
             title={row.current_name ?? row.player_id.slice(0, 8)}
             href={`/all-players/${row.player_id}`}
+            actions={<TeamkillRowActions row={row} />}
             subtitle={<PlayerIdLine value={row.steam_id64 ?? row.eos_id ?? row.player_id} />}
             meta={
               <>
@@ -314,5 +312,24 @@ function TeamkillTable({
         )}
       />
     </Card>
+  );
+}
+
+/** «⋯» строки (§2.C): переход в боевой лог и профиль вместо колонки «Переходы». */
+function TeamkillRowActions({ row }: { row: TeamkillSummaryRow }) {
+  const name = row.current_name ?? row.player_id.slice(0, 8);
+  return (
+    <RowActions
+      label={`Действия: ${name}`}
+      title={name}
+      cancelLabel="Отмена"
+      actions={[
+        {
+          label: 'Открыть в боевом логе',
+          href: buildCombatLogTeamkillHref({ role: 'attacker', playerId: row.player_id }),
+        },
+        { label: 'Профиль игрока', href: `/all-players/${row.player_id}` },
+      ]}
+    />
   );
 }
