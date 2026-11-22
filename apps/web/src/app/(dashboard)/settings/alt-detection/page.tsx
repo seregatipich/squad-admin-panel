@@ -245,7 +245,11 @@ export default function AltDetectionPage() {
     <PageContainer width="wide">
       <PageHeader
         title="Детектор альтов"
-        subtitle="Настройки движка поиска кандидатов в альты по общим IP (см. карточку игрока → «Возможные альты»): исключения адресов из подсчёта очков и веса эвристик."
+        subtitle={
+          <span title="Настройки движка поиска кандидатов в альты по общим IP (см. карточку игрока → «Возможные альты»): исключения адресов из подсчёта очков и веса эвристик.">
+            Поиск кандидатов в альты: исключения адресов, веса сигналов и пороги.
+          </span>
+        }
       />
 
       {canEdit ? null : (
@@ -380,62 +384,89 @@ export default function AltDetectionPage() {
         ) : (
           <form onSubmit={saveSettings}>
             <CardBody>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {/* Две группы строк шаблона 1.5: подпись и пояснение слева, узкое поле с единицей справа (§2.G). */}
+              <fieldset className="divide-y divide-line">
+                <legend className="pb-1 text-xs font-medium uppercase tracking-wide text-ink-3">
+                  Веса сигналов
+                </legend>
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: общий IP"
+                  unit="очк."
+                  hint="Игроки заходили с одного адреса."
                   value={fieldText('weight_shared_ip')}
                   onChange={(v) => updateField('weight_shared_ip', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: общий ник"
+                  unit="очк."
+                  hint="Совпадает один из ников."
                   value={fieldText('weight_shared_name')}
                   onChange={(v) => updateField('weight_shared_name', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: молодой аккаунт"
+                  unit="очк."
+                  hint="Аккаунт Steam создан недавно."
                   value={fieldText('weight_young_account')}
                   onChange={(v) => updateField('weight_young_account', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: близкий SteamID64"
+                  unit="очк."
+                  hint="SteamID64 отличаются меньше порога дельты."
                   value={fieldText('weight_steamid_proximity')}
                   onChange={(v) => updateField('weight_steamid_proximity', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Вес: совместная игра"
+                  unit="очк."
+                  hint="Игроки были на сервере одновременно дольше порога."
                   value={fieldText('weight_coplay_overlap')}
                   onChange={(v) => updateField('weight_coplay_overlap', v)}
                 />
+              </fieldset>
+              <fieldset className="mt-5 divide-y divide-line">
+                <legend className="pb-1 text-xs font-medium uppercase tracking-wide text-ink-3">
+                  Пороги
+                </legend>
                 <NumberField
                   disabled={!canEdit}
                   label="Порог дельты SteamID64"
+                  unit="ID"
+                  hint="Насколько близкими считаются два SteamID64."
                   value={fieldText('steamid_delta_threshold')}
                   onChange={(v) => updateField('steamid_delta_threshold', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Порог совместной игры (сек)"
+                  unit="сек"
+                  hint="Сколько секунд одновременной игры засчитывается."
                   value={fieldText('coplay_overlap_threshold_seconds')}
                   onChange={(v) => updateField('coplay_overlap_threshold_seconds', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Порог доверия: средний"
+                  unit="очк."
+                  hint="Счёт, с которого кандидат — «средний»."
                   value={fieldText('medium_threshold')}
                   onChange={(v) => updateField('medium_threshold', v)}
                 />
                 <NumberField
                   disabled={!canEdit}
                   label="Порог доверия: высокий"
+                  unit="очк."
+                  hint="Счёт, с которого кандидат — «высокий»."
                   value={fieldText('high_threshold')}
                   onChange={(v) => updateField('high_threshold', v)}
                 />
-              </div>
+              </fieldset>
             </CardBody>
             {canEdit ? (
               <CardFooter>
@@ -468,24 +499,40 @@ export default function AltDetectionPage() {
   );
 }
 
-/** Числовой параметр оценки: подпись, поле и общий для страницы шаг вёрстки. */
+/** Строка числового параметра (шаблон 1.5): подпись и пояснение слева, узкое поле с единицей справа. */
 function NumberField(props: {
   label: string;
   value: string;
+  unit: string;
+  hint: string;
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const id = useId();
+  const hintId = useId();
   return (
-    <FieldRow label={props.label} htmlFor={id}>
-      <TextInput
-        id={id}
-        type="number"
-        min={0}
-        disabled={props.disabled}
-        value={props.value}
-        onChange={(e) => props.onChange(e.target.value)}
-      />
-    </FieldRow>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
+      <div className="min-w-0 flex-1">
+        <label htmlFor={id} className="text-sm text-ink">
+          {props.label}
+        </label>
+        <p id={hintId} className="text-xs text-ink-3">
+          {props.hint}
+        </p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <TextInput
+          id={id}
+          type="number"
+          min={0}
+          className="w-28 text-right tabular-nums"
+          aria-describedby={hintId}
+          disabled={props.disabled}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+        />
+        <span className="w-8 text-xs text-ink-3">{props.unit}</span>
+      </div>
+    </div>
   );
 }
