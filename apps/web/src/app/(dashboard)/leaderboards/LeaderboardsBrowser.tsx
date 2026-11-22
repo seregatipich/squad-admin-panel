@@ -173,7 +173,12 @@ export function LeaderboardsBrowser() {
     <PageContainer>
       <PageHeader
         title="Лидерборды"
-        meta={<span>всего: {error && !data ? '—' : formatCount(totalRows)}</span>}
+        // До первого ответа — без «всего 0»: на загрузке только скелет (§1.6, ревью П5 W15).
+        meta={
+          data || error ? (
+            <span>всего: {error && !data ? '—' : formatCount(totalRows)}</span>
+          ) : undefined
+        }
       />
 
       {/* §2.D: фильтры строкой над таблицей вместо левой колонки — таблица во всю ширину. */}
@@ -224,7 +229,7 @@ export function LeaderboardsBrowser() {
             />
           </Card>
 
-          <div className="flex justify-end">
+          <div className="flex justify-end" hidden={!data}>
             <Pagination
               page={filters.page}
               pageCount={totalPages}
@@ -455,7 +460,8 @@ function LeaderboardTable({
     return (
       <ol aria-label="Лидерборд" className="divide-y divide-line">
         {rows.map((row) => (
-          <li key={row.player_id} className="flex items-center gap-3 px-3 py-2.5">
+          // Карточка нажимается целиком: ссылка-ник растянута на неё через `::after` (§1.7, ревью П5 B2).
+          <li key={row.player_id} className="relative flex min-h-14 items-center gap-3 px-3 py-2.5">
             <span
               className={
                 row.rank <= 3
@@ -469,7 +475,7 @@ function LeaderboardTable({
             <span className="min-w-0 flex-1">
               <Link
                 href={`/all-players/${row.player_id}`}
-                className="block truncate text-[13px] font-medium text-accent no-underline hover:brightness-110"
+                className="block truncate text-[13px] font-medium text-accent no-underline after:absolute after:inset-0 after:content-[''] hover:brightness-110"
               >
                 {row.current_name}
               </Link>
