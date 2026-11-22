@@ -501,6 +501,21 @@ body.permach-shake {
   background: rgb(201 154 62 / 0.55);
 }
 
+/* Бейдж роли (спека редизайна §1.10). `--role` — цвет роли: токен палитры или свой HEX;
+   `--role-ink` задаётся только у палитровых ролей. Для своего HEX текст — тот же оттенок,
+   осветлённый до L 0.86 (тёмная тема) или затемнённый до L 0.40 (светлая). */
+.role-badge {
+  --role-ink-auto: oklch(from var(--role) 0.86 c h);
+  color: var(--role-ink, var(--role-ink-auto));
+  background: color-mix(in srgb, var(--role) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--role) 35%, transparent);
+}
+html:not(.dark) .role-badge {
+  --role-ink-auto: oklch(from var(--role) 0.4 c h);
+  background: color-mix(in srgb, var(--role) 12%, transparent);
+  border-color: color-mix(in srgb, var(--role) 40%, transparent);
+}
+
 /* Tactical details — used sparingly, one or two strokes per screen. */
 
 /* Faint coordinate grid at 3–4% opacity for a single zone (page header). */
