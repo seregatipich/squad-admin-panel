@@ -199,4 +199,39 @@ describe('ServerSectionLayout — внешний сервер', () => {
     expect(labels).toContain('Конфиги');
     expect(labels).toContain('Обзор');
   });
+
+  it('не монтирует мониторинг, пока тип сервера неизвестен, — запроса с ответом 409 нет (W5)', async () => {
+    setPathname(`/servers/${SERVER_ID}/monitoring`);
+    let resolve!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((r) => {
+            resolve = r;
+          }),
+      ),
+    );
+    await renderLayout();
+    expect(screen.queryByText('содержимое подраздела')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolve(
+        new Response(JSON.stringify({ server: { display_name: 'EU', runtime: 'container' } }), {
+          status: 200,
+        }),
+      );
+    });
+    await waitFor(() => expect(screen.getByText('содержимое подраздела')).toBeInTheDocument());
+  });
+
+  it('если сервер не загрузился, мониторинг монтируется как раньше и сам сообщает об ошибке', async () => {
+    setPathname(`/servers/${SERVER_ID}/monitoring`);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.resolve(new Response('nope', { status: 500 }))),
+    );
+    await renderLayout();
+    await waitFor(() => expect(screen.getByText('содержимое подраздела')).toBeInTheDocument());
+  });
 });
