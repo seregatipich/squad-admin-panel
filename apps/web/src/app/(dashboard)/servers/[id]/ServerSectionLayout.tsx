@@ -9,7 +9,6 @@ import {
   BottomSheet,
   Button,
   ButtonLink,
-  Card,
   EmptyState,
   PageContainer,
   PageHeader,
@@ -163,19 +162,18 @@ function ContainerOnlyEmpty({
   serverName: string | null;
 }) {
   return (
-    <Card>
-      <EmptyState
-        icon={<MonitorOff className="size-5" />}
-        title="Мониторинг недоступен для внешнего сервера"
-        description={`CPU, память и диск панель снимает только с серверов, запущенных на её хосте. ${
-          serverName ? `«${serverName}»` : 'Этот сервер'
-        } подключён по RCON, поэтому метрик хоста нет.`}
-        action={
-          <ButtonLink href={`/servers/${serverId}`} size="sm">
-            Открыть обзор сервера
-          </ButtonLink>
-        }
-      />
-    </Card>
+    <EmptyState
+      framed
+      icon={<MonitorOff />}
+      title="Мониторинг недоступен для внешнего сервера"
+      description={`CPU, память и диск панель снимает только с серверов, запущенных на её хосте. ${
+        serverName ? `«${serverName}»` : 'Этот сервер'
+      } подключён по RCON, поэтому метрик хоста нет.`}
+      action={
+        <ButtonLink href={`/servers/${serverId}`} size="sm">
+          Открыть обзор сервера
+        </ButtonLink>
+      }
+    />
   );
 }

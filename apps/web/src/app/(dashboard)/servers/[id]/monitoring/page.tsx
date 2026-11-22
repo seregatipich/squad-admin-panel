@@ -85,7 +85,10 @@ export default function MonitoringPage({ params }: { params: Promise<{ id: strin
 
       {firstLoad ? (
         <Skeleton variant="card" count={3} label="Загружаем метрики сервера" />
-      ) : (
+      ) : err &&
+        points.length ===
+          0 ? // Под ошибкой без данных — ничего, а не пустые графики «Нет данных» (спека §1.6).
+      null : (
         <div className="space-y-4">
           <MetricsChart
             points={points.map((p) => ({ timestamp: p.timestamp, value: p.cpu_percent }))}
