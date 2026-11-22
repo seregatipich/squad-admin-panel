@@ -12,6 +12,31 @@ export interface MarkType {
   sort_order: number;
 }
 
+/** Человекочитаемые подписи иконок меток вместо имён lucide (`scan-eye`, `refresh-cw`). */
+const MARK_ICON_LABELS: Record<MarkTypeIcon, string> = {
+  'scan-eye': 'Глаз-сканер',
+  crosshair: 'Прицел',
+  gauge: 'Спидометр',
+  boxes: 'Ящики',
+  'refresh-cw': 'Круговые стрелки',
+  skull: 'Череп',
+  'file-warning': 'Файл с предупреждением',
+  'message-square-warning': 'Сообщение с предупреждением',
+  flag: 'Флаг',
+  'shield-alert': 'Щит с предупреждением',
+  bug: 'Жук',
+  ban: 'Запрет',
+  'alert-triangle': 'Треугольник с восклицанием',
+  'eye-off': 'Перечёркнутый глаз',
+  radar: 'Радар',
+  zap: 'Молния',
+};
+
+/** Подпись иконки для интерфейса; новая иконка из API без подписи показывается как есть. */
+export function markIconLabel(icon: string): string {
+  return (MARK_ICON_LABELS as Record<string, string>)[icon] ?? icon;
+}
+
 const SEVERITY_LABELS: Record<number, string> = {
   1: 'Низкая',
   2: 'Ниже средней',

@@ -5,6 +5,7 @@ import {
   isSameOrder,
   isValidSlug,
   type MarkType,
+  markIconLabel,
   moveItem,
   RequestFailure,
   requestFailureText,
@@ -128,5 +129,18 @@ describe('MARK_TYPE_ICONS', () => {
     ]) {
       expect(MARK_TYPE_ICONS).toContain(icon);
     }
+  });
+});
+
+describe('markIconLabel', () => {
+  it('names every shared icon in Russian instead of the lucide id', () => {
+    for (const icon of MARK_TYPE_ICONS) {
+      expect(markIconLabel(icon), icon).not.toBe(icon);
+      expect(markIconLabel(icon), icon).toMatch(/^[А-ЯЁ][а-яё\s-]+$/);
+    }
+  });
+
+  it('shows an icon unknown to the panel as is', () => {
+    expect(markIconLabel('icon-added-in-api')).toBe('icon-added-in-api');
   });
 });
