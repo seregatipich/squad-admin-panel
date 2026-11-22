@@ -359,7 +359,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
             <Table ariaLabel="История выполнения задач планировщика" dense>
               <TableHead sticky={false}>
                 <TableRow>
-                  <Th>Когда (UTC)</Th>
+                  <Th>Когда</Th>
                   <Th>Задача</Th>
                   <Th>Результат</Th>
                 </TableRow>
@@ -369,8 +369,11 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                   <TableRow key={run.id}>
                     <Td className="font-mono text-xs">
                       {/* Panel-locale time, not the raw ISO string (BUG-7); an unparsable
-                          value is still shown as received. */}
-                      <DateTime value={run.executed_at} fallback={run.executed_at} />
+                          value is still shown as received. The UTC instant — what cron
+                          schedules in — is in the tooltip, so the header does not say UTC. */}
+                      <span title={utcTitle(run.executed_at)}>
+                        <DateTime value={run.executed_at} fallback={run.executed_at} />
+                      </span>
                     </Td>
                     <Td>{run.task_name}</Td>
                     <Td>
@@ -385,4 +388,11 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       </Card>
     </PageContainer>
   );
+}
+
+/** «2026-11-21 04:15:00 UTC» для подсказки; нераспознанное значение — как пришло. */
+function utcTitle(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return `${date.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 }

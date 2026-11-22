@@ -125,6 +125,14 @@ describe('SchedulePage', () => {
     expect(screen.getByText(/Выполнено/)).toBeInTheDocument();
   });
 
+  it('does not label panel-locale history times as UTC; the UTC instant is in the tooltip (B2)', async () => {
+    await renderPage();
+    const history = await screen.findByTestId('scheduled-tasks-history');
+    expect(within(history).getByRole('columnheader', { name: 'Когда' })).toBeInTheDocument();
+    expect(within(history).queryByText(/Когда \(UTC\)/)).toBeNull();
+    expect(within(history).getByTitle('2026-07-02 05:00:00 UTC')).toBeInTheDocument();
+  });
+
   it('shows an error message when the tasks fetch fails', async () => {
     mockFetch(CAPABILITIES, { fail: 'list' });
     await renderPage();
