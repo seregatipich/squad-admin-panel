@@ -8,10 +8,10 @@ import {
   CardBody,
   CardFooter,
   CardHeader,
-  Checkbox,
   FieldRow,
   InlineBanner,
   PageHeader,
+  Switch,
   TextInput,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
@@ -195,11 +195,13 @@ export default function GeoipIntegrationPage() {
             />
           </FieldRow>
 
-          <Checkbox
-            label="Включить GeoIP-резолвинг"
-            checked={enabled}
-            onChange={(e) => setEnabled(e.target.checked)}
-          />
+          {/* Вкл./выкл. — Switch, как в Discord (ревью П6 W12). */}
+          <div className="flex items-center gap-2">
+            <Switch label="Включить GeoIP-резолвинг" checked={enabled} onChange={setEnabled} />
+            <span aria-hidden="true" className="text-sm text-ink">
+              Включить GeoIP-резолвинг
+            </span>
+          </div>
         </CardBody>
         <CardFooter>
           {settings?.license_key_configured ? (
