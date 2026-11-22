@@ -31,6 +31,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { serverColor } from '@/lib/server-color';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { RANKED_FILL, RankedBars } from '../dashboard/analytics-charts';
 import {
@@ -134,6 +135,7 @@ export function StatisticsBrowser({
     [serversResource.data, serverFilter],
   );
   const [preset, setPreset] = useState<RangePreset>(() => presetFromSearch(search));
+  const phone = useMediaQuery('(max-width: 639px)', false);
   const [customFrom, setCustomFrom] = useState(search.get('from') ?? '');
   const [customTo, setCustomTo] = useState(search.get('to') ?? '');
   const [data, setData] = useState<StatisticsResponse | null>(null);
@@ -259,7 +261,7 @@ export function StatisticsBrowser({
         summary={loading ? 'Обновляем…' : undefined}
         filters={
           <>
-            <div className="w-56">
+            <div className="w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
               <Select
                 aria-label="Сервер"
                 size="sm"
@@ -275,20 +277,36 @@ export function StatisticsBrowser({
               </Select>
             </div>
 
-            {/* W6 (пакет 3): на телефоне пресеты не влезают — ряд прокручивается, а затухание
-                справа показывает, что дальше есть ещё («90 дней», «Произвольно»). */}
-            <div className="min-w-0 max-w-full max-sm:w-full max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
-              <SegmentedControl
-                ariaLabel="Период"
-                size="sm"
-                value={preset}
-                onChange={(value) => choosePreset(value as RangePreset)}
-                items={RANGE_PRESETS.map((entry) => ({
-                  value: entry.value,
-                  label: entry.label,
-                }))}
-              />
-            </div>
+            {/* §2.E (P3): на телефоне пресеты не влезают в ряд — там период выбирается списком. */}
+            {phone ? (
+              <div className="min-w-0 flex-1">
+                <Select
+                  aria-label="Период"
+                  size="sm"
+                  value={preset}
+                  onChange={(event) => choosePreset(event.target.value as RangePreset)}
+                >
+                  {RANGE_PRESETS.map((entry) => (
+                    <option key={entry.value} value={entry.value}>
+                      {entry.label}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            ) : (
+              <div className="min-w-0 max-w-full">
+                <SegmentedControl
+                  ariaLabel="Период"
+                  size="sm"
+                  value={preset}
+                  onChange={(value) => choosePreset(value as RangePreset)}
+                  items={RANGE_PRESETS.map((entry) => ({
+                    value: entry.value,
+                    label: entry.label,
+                  }))}
+                />
+              </div>
+            )}
 
             {preset === 'custom' ? (
               <>
@@ -350,7 +368,8 @@ export function StatisticsBrowser({
       ) : (
         <div className="space-y-4">
           <LogSourceBanner servers={logSourceServers} />
-          <CardGrid cols={4}>
+          {/* На телефоне KPI 2×2, а не по одному на экран (§2.E). */}
+          <CardGrid cols={4} className="max-sm:grid-cols-2 max-sm:gap-3">
             <StatTile
               size="sm"
               label="Средний онлайн"
