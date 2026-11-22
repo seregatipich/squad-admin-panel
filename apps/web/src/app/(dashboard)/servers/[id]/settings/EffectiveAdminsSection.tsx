@@ -1,5 +1,6 @@
 'use client';
 
+import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   Badge,
@@ -295,10 +296,13 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                       {admins.map((admin) => (
                         <TableRow key={`${admin.player_id ?? admin.eos_id}-${admin.source}`}>
                           <Td>
-                            <div className="text-sm text-ink">{admin.name ?? '—'}</div>
-                            <div className="font-mono text-xs text-ink-3">
-                              {[admin.steam_id64, admin.eos_id].filter(Boolean).join(' · ')}
-                            </div>
+                            <PlayerIdentityCell
+                              name={admin.name ?? '—'}
+                              playerId={admin.steam_id64 ?? admin.eos_id}
+                            />
+                            {admin.steam_id64 && admin.eos_id ? (
+                              <PlayerIdLine value={admin.eos_id} />
+                            ) : null}
                           </Td>
                           <Td className="text-xs text-ink-2">{admin.role}</Td>
                           <Td className="text-xs text-ink-3">
@@ -363,11 +367,13 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                           {unmanagedAdmins.map((admin, index) => (
                             <TableRow key={`${admin.id}-${admin.group}-${index}`}>
                               <Td>
-                                <div className="text-sm text-ink">{admin.name ?? '—'}</div>
-                                <div className="font-mono text-xs text-ink-3">
-                                  {[admin.steam_id64, admin.eos_id].filter(Boolean).join(' · ') ||
-                                    admin.id}
-                                </div>
+                                <PlayerIdentityCell
+                                  name={admin.name ?? '—'}
+                                  playerId={admin.steam_id64 ?? admin.eos_id ?? admin.id}
+                                />
+                                {admin.steam_id64 && admin.eos_id ? (
+                                  <PlayerIdLine value={admin.eos_id} />
+                                ) : null}
                                 {admin.player_id ? null : (
                                   <div className="text-xs text-ink-3">игрок неизвестен панели</div>
                                 )}

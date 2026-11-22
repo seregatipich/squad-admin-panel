@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   AlertDialog,
@@ -486,10 +487,11 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                       }
                     >
                       <Td>
-                        <div className="text-sm text-ink">{ban.name}</div>
-                        <div className="font-mono text-xs text-ink-3">
-                          {[ban.steam_id64, ban.eos_id].filter(Boolean).join(' · ')}
-                        </div>
+                        <PlayerIdentityCell
+                          name={ban.name}
+                          playerId={ban.steam_id64 ?? ban.eos_id}
+                        />
+                        {ban.steam_id64 && ban.eos_id ? <PlayerIdLine value={ban.eos_id} /> : null}
                       </Td>
                       <Td>
                         <Badge

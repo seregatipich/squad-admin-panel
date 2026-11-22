@@ -3,6 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EffectiveBansSection } from './EffectiveBansSection';
 
+/** Кнопки действий строки; копирование идентификатора под ником (PlayerIdentityCell) не в счёт. */
+const NOT_COPY = /^(?!Скопировать )/;
+
 const URL_PATH = '/api/v1/servers/srv-1/bans/effective';
 const ADOPT_PATH = '/api/v1/servers/srv-1/bans/adopt';
 
@@ -460,13 +463,13 @@ describe('EffectiveBansSection', () => {
       const table = await screen.findByRole('table', { name: 'Действующие баны' });
       expect(within(table).getAllByRole('button', { name: 'Принять в журнал' })).toHaveLength(1);
       const panelRow = within(table).getByText('Cheater One').closest('tr') as HTMLElement;
-      expect(within(panelRow).queryByRole('button')).toBeNull();
+      expect(within(panelRow).queryByRole('button', { name: NOT_COPY })).toBeNull();
 
       cleanup();
       permissions = ['player:view'];
       await renderSection();
       const readOnly = await screen.findByRole('table', { name: 'Действующие баны' });
-      expect(within(readOnly).queryByRole('button')).toBeNull();
+      expect(within(readOnly).queryByRole('button', { name: NOT_COPY })).toBeNull();
       expect(within(readOnly).queryByText('Действия')).toBeNull();
     });
 
@@ -482,7 +485,7 @@ describe('EffectiveBansSection', () => {
       body = { ...(body as object), bans: [{ ...UNMANAGED_BAN, player_id: null }] };
       await renderSection();
       const table = await screen.findByRole('table', { name: 'Действующие баны' });
-      expect(within(table).queryByRole('button')).toBeNull();
+      expect(within(table).queryByRole('button', { name: NOT_COPY })).toBeNull();
     });
 
     describe('from a Bans.cfg line', () => {
@@ -529,14 +532,14 @@ describe('EffectiveBansSection', () => {
         };
         await renderSection();
         const table = await screen.findByRole('table', { name: 'Действующие баны' });
-        expect(within(table).queryByRole('button')).toBeNull();
+        expect(within(table).queryByRole('button', { name: NOT_COPY })).toBeNull();
       });
 
       it('says why a line of a player the panel has not seen cannot be adopted', async () => {
         body = { ...(body as object), bans: [{ ...FILE_LINE_BAN, player_id: null }] };
         await renderSection();
         const table = await screen.findByRole('table', { name: 'Действующие баны' });
-        expect(within(table).queryByRole('button')).toBeNull();
+        expect(within(table).queryByRole('button', { name: NOT_COPY })).toBeNull();
         expect(within(table).getByText('игрок неизвестен панели')).toBeInTheDocument();
       });
     });
