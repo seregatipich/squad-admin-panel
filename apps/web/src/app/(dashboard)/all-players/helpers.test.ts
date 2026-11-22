@@ -41,6 +41,15 @@ describe('nextSortState', () => {
 });
 
 describe('buildPlayersListQuery', () => {
+  it('buildPlayersListQuery sends a picked page size as limit, offset only after the first page', () => {
+    expect(buildPlayersListQuery(DEFAULT_SORT_STATE, false, 1, '', 25)).toBe(
+      'sort=last_seen&dir=desc&limit=25',
+    );
+    expect(buildPlayersListQuery(DEFAULT_SORT_STATE, false, 3, '', 50)).toBe(
+      'sort=last_seen&dir=desc&limit=50&offset=100',
+    );
+  });
+
   it('buildPlayersListQuery emits sort and dir for the default state', () => {
     expect(buildPlayersListQuery(DEFAULT_SORT_STATE, false)).toBe('sort=last_seen&dir=desc');
   });

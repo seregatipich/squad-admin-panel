@@ -244,6 +244,16 @@ describe('PlayersPage', () => {
     });
   });
 
+  it('sends a smaller page size only after the viewer picks it', async () => {
+    const listUrls = await renderPage({ players: { ...PLAYERS_RESPONSE, total: 450 } });
+    expect(listUrls).toEqual(['/api/v1/players?sort=last_seen&dir=desc']);
+    await userEvent.selectOptions(screen.getByLabelText('На странице'), '25');
+    await waitFor(() => {
+      expect(listUrls.at(-1)).toBe('/api/v1/players?sort=last_seen&dir=desc&limit=25');
+    });
+    expect(screen.getByText('Стр. 1 из 18')).toBeInTheDocument();
+  });
+
   it('hides the pager when every player fits on one page', async () => {
     await renderPage();
     expect(screen.queryByRole('button', { name: 'Вперёд' })).not.toBeInTheDocument();

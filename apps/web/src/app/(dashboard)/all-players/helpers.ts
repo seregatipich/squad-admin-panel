@@ -40,6 +40,12 @@ export function nextSortState(current: PlayerSortState, clicked: PlayerSortKey):
 export const PLAYERS_PAGE_SIZE = 200;
 
 /**
+ * Sizes the «На странице» select offers (§2.C: 25/50). The default stays {@link PLAYERS_PAGE_SIZE}:
+ * a smaller page is sent only after the viewer picks it, so the first request is unchanged.
+ */
+export const PLAYERS_PAGE_SIZES = [25, 50, PLAYERS_PAGE_SIZE] as const;
+
+/**
  * Builds the `GET /api/v1/players` querystring for the current sort, filter and page.
  *
  * The server searches nickname (including name history), SteamID64 and EOS ID, so `q` is
@@ -50,6 +56,7 @@ export const PLAYERS_PAGE_SIZE = 200;
  * @param page - 1-based page number; pages after the first append `limit` and `offset`.
  * @param q - Free-text search; sent only when it is 1–64 characters after trimming,
  *   matching the API's `q` validation.
+ * @param pageSize - Rows per page; a non-default size is always sent as `limit` (API: 1–500).
  * @returns The encoded querystring, always `sort` then `dir`, then optional `filter`/`q`,
  *   then `limit`/`offset` for pages after the first.
  */
@@ -58,14 +65,15 @@ export function buildPlayersListQuery(
   onlyNew: boolean,
   page = 1,
   q = '',
+  pageSize: number = PLAYERS_PAGE_SIZE,
 ): string {
   const params = new URLSearchParams();
   params.set('sort', state.key);
   params.set('dir', state.dir);
   if (onlyNew) params.set('filter', 'new');
-  if (page > 1) {
-    params.set('limit', String(PLAYERS_PAGE_SIZE));
-    params.set('offset', String((page - 1) * PLAYERS_PAGE_SIZE));
+  if (page > 1 || pageSize !== PLAYERS_PAGE_SIZE) {
+    params.set('limit', String(pageSize));
+    if (page > 1) params.set('offset', String((page - 1) * pageSize));
   }
   const trimmed = q.trim();
   if (trimmed.length > 0 && trimmed.length <= 64) params.set('q', trimmed);
