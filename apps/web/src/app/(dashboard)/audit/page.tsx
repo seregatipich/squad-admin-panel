@@ -124,7 +124,7 @@ const AuditRow = memo(function AuditRow({
             {story.actorHref ? (
               <Link
                 href={story.actorHref}
-                className="font-medium text-ink no-underline hover:text-accent"
+                className="touch-hit font-medium text-ink no-underline hover:text-accent"
               >
                 {story.actor}
               </Link>
@@ -224,7 +224,7 @@ const AuditRow = memo(function AuditRow({
 function Target({ target }: { target: NonNullable<ActivityStory['target']> }) {
   if (target.place) return <span>{` на ${target.text}`}</span>;
   const body = target.href ? (
-    <Link href={target.href} className="text-accent no-underline hover:brightness-110">
+    <Link href={target.href} className="touch-hit text-accent no-underline hover:brightness-110">
       {target.text}
     </Link>
   ) : (
