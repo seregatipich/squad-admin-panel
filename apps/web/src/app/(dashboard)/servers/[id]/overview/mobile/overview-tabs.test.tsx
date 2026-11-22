@@ -37,4 +37,13 @@ describe('useOverviewTab', () => {
     act(() => result.current[1]('players'));
     expect(replace).toHaveBeenCalledWith('/servers/srv-1', { scroll: false });
   });
+
+  it('убирает ?tab=logs из адреса у сервера, где логов не бывает, но не пока грузятся права', () => {
+    search = 'tab=logs&x=1';
+    renderHook(() => useOverviewTab({ chat: true, logs: false }));
+    expect(replace).not.toHaveBeenCalled();
+
+    renderHook(() => useOverviewTab({ chat: true, logs: false }, { logs: true }));
+    expect(replace).toHaveBeenCalledWith('/servers/srv-1?x=1', { scroll: false });
+  });
 });
