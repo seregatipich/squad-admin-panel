@@ -58,7 +58,7 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string; hint: string }
   {
     value: 'server_crashed',
     label: 'Падение сервера',
-    hint: 'Срабатывает на событие server.crashed.',
+    hint: 'Срабатывает, когда игровой сервер падает.',
   },
   {
     value: 'unusual_activity',
@@ -91,6 +91,35 @@ function severityBadge(severity: string) {
 
 function channelLabel(channel: string): string {
   return CHANNEL_OPTIONS.find((option) => option.value === channel)?.label ?? channel;
+}
+
+/** Как назвать поле данных срабатывания по-русски; ключи-идентификаторы остаются только в JSON. */
+const PAYLOAD_TEXT: Record<string, (value: unknown) => string> = {
+  server: (v) => `сервер ${String(v)}`,
+  server_name: (v) => `сервер ${String(v)}`,
+  exit_code: (v) => `код выхода ${String(v)}`,
+  connectCount: (v) => `подключений: ${String(v)}`,
+  windowMinutes: (v) => `за ${String(v)} мин`,
+  threshold: (v) => `порог ${String(v)}`,
+  ip: (v) => `IP ${String(v)}`,
+  source_name: (v) => `источник «${String(v)}»`,
+  consecutive_failures: (v) => `неудач подряд: ${String(v)}`,
+  error: (v) => `ошибка: ${String(v)}`,
+  age_seconds: (v) => `список не обновлялся ${Math.round(Number(v) / 60)} мин`,
+  stale: (v) => `устаревших списков: ${String(v)}`,
+};
+
+/**
+ * Человеческая строка по данным срабатывания (§2.G): «сервер Narva, код выхода 1». Сырой JSON —
+ * в раскрытии под ней (ревью П5 W5).
+ */
+function describeAlertPayload(payload: Record<string, unknown>): string {
+  const parts = Object.entries(payload)
+    .filter(([key, value]) => value !== null && value !== undefined && key in PAYLOAD_TEXT)
+    .map(([key, value]) => (PAYLOAD_TEXT[key] as (v: unknown) => string)(value));
+  if (parts.length === 0) return 'Подробности — в JSON';
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function typeLabel(type: string): string {
@@ -406,9 +435,18 @@ export default function AlertsPage() {
                           </Badge>
                         </Td>
                         <Td>
-                          <code className="break-all font-mono text-2xs text-ink-3">
-                            {JSON.stringify(event.payload)}
-                          </code>
+                          <span className="text-xs text-ink-2">
+                            {describeAlertPayload(event.payload)}
+                          </span>
+                          {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
+                          <details className="mt-0.5 text-2xs text-ink-4">
+                            <summary className="cursor-pointer select-none pointer-coarse:py-3">
+                              JSON
+                            </summary>
+                            <code className="break-all font-mono text-ink-3">
+                              {JSON.stringify(event.payload)}
+                            </code>
+                          </details>
                         </Td>
                       </TableRow>
                     );
