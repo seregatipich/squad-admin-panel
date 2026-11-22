@@ -1,18 +1,53 @@
 'use client';
 
-/** Раздел профиля в ряду «вкладок»: якорь на странице и подпись. */
+import { useEffect, useState } from 'react';
+
+/** Раздел профиля в ряду «вкладок»: якорь на странице, подпись и (если известно) число записей. */
 export interface ProfileSection {
   id: string;
   label: string;
+  count?: number;
 }
 
 /**
- * Ряд «вкладок» профиля (§2.C: Обзор · Наказания · Заметки · Доказательства · Чат · Онлайн).
+ * Ряд «вкладок» профиля (§2.C: Обзор · Наказания · Чат · Онлайн · Заметки (n) · Доказательства).
+ * Активный раздел подсвечен: после клика по якорю и при прокрутке — тот, чей блок сейчас
+ * верхний под шапкой (review-pkg4 W4б).
  * Это переходы по якорям, а не скрытие блоков: все карточки остаются на странице, как раньше,
  * ссылки вида `/all-players/:id#notes` из ленты заметок теперь ведут к своему блоку.
  * На телефоне ряд прокручивается вбок (макет `player-profile-mobile.png`).
  */
 export function ProfileSectionNav({ sections }: { sections: readonly ProfileSection[] }) {
+  const [active, setActive] = useState<string | null>(sections[0]?.id ?? null);
+  const ids = sections.map((section) => section.id).join(' ');
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const targets = ids
+      .split(' ')
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (targets.length === 0) return;
+    const visible = new Map<string, number>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.set(entry.target.id, entry.boundingClientRect.top);
+          else visible.delete(entry.target.id);
+        }
+        // Вложенные блоки (Обзор содержит остальные): берём самый глубокий из видимых —
+        // тот, что идёт в документе позже.
+        const order = ids.split(' ');
+        const current = order.filter((id) => visible.has(id)).at(-1);
+        if (current) setActive(current);
+      },
+      // Полоса под липкой шапкой: раздел активен, пока его верх в верхней трети экрана.
+      { rootMargin: '-96px 0px -66% 0px' },
+    );
+    for (const target of targets) observer.observe(target);
+    return () => observer.disconnect();
+  }, [ids]);
+
   return (
     <nav
       aria-label="Разделы профиля"
@@ -24,9 +59,18 @@ export function ProfileSectionNav({ sections }: { sections: readonly ProfileSect
           <li key={section.id}>
             <a
               href={`#${section.id}`}
-              className="-mb-px inline-flex h-9 items-center whitespace-nowrap border-b-2 border-transparent px-3 text-[13px] text-ink-3 no-underline transition-colors duration-150 hover:border-line-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-10"
+              aria-current={active === section.id ? 'location' : undefined}
+              onClick={() => setActive(section.id)}
+              className={`-mb-px inline-flex h-9 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[13px] no-underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:h-10 ${
+                active === section.id
+                  ? 'border-accent text-ink'
+                  : 'border-transparent text-ink-3 hover:border-line-2'
+              }`}
             >
               {section.label}
+              {section.count !== undefined && section.count > 0 ? (
+                <span className="text-2xs tabular-nums text-ink-4">{section.count}</span>
+              ) : null}
             </a>
           </li>
         ))}

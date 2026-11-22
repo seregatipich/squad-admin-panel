@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Badge,
   Button,
@@ -116,10 +116,13 @@ function EvidenceEntry({ link, media, timecodes }: EvidenceItem) {
 export function EvidenceSection({
   playerId,
   refreshKey = 0,
+  onCount,
 }: {
   playerId: string;
   /** Bump to reload the list; `0` (the default) never triggers a reload. */
   refreshKey?: number;
+  /** Сообщает число файлов для счётчика вкладки профиля. */
+  onCount?: (count: number) => void;
 }) {
   const { data, loading, hidden, error, refresh } = useSectionResource<EvidenceListResponse>(
     `/api/v1/players/${encodeURIComponent(playerId)}/media`,
@@ -129,6 +132,10 @@ export function EvidenceSection({
     ...item,
     timecodes: item.timecodes ?? NO_TIMECODES,
   }));
+  const count = data?.items.length;
+  useEffect(() => {
+    if (count !== undefined) onCount?.(count);
+  }, [count, onCount]);
   const [minting, setMinting] = useState(false);
   const [mintError, setMintError] = useState<string | null>(null);
   const [mintedLink, setMintedLink] = useState<MintedUploadLink | null>(null);
