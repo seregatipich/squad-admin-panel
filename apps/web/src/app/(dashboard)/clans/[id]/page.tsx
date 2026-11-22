@@ -15,6 +15,7 @@ import {
   InlineBanner,
   PageContainer,
   PageHeader,
+  SegmentedControl,
   Select,
   Skeleton,
   Table,
@@ -147,6 +148,9 @@ function winnerLabel(match: Pick<ClanMatch, 'winner' | 'ended_at'>): string {
 
 /** Якорь блока настроек: к нему ведёт «Настройки клана» в шапке. */
 const SETTINGS_ANCHOR = 'clan-settings';
+
+/** Вкладки клана вместо одной простыни (§2.F): Обзор · Ростер · Статистика · Матчи · Настройки. */
+type ClanTab = 'overview' | 'roster' | 'stats' | 'matches' | 'settings';
 
 export default function ClanDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: clanId } = use(params);
@@ -284,11 +288,18 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         : null,
     [clan],
   );
+  const [tab, setTab] = useState<ClanTab>('overview');
   // Имя клана — последней крошкой в шапке: «Сообщество / Кланы / ВДВ Север» (review-pkg4 W9).
   useDetailCrumb(`/clans/${clanId}`, clan?.name);
   const expiryBadge = useMemo(
     () => (clan ? priorityBadge(clan.priority_expires_at) : null),
     [clan],
+  );
+
+  // Вкладка «Настройки» есть у того, кому есть что настраивать: форма клана или публичная страница.
+  const hasSettingsTab = Boolean(
+    (settingsInitial && canManageClans) ||
+      (clan && canManageClans === false && viewerManageLevel !== null),
   );
 
   if (!clanIdValid) {
@@ -310,7 +321,11 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         backLabel="Все кланы"
         actions={
           settingsInitial && canManageClans ? (
-            <ButtonLink href={`#${SETTINGS_ANCHOR}`} variant="secondary">
+            <ButtonLink
+              href={`#${SETTINGS_ANCHOR}`}
+              variant="secondary"
+              onClick={() => setTab('settings')}
+            >
               Настройки клана
             </ButtonLink>
           ) : undefined
@@ -350,204 +365,235 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         />
       ) : null}
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-[17px] font-semibold text-ink">Онлайн</h2>
-          <span className="text-xs tabular-nums text-ink-3">Участников онлайн: {onlineCount}</span>
-        </div>
-
-        {onlineError && online === null ? (
-          <InlineBanner
-            tone="crit"
-            title="Не удалось загрузить список онлайна"
-            description={describeLoadError(onlineError)}
-          />
-        ) : online === null ? (
-          <Card padding="none">
-            <div className="p-3">
-              <Skeleton variant="row" count={3} label="Загружаем список онлайна" />
-            </div>
-          </Card>
-        ) : online.servers.length === 0 ? (
-          <Card padding="none">
-            <EmptyState
-              title="Никого нет в игре"
-              description="Ни один участник клана сейчас не находится на серверах."
-            />
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {online.servers.map((group) => (
-              <Card key={group.server_id} padding="none">
-                <CardHeader
-                  headingLevel={3}
-                  title={group.server_name}
-                  count={`${group.members.length} онлайн`}
-                />
-                <Table ariaLabel={`Участники клана на сервере ${group.server_name}`}>
-                  <TableHead sticky={false}>
-                    <TableRow>
-                      <Th>Участник</Th>
-                      <Th align="right">В сессии</Th>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {group.members.map((member) => (
-                      <TableRow key={member.player_id} interactive>
-                        <Td>
-                          <Link
-                            href={`/all-players/${member.player_id}`}
-                            className="inline-flex items-center text-accent no-underline hover:brightness-110 pointer-coarse:min-h-10"
-                          >
-                            {member.name}
-                          </Link>
-                        </Td>
-                        <Td numeric className="font-mono text-good">
-                          <SessionClock startedAt={member.session_started_at} />
-                        </Td>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <ClanStatsPanel clanId={clanId} />
-
-      <RosterPanel
-        clanId={clanId}
-        canManageClans={canManageClans}
-        onViewerManageLevel={setViewerManageLevel}
-      />
-
-      <section className="space-y-3">
-        <h2 className="text-[17px] font-semibold text-ink">История матчей</h2>
-
-        {serverOptions.length > 1 ? (
-          <Toolbar
-            filters={
-              <Select
-                aria-label="Сервер матча"
-                value={matchServerFilter}
-                onChange={(event) => {
-                  setExpandedMatchId(null);
-                  setMatchServerFilter(event.target.value);
-                }}
-              >
-                <option value="">Все серверы</option>
-                {serverOptions.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </Select>
-            }
-          />
-        ) : null}
-
-        {matchesError ? (
-          <InlineBanner
-            tone="crit"
-            title="Не удалось загрузить историю матчей"
-            description={matchesError}
-            action={
-              <Button
-                size="sm"
-                onClick={() =>
-                  void (matchRows.length > 0
-                    ? loadMatches(matchCursor, matchServerFilter, false)
-                    : loadMatches(null, matchServerFilter, true))
-                }
-              >
-                Повторить
-              </Button>
-            }
-          />
-        ) : null}
-
-        {/* A failed first load has no rows to show: the banner above says so. */}
-        {matchesError && !matchesLoaded ? null : (
-          <Card padding="none">
-            {!matchesLoaded ? (
-              <div className="p-3">
-                <Skeleton variant="row" count={5} label="Загружаем историю матчей" />
-              </div>
-            ) : matchRows.length === 0 ? (
-              <EmptyState
-                variant={matchServerFilter ? 'filtered' : 'initial'}
-                title={matchServerFilter ? 'Ничего не нашлось' : 'У клана пока нет матчей'}
-                description={
-                  matchServerFilter
-                    ? 'На выбранном сервере участники клана ещё не играли.'
-                    : 'Как только участники клана сыграют матч, он появится здесь.'
-                }
-                action={
-                  matchServerFilter ? (
-                    <Button onClick={() => setMatchServerFilter('')}>Сбросить фильтр</Button>
-                  ) : null
-                }
-              />
-            ) : (
-              <>
-                <Table ariaLabel="История матчей клана">
-                  <TableHead>
-                    <TableRow>
-                      <Th>Начало</Th>
-                      <Th>Карта</Th>
-                      <Th>Сервер</Th>
-                      <Th>Счёт</Th>
-                      <Th>Победитель</Th>
-                      <Th>Участники клана</Th>
-                      <Th align="right">Длительность</Th>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {matchRows.map((match) => (
-                      <MatchHistoryRow
-                        key={match.id}
-                        match={match}
-                        isExpanded={expandedMatchId === match.id}
-                        onToggle={() =>
-                          setExpandedMatchId((current) => (current === match.id ? null : match.id))
-                        }
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-
-                <LoadMoreFooter
-                  bordered
-                  hasMore={matchCursor !== null}
-                  loadingMore={matchesLoading}
-                  onLoadMore={() => void loadMatches(matchCursor, matchServerFilter, false)}
-                />
-              </>
-            )}
-          </Card>
-        )}
-      </section>
-      {/* Настройки клана с «Опасной зоной» — последними на странице, под ростером и историей (§1.4, W10). */}
-      {clan && canManageClans === false && viewerManageLevel !== null ? (
-        <PublicPageCard
-          clanId={clanId}
-          initialPublic={clan.is_public}
-          onSaved={() => void loadClan()}
+      {/* Неактивные вкладки скрыты, но смонтированы: запросы те же, что и без вкладок. */}
+      <div className="min-w-0 max-w-full overflow-x-auto">
+        <SegmentedControl
+          ariaLabel="Разделы клана"
+          value={tab}
+          onChange={(value) => setTab(value as ClanTab)}
+          items={[
+            { value: 'overview', label: 'Обзор' },
+            { value: 'roster', label: 'Ростер' },
+            { value: 'stats', label: 'Статистика' },
+            { value: 'matches', label: 'Матчи' },
+            ...(hasSettingsTab ? [{ value: 'settings', label: 'Настройки' }] : []),
+          ]}
         />
-      ) : null}
+      </div>
 
-      {settingsInitial && canManageClans ? (
-        <div id={SETTINGS_ANCHOR} className="scroll-mt-[calc(var(--chrome-h,3rem)+1rem)]">
-          <ClanSettingsPanel
+      <div hidden={tab !== 'overview'}>
+        <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-[17px] font-semibold text-ink">Онлайн</h2>
+            <span className="text-xs tabular-nums text-ink-3">
+              Участников онлайн: {onlineCount}
+            </span>
+          </div>
+
+          {onlineError && online === null ? (
+            <InlineBanner
+              tone="crit"
+              title="Не удалось загрузить список онлайна"
+              description={describeLoadError(onlineError)}
+            />
+          ) : online === null ? (
+            <Card padding="none">
+              <div className="p-3">
+                <Skeleton variant="row" count={3} label="Загружаем список онлайна" />
+              </div>
+            </Card>
+          ) : online.servers.length === 0 ? (
+            <Card padding="none">
+              <EmptyState
+                title="Никого нет в игре"
+                description="Ни один участник клана сейчас не находится на серверах."
+              />
+            </Card>
+          ) : (
+            <div className="space-y-4">
+              {online.servers.map((group) => (
+                <Card key={group.server_id} padding="none">
+                  <CardHeader
+                    headingLevel={3}
+                    title={group.server_name}
+                    count={`${group.members.length} онлайн`}
+                  />
+                  <Table ariaLabel={`Участники клана на сервере ${group.server_name}`}>
+                    <TableHead sticky={false}>
+                      <TableRow>
+                        <Th>Участник</Th>
+                        <Th align="right">В сессии</Th>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {group.members.map((member) => (
+                        <TableRow key={member.player_id} interactive>
+                          <Td>
+                            <Link
+                              href={`/all-players/${member.player_id}`}
+                              className="inline-flex items-center text-accent no-underline hover:brightness-110 pointer-coarse:min-h-10"
+                            >
+                              {member.name}
+                            </Link>
+                          </Td>
+                          <Td numeric className="font-mono text-good">
+                            <SessionClock startedAt={member.session_started_at} />
+                          </Td>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Card>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div hidden={tab !== 'stats'}>
+        <ClanStatsPanel clanId={clanId} />
+      </div>
+
+      <div hidden={tab !== 'roster'}>
+        <RosterPanel
+          clanId={clanId}
+          canManageClans={canManageClans}
+          onViewerManageLevel={setViewerManageLevel}
+        />
+      </div>
+
+      <div hidden={tab !== 'matches'}>
+        <section className="space-y-3">
+          <h2 className="text-[17px] font-semibold text-ink">История матчей</h2>
+
+          {serverOptions.length > 1 ? (
+            <Toolbar
+              filters={
+                <Select
+                  aria-label="Сервер матча"
+                  value={matchServerFilter}
+                  onChange={(event) => {
+                    setExpandedMatchId(null);
+                    setMatchServerFilter(event.target.value);
+                  }}
+                >
+                  <option value="">Все серверы</option>
+                  {serverOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.name}
+                    </option>
+                  ))}
+                </Select>
+              }
+            />
+          ) : null}
+
+          {matchesError ? (
+            <InlineBanner
+              tone="crit"
+              title="Не удалось загрузить историю матчей"
+              description={matchesError}
+              action={
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    void (matchRows.length > 0
+                      ? loadMatches(matchCursor, matchServerFilter, false)
+                      : loadMatches(null, matchServerFilter, true))
+                  }
+                >
+                  Повторить
+                </Button>
+              }
+            />
+          ) : null}
+
+          {/* A failed first load has no rows to show: the banner above says so. */}
+          {matchesError && !matchesLoaded ? null : (
+            <Card padding="none">
+              {!matchesLoaded ? (
+                <div className="p-3">
+                  <Skeleton variant="row" count={5} label="Загружаем историю матчей" />
+                </div>
+              ) : matchRows.length === 0 ? (
+                <EmptyState
+                  variant={matchServerFilter ? 'filtered' : 'initial'}
+                  title={matchServerFilter ? 'Ничего не нашлось' : 'У клана пока нет матчей'}
+                  description={
+                    matchServerFilter
+                      ? 'На выбранном сервере участники клана ещё не играли.'
+                      : 'Как только участники клана сыграют матч, он появится здесь.'
+                  }
+                  action={
+                    matchServerFilter ? (
+                      <Button onClick={() => setMatchServerFilter('')}>Сбросить фильтр</Button>
+                    ) : null
+                  }
+                />
+              ) : (
+                <>
+                  <Table ariaLabel="История матчей клана">
+                    <TableHead>
+                      <TableRow>
+                        <Th>Начало</Th>
+                        <Th>Карта</Th>
+                        <Th>Сервер</Th>
+                        <Th>Счёт</Th>
+                        <Th>Победитель</Th>
+                        <Th>Участники клана</Th>
+                        <Th align="right">Длительность</Th>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {matchRows.map((match) => (
+                        <MatchHistoryRow
+                          key={match.id}
+                          match={match}
+                          isExpanded={expandedMatchId === match.id}
+                          onToggle={() =>
+                            setExpandedMatchId((current) =>
+                              current === match.id ? null : match.id,
+                            )
+                          }
+                        />
+                      ))}
+                    </TableBody>
+                  </Table>
+
+                  <LoadMoreFooter
+                    bordered
+                    hasMore={matchCursor !== null}
+                    loadingMore={matchesLoading}
+                    onLoadMore={() => void loadMatches(matchCursor, matchServerFilter, false)}
+                  />
+                </>
+              )}
+            </Card>
+          )}
+        </section>
+      </div>
+
+      {/* Вкладка «Настройки»: форма, срок приоритета, публичность и «Опасная зона» последней (§2.F, W10). */}
+      <div hidden={tab !== 'settings'}>
+        {clan && canManageClans === false && viewerManageLevel !== null ? (
+          <PublicPageCard
             clanId={clanId}
-            initial={settingsInitial}
-            servers={allServers}
+            initialPublic={clan.is_public}
             onSaved={() => void loadClan()}
           />
-        </div>
-      ) : null}
+        ) : null}
+
+        {settingsInitial && canManageClans ? (
+          <div id={SETTINGS_ANCHOR} className="scroll-mt-[calc(var(--chrome-h,3rem)+1rem)]">
+            <ClanSettingsPanel
+              clanId={clanId}
+              initial={settingsInitial}
+              servers={allServers}
+              onSaved={() => void loadClan()}
+            />
+          </div>
+        ) : null}
+      </div>
     </PageContainer>
   );
 }
