@@ -94,7 +94,10 @@ function SwitchRow({
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="text-sm text-ink">{switchLabel}</div>
-          <p className="text-xs text-ink-3">{description}</p>
+          <details className="text-xs text-ink-3">
+            <summary className="cursor-pointer text-accent">Как это работает</summary>
+            <p className="mt-1">{description}</p>
+          </details>
         </div>
         <Switch checked={enabled} onChange={onChange} label={switchLabel} disabled={disabled} />
       </div>
