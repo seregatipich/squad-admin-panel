@@ -105,6 +105,11 @@ async function renderPage() {
   });
 }
 
+/** Создание — в диалоге «Новый рестарт» (§2.B): форма появляется после кнопки в шапке списка. */
+function openCreateForm() {
+  fireEvent.click(screen.getByRole('button', { name: 'Новая задача' }));
+}
+
 describe('SchedulePage', () => {
   it('is a valid React component', () => {
     expect(SchedulePage).toBeDefined();
@@ -142,8 +147,8 @@ describe('SchedulePage', () => {
   it('shows create/delete controls with the restart capability', async () => {
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
-    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'удалить' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Новая задача' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Удалить задачу/ })).toBeInTheDocument();
   });
 
   // The panel schedules only restarts: in-game broadcasts are not panel automation (#253), and
@@ -163,6 +168,7 @@ describe('SchedulePage', () => {
     const posts = mockCreateFetch();
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
+    openCreateForm();
 
     fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
       target: { value: 'Nightly' },
@@ -186,14 +192,15 @@ describe('SchedulePage', () => {
     mockFetch({ restart: false });
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
-    expect(screen.queryByRole('button', { name: 'Создать задачу' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'удалить' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Новая задача' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Удалить задачу/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Только просмотр/)).toBeInTheDocument();
   });
 
   it('validates the create form: the submit button enables only once required fields are filled', async () => {
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
+    openCreateForm();
 
     const submit = screen.getByRole('button', { name: 'Создать задачу' });
     expect(submit).toBeDisabled();
@@ -212,6 +219,7 @@ describe('SchedulePage', () => {
   it('rejects an invalid cron expression in the recurring mode', async () => {
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
+    openCreateForm();
 
     fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
       target: { value: 'Cron task' },
@@ -234,6 +242,7 @@ describe('SchedulePage', () => {
     const posts = mockCreateFetch();
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
+    openCreateForm();
 
     fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
       target: { value: 'UTC restart' },
@@ -347,14 +356,14 @@ describe('SchedulePage — ошибки, гонки и повторные наж
       },
     });
     await renderPage();
-    const button = await screen.findByRole('button', { name: 'удалить' });
+    const button = await screen.findByRole('button', { name: /^Удалить задачу/ });
 
     await act(async () => {
       fireEvent.click(button);
     });
-    expect(screen.getByRole('button', { name: 'удалить' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Удалить задачу/ })).toBeDisabled();
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'удалить' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Удалить задачу/ }));
     });
     expect(deletes).toBe(1);
 
@@ -366,6 +375,7 @@ describe('SchedulePage — ошибки, гонки и повторные наж
   it('время в прошлом блокирует создание разовой задачи и объясняет почему', async () => {
     await renderPage();
     await screen.findByTestId('scheduled-tasks-list');
+    openCreateForm();
     fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
       target: { value: 'Late' },
     });
