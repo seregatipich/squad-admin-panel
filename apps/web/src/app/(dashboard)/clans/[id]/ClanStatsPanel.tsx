@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { type PointerEvent as ReactPointerEvent, useMemo, useState } from 'react';
 import { DownloadLink } from '@/components/DownloadLink';
 import {
   Button,
@@ -420,10 +420,17 @@ function ActivityChart({
   const labelStep = Math.max(1, Math.ceil(chart.length / 8));
   return (
     <div className="space-y-1">
+      {/* На телефоне столбики по 6–7px: касание и горизонтальный «скраб» пальцем по всей
+          полосе выбирают ближайший день, вертикальная прокрутка страницы остаётся (ревью П4 W9). */}
       <div
-        className="flex items-end gap-px"
+        className="flex touch-pan-y items-end gap-px"
         style={{ height: 120 }}
-        onPointerLeave={() => onHover(null)}
+        onPointerLeave={(event) => {
+          // Палец «уходит» сразу после касания — выбранный день оставляем видимым.
+          if (event.pointerType !== 'touch') onHover(null);
+        }}
+        onPointerDown={(event) => scrubToDay(event, chart, onHover)}
+        onPointerMove={(event) => scrubToDay(event, chart, onHover)}
       >
         {chart.map((point) => {
           const onlinePct = (point.online_seconds / maxSeconds) * 100;
@@ -467,4 +474,18 @@ function ActivityChart({
       </div>
     </div>
   );
+}
+
+/** Касанием выбирает день под пальцем по координате X (мышь работает через `onPointerEnter`). */
+function scrubToDay(
+  event: ReactPointerEvent<HTMLDivElement>,
+  chart: ClanStatsChartPoint[],
+  onHover: (day: string | null) => void,
+) {
+  if (event.pointerType !== 'touch' || chart.length === 0) return;
+  const rect = event.currentTarget.getBoundingClientRect();
+  if (rect.width <= 0) return;
+  const ratio = (event.clientX - rect.left) / rect.width;
+  const index = Math.min(chart.length - 1, Math.max(0, Math.floor(ratio * chart.length)));
+  onHover(chart[index].day);
 }
