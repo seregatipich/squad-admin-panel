@@ -32,7 +32,9 @@ import {
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const WEEKDAY_LABELS = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-const GRID_COLUMNS = '56px repeat(24, minmax(14px, 1fr))';
+// Сетка помещается в ширину и на телефоне: иначе часы после ~9:00 уезжали за горизонтальную
+// прокрутку и неделя выглядела пустой при ненулевой сводке (ревью П6 W8).
+const GRID_COLUMNS = '3.25rem repeat(24, minmax(0, 1fr))';
 
 /** Цвета легенды повторяют заливку ячеек из {@link cellStyle}. */
 const LEGEND = [
@@ -169,8 +171,8 @@ export function CompareOnlineView({
           />
           {pickError ? <p className="mt-2 text-xs text-crit">{pickError}</p> : null}
           {other ? (
-            <div className="mt-2 flex items-center gap-2 text-xs text-ink-2">
-              Игрок B:
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-2">
+              <span className="whitespace-nowrap">Игрок B:</span>
               <Badge>{other.canonical_name}</Badge>
               <SteamFriendCheck key={other.id} playerId={playerId} otherPlayerId={other.id} />
               <IconButton
@@ -224,7 +226,7 @@ export function CompareOnlineView({
             </div>
 
             <div className="overflow-x-auto">
-              <div className="min-w-[720px] text-2xs text-ink-3">
+              <div className="text-2xs text-ink-3 sm:min-w-[720px]">
                 <div className="grid gap-px" style={{ gridTemplateColumns: GRID_COLUMNS }}>
                   <div />
                   {HOURS.map((hour) => (
