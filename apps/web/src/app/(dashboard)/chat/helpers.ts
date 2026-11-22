@@ -15,7 +15,7 @@ export interface ScopeMeta {
 }
 
 export const SCOPE_META: Record<ChatScope, ScopeMeta> = {
-  all: { labelRu: 'Все', icon: 'globe' },
+  all: { labelRu: 'Общий', icon: 'globe' },
   team: {
     labelRu: 'Команда',
     icon: 'users',
