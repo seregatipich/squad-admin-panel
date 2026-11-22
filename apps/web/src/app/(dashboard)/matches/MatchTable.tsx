@@ -177,7 +177,14 @@ export function MatchTable({
                   activeKey={filters.sort}
                   direction={filters.order}
                   onSort={(key) => onSort(key as SortField)}
-                  label={columnLabel('duration_seconds')}
+                  label={
+                    // Полное «Длительность» не влезало в 1440: «Победитель» срезался (ревью П4 W7).
+                    <>
+                      <span aria-hidden="true">Длит.</span>
+                      <span className="sr-only">{columnLabel('duration_seconds')}</span>
+                    </>
+                  }
+                  title={columnLabel('duration_seconds')}
                   directionText={SORT_DIRECTION_TEXT}
                   align="right"
                 />
