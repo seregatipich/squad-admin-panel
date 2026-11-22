@@ -8,6 +8,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  DateTime,
   EmptyState,
   FieldRow,
   InlineBanner,
@@ -75,11 +76,6 @@ const EMPTY_CAPS: Capabilities = { restart: false };
 
 function utcMillis(localValue: string): number {
   return Date.parse(`${localValue}Z`);
-}
-
-function formatRunTime(value: string): string {
-  const time = new Date(value);
-  return Number.isNaN(time.getTime()) ? value : time.toISOString();
 }
 
 /**
@@ -371,7 +367,11 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
               <TableBody>
                 {runs.map((run) => (
                   <TableRow key={run.id}>
-                    <Td>{formatRunTime(run.executed_at)}</Td>
+                    <Td className="font-mono text-xs">
+                      {/* Panel-locale time, not the raw ISO string (BUG-7); an unparsable
+                          value is still shown as received. */}
+                      <DateTime value={run.executed_at} fallback={run.executed_at} />
+                    </Td>
                     <Td>{run.task_name}</Td>
                     <Td>
                       <Badge tone={STATUS_TONE[run.status]}>{STATUS_LABELS[run.status]}</Badge>

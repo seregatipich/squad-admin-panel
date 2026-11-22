@@ -264,7 +264,12 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
               />
             ) : null}
             {settings ? (
-              <GroupedRow label="Путь установки" control={<Value>{settings.install_path}</Value>} />
+              <GroupedRow
+                label="Путь установки"
+                // Under the label, wrapping anywhere: a long path in the right-hand control slot
+                // cannot shrink and ran over the label on a phone (BUG-10).
+                description={<Value className="break-all">{settings.install_path}</Value>}
+              />
             ) : (
               <GroupedRow label="Настройки не сохранились" />
             )}
