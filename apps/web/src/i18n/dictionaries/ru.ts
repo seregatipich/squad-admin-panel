@@ -133,7 +133,10 @@ export const ru = {
   'nav.server.monitoring': 'Мониторинг',
   'nav.server.settings': 'Настройки',
 
-  'login.heading': 'Squad Admin Panel',
+  'login.heading': 'Squad — панель администратора',
+  'login.lead': 'Вход только для персонала серверов.',
+  'login.whitelistPrompt': 'Игрокам —',
+  'login.whitelistLink': 'заявка на whitelist',
   'login.error.logoutFailed':
     'Не удалось завершить сессию на сервере. Выход не выполнен, попробуйте ещё раз.',
   'login.error.authFailed': 'Не удалось проверить вход через Steam. Попробуйте ещё раз.',

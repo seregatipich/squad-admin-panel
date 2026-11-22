@@ -1,8 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { SteamLoginLink } from '@/components/SteamLoginLink';
-import { Card, InlineBanner, PageContainer, PageHeader } from '@/components/ui';
+import { Card, InlineBanner } from '@/components/ui';
 import { t } from '@/i18n/translate';
 import { apiSend } from '@/lib/api';
 
@@ -28,9 +29,18 @@ export default function LoginPage() {
   }, []);
 
   return (
-    <main className="coord-grid min-h-screen bg-bg px-6 py-16 text-ink">
-      <PageContainer width="form">
-        <PageHeader title={t('login.heading')} />
+    // §2.H: карточка по центру экрана, `max-w-sm`, логотип и пояснение, кто может войти.
+    <main className="coord-grid flex min-h-screen items-center justify-center bg-bg px-6 py-16 text-ink">
+      <div className="w-full max-w-sm space-y-4">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span
+            aria-hidden="true"
+            className="flex size-10 items-center justify-center rounded-md bg-accent font-semibold text-bg"
+          >
+            S
+          </span>
+          <h1 className="text-lg font-medium text-ink">{t('login.heading')}</h1>
+        </div>
 
         {/* Не удалось проверить вход — состояние обратимое: можно повторить.
             Отказ в доступе обратимым не является и объявляется критическим. */}
@@ -48,9 +58,21 @@ export default function LoginPage() {
         )}
 
         <Card>
-          <SteamLoginLink>{t('login.steamButton')}</SteamLoginLink>
+          <div className="space-y-3">
+            <SteamLoginLink>{t('login.steamButton')}</SteamLoginLink>
+            <p className="text-center text-xs text-ink-3">
+              {t('login.lead')} {t('login.whitelistPrompt')}{' '}
+              <Link
+                href="/public/whitelist"
+                className="text-accent no-underline hover:brightness-110"
+              >
+                {t('login.whitelistLink')}
+              </Link>
+              .
+            </p>
+          </div>
         </Card>
-      </PageContainer>
+      </div>
     </main>
   );
 }
