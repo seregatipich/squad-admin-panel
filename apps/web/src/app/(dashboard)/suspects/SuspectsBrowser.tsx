@@ -5,6 +5,12 @@ import { LoadMoreFooter } from '@/components/ListControls';
 import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { RoleBadge } from '@/components/RoleBadge';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu';
 import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Badge,
@@ -12,6 +18,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ChevronDownIcon,
   EmptyState,
   InlineBanner,
   PageContainer,
@@ -135,8 +142,8 @@ export function SuspectsBrowser() {
   return (
     <PageContainer width="wide">
       <PageHeader
-        title="Метки"
-        subtitle="Игроки с активными метками (читерство, гриферство и т.п.): быстрый доступ к подозрительным игрокам для проверки и модерации."
+        title="Под наблюдением"
+        subtitle="Игроки с активными метками — читерство, гриферство и т.п."
       />
 
       {error ? (
@@ -170,7 +177,28 @@ export function SuspectsBrowser() {
                 checked={noActiveBan}
                 onChange={(e) => setNoActiveBan(e.target.checked)}
               />
-              <label htmlFor={sortId} className="text-xs text-ink-3">
+              {markTypes.length > 0 ? (
+                // §2.C: типы меток — в выпадающем списке «Тип метки (n)», а не рядом чипов.
+                <DropdownMenu>
+                  <DropdownMenuTrigger render={<Button size="sm" variant="secondary" />}>
+                    {markTypeIds.size > 0 ? `Тип метки (${markTypeIds.size})` : 'Тип метки'}
+                    <ChevronDownIcon aria-hidden className="size-3.5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="min-w-52">
+                    {markTypes.map((type) => (
+                      <DropdownMenuCheckboxItem
+                        key={type.id}
+                        checked={markTypeIds.has(type.id)}
+                        onCheckedChange={() => toggleMarkType(type.id)}
+                      >
+                        <MarkTypeIcon icon={type.icon} className="size-3.5" />
+                        {type.label_ru}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
+              <label htmlFor={sortId} className="sr-only">
                 Сортировка
               </label>
               <Select
@@ -184,31 +212,6 @@ export function SuspectsBrowser() {
             </>
           }
         />
-
-        {markTypes.length > 0 ? (
-          <fieldset className="flex flex-wrap gap-2">
-            <legend className="sr-only">Фильтр по типам меток</legend>
-            {markTypes.map((type) => {
-              const active = markTypeIds.has(type.id);
-              return (
-                <button
-                  key={type.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleMarkType(type.id)}
-                  className={`inline-flex h-7 items-center gap-1.5 pointer-coarse:h-10 rounded-ctl border px-2.5 text-2xs font-medium transition-colors duration-150 ${
-                    active
-                      ? 'border-accent bg-accent-dim text-ink'
-                      : 'border-line bg-raised text-ink-2 hover:text-ink'
-                  }`}
-                >
-                  <MarkTypeIcon icon={type.icon} className="size-3.5" />
-                  <span>{type.label_ru}</span>
-                </button>
-              );
-            })}
-          </fieldset>
-        ) : null}
       </div>
 
       <Card padding="none">
