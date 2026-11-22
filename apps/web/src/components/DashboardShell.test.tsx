@@ -155,6 +155,24 @@ describe('DashboardShell', () => {
     );
   });
 
+  it('keeps the hidden group labels of the collapsed rail from swallowing clicks on its icons (B1)', () => {
+    render(
+      <DashboardShell permissions={[]} displayName="Alice" groups={NAV_GROUPS} sidebarOpen={false}>
+        <p>страница</p>
+      </DashboardShell>,
+    );
+    const labels = document.querySelectorAll('[data-slot="sidebar-group-label"]');
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) {
+      // Невидимая подпись (opacity-0, -mt-8) лежит поверх иконки следующей группы.
+      expect(label).toHaveClass('group-data-[collapsible=icon]:pointer-events-none');
+    }
+    expect(document.querySelector('[data-slot="sidebar"]')).toHaveAttribute(
+      'data-collapsible',
+      'icon',
+    );
+  });
+
   it('opens «Журналы» by itself while one of its pages is open', () => {
     mockUsePathname.mockReturnValue('/audit');
     renderShell([]);
