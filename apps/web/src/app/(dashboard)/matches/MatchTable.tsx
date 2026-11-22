@@ -8,6 +8,7 @@ import {
   type LogSourceServer,
   latestByServer,
 } from '@/components/LogSourceNotice';
+import { ResponsiveList } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
@@ -105,7 +106,7 @@ export function MatchTable({
   if (loading && items.length === 0) {
     return (
       <div className="p-3">
-        <SkeletonTable rows={8} cols={8} label="Загрузка списка матчей" />
+        <SkeletonTable rows={8} cols={6} label="Загрузка списка матчей" />
       </div>
     );
   }
@@ -141,48 +142,119 @@ export function MatchTable({
       <div className="space-y-3 p-3 pb-0 empty:hidden">
         <LogSourceBanner servers={logSourceServers} lastDataAt={lastDataAt} />
       </div>
-      <Table ariaLabel="Матчи" className="min-w-[820px]">
-        <TableHead>
-          <tr>
-            <Th>Сервер</Th>
-            <SortableTh
-              sortKey="layer"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as SortField)}
-              label={columnLabel('layer')}
-              directionText={SORT_DIRECTION_TEXT}
-            />
-            <SortableTh
-              sortKey="started_at"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as SortField)}
-              label={columnLabel('started_at')}
-              directionText={SORT_DIRECTION_TEXT}
-            />
-            <Th>Конец</Th>
-            <Th>Команда 1</Th>
-            <Th>Команда 2</Th>
-            <SortableTh
-              sortKey="duration_seconds"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as SortField)}
-              label={columnLabel('duration_seconds')}
-              directionText={SORT_DIRECTION_TEXT}
-              align="right"
-            />
-            <Th>Победитель</Th>
-          </tr>
-        </TableHead>
-        <TableBody>
-          {items.map((match) => (
-            <MatchRow key={match.id} match={match} now={now} onOpen={onOpen} listHref={listHref} />
-          ))}
-        </TableBody>
-      </Table>
+      <ResponsiveList
+        label="Матчи"
+        framed={false}
+        items={items}
+        getKey={(match) => match.id}
+        renderCard={(match) => (
+          <MatchListCard match={match} now={now} onOpen={onOpen} listHref={listHref} />
+        )}
+        table={
+          <Table ariaLabel="Матчи" className="min-w-[640px]">
+            <TableHead>
+              <tr>
+                <Th>Сервер</Th>
+                <SortableTh
+                  sortKey="layer"
+                  activeKey={filters.sort}
+                  direction={filters.order}
+                  onSort={(key) => onSort(key as SortField)}
+                  label={columnLabel('layer')}
+                  directionText={SORT_DIRECTION_TEXT}
+                />
+                <SortableTh
+                  sortKey="started_at"
+                  activeKey={filters.sort}
+                  direction={filters.order}
+                  onSort={(key) => onSort(key as SortField)}
+                  label={columnLabel('started_at')}
+                  directionText={SORT_DIRECTION_TEXT}
+                />
+                <Th>Команды</Th>
+                <SortableTh
+                  sortKey="duration_seconds"
+                  activeKey={filters.sort}
+                  direction={filters.order}
+                  onSort={(key) => onSort(key as SortField)}
+                  label={columnLabel('duration_seconds')}
+                  directionText={SORT_DIRECTION_TEXT}
+                  align="right"
+                />
+                <Th>Победитель</Th>
+              </tr>
+            </TableHead>
+            <TableBody>
+              {items.map((match) => (
+                <MatchRow
+                  key={match.id}
+                  match={match}
+                  now={now}
+                  onOpen={onOpen}
+                  listHref={listHref}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        }
+      />
     </>
+  );
+}
+
+/**
+ * Карточка матча на телефоне (§2.D «карточки матча: карта, время, счёт двух команд»): строка 1 —
+ * карта и «Идёт», строка 2 — сервер и время, строка 3 — обе команды с тикетами и длительность.
+ * Вся карточка — ссылка на матч, как строка таблицы.
+ */
+function MatchListCard({
+  match,
+  now,
+  onOpen,
+  listHref,
+}: {
+  match: MatchListItem;
+  now: Date;
+  onOpen: (id: string) => void;
+  listHref: string;
+}) {
+  const open = isOpenMatch(match);
+  const duration = open ? liveDurationSeconds(match.started_at, now) : match.duration_seconds;
+  return (
+    <div className="relative flex min-h-14 flex-col gap-1.5 px-3 py-2.5">
+      <div className="flex min-w-0 items-center gap-2">
+        <Link
+          href={buildMatchDetailHref(match.id, listHref)}
+          onClick={() => onOpen(match.id)}
+          className="min-w-0 truncate text-[13px] font-medium text-ink no-underline after:absolute after:inset-0 after:content-[''] hover:text-accent"
+        >
+          {match.layer ?? 'Карта неизвестна'}
+        </Link>
+        {open ? <StatusBadge state="good" label="Идёт" pulse /> : null}
+        <span className="ml-auto shrink-0 font-mono text-2xs tabular-nums text-ink-3">
+          {formatDuration(duration)}
+        </span>
+      </div>
+      <p className="truncate font-mono text-2xs text-ink-3">
+        <span title={match.server_name ?? undefined}>{shortServerName(match)}</span>
+        {' · '}
+        {formatDateTimeRu(match.started_at)}
+      </p>
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <TicketBadge
+          team={1}
+          faction={match.team1_faction}
+          tickets={match.team1_tickets}
+          winner={match.winner}
+        />
+        <TicketBadge
+          team={2}
+          faction={match.team2_faction}
+          tickets={match.team2_tickets}
+          winner={match.winner}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -219,31 +291,37 @@ const MatchRow = memo(
           </Link>
         </Td>
         <Td>{match.layer ?? '—'}</Td>
+        {/* Начало и конец — одна колонка в две строки, обе команды — одна колонка: так все
+            колонки помещаются в 1440 без прокрутки вбок (§2.D, W6). */}
         <Td className="whitespace-nowrap text-xs text-ink-3">
-          {formatDateTimeRu(match.started_at)}
-        </Td>
-        <Td className="whitespace-nowrap text-xs text-ink-3">
-          {open ? (
-            <StatusBadge state="good" label="Идёт" pulse />
-          ) : (
-            formatDateTimeRu(match.ended_at)
-          )}
+          <span className="block">{formatDateTimeRu(match.started_at)}</span>
+          <span className="mt-0.5 block">
+            {open ? (
+              <StatusBadge state="good" label="Идёт" pulse />
+            ) : (
+              <>
+                <span className="sr-only">конец </span>
+                <span aria-hidden="true">→ </span>
+                {formatDateTimeRu(match.ended_at)}
+              </>
+            )}
+          </span>
         </Td>
         <Td>
-          <TicketBadge
-            team={1}
-            faction={match.team1_faction}
-            tickets={match.team1_tickets}
-            winner={match.winner}
-          />
-        </Td>
-        <Td>
-          <TicketBadge
-            team={2}
-            faction={match.team2_faction}
-            tickets={match.team2_tickets}
-            winner={match.winner}
-          />
+          <span className="flex flex-col items-start gap-1">
+            <TicketBadge
+              team={1}
+              faction={match.team1_faction}
+              tickets={match.team1_tickets}
+              winner={match.winner}
+            />
+            <TicketBadge
+              team={2}
+              faction={match.team2_faction}
+              tickets={match.team2_tickets}
+              winner={match.winner}
+            />
+          </span>
         </Td>
         <Td numeric className="text-xs">
           {formatDuration(duration)}
