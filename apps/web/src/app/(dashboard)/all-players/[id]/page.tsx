@@ -154,20 +154,24 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           <OnlineCard playerId={playerId} />
         </div>
         <div className={`${s.center} ${s.side}`}>
-          <NowPlayingCard
-            playerId={playerId}
-            steamId64={player.steam_id64}
-            name={player.canonical_name}
-          />
-          <IdentityCard
-            steamId64={player.steam_id64}
-            eosId={player.eos_id}
-            currentName={player.canonical_name}
-            steam={player}
-            names={names}
-            ips={ips}
-            ipsVisible={ips_visible}
-          />
+          <div className={s.nowSlot}>
+            <NowPlayingCard
+              playerId={playerId}
+              steamId64={player.steam_id64}
+              name={player.canonical_name}
+            />
+          </div>
+          <div className={s.idSlot}>
+            <IdentityCard
+              steamId64={player.steam_id64}
+              eosId={player.eos_id}
+              currentName={player.canonical_name}
+              steam={player}
+              names={names}
+              ips={ips}
+              ipsVisible={ips_visible}
+            />
+          </div>
         </div>
       </div>
     </div>

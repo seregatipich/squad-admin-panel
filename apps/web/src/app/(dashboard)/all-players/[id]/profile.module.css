@@ -134,6 +134,15 @@
   background: #e5726e;
   color: #140807;
 }
+/* «Забанить» в шапке — обводка с красным текстом; заливка только в подтверждении (§1.4). */
+.bDangerOutline {
+  border-color: rgb(216 96 92 / 0.6);
+  color: #ef8a86;
+}
+.bDangerOutline:hover {
+  background: rgb(216 96 92 / 0.12);
+  color: #f3a29f;
+}
 .root .lk {
   display: inline-flex;
   align-items: center;
@@ -234,9 +243,10 @@
   max-width: 100%;
 }
 .avatar {
-  flex: 0 0 50px;
-  width: 50px;
-  height: 50px;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  align-self: flex-start;
   border-radius: 8px;
   border: 1px solid #2a2e2a;
   background: #151815;
@@ -246,7 +256,7 @@
 }
 .name {
   margin: 0;
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -273,24 +283,26 @@
 }
 /* The header is mirrored: actions on the left, the name block and avatar on the right edge. */
 .who {
+  /* Идентичность слева, действия справа (§1.4): ник, SteamID, мета — по левому краю. */
   display: flex;
+  flex: 1 1 260px;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 3px;
   min-width: 0;
-  text-align: right;
+  text-align: left;
 }
 .whor {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   align-items: center;
   gap: 4px 12px;
 }
 .meta {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 2px 16px;
   font-size: 13px;
   color: #9aa096;
@@ -842,6 +854,9 @@ table.chat {
   color: #fff;
   outline-offset: -2px;
 }
+.miDanger {
+  color: #ef8a86;
+}
 .acts {
   display: flex;
   justify-content: flex-end;
@@ -1029,10 +1044,34 @@ table.chat {
   .top > .actions {
     flex: none;
   }
+  /* Действия прижаты к правому краю: подтверждения раскрываются влево, а не за край окна. */
+  .top > .actions .pop {
+    left: auto;
+    right: 0;
+  }
+}
+@media (max-width: 999px) {
+  /* Телефон и планшет: ряд действий отдельной строкой под идентичностью (§1.4 Mobile). */
+  .top > .actions {
+    flex: 1 1 100%;
+  }
+  .top > .spacer {
+    display: none;
+  }
 }
 @media (max-width: 1100px) {
   .mn {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* В одну колонку «Сейчас в игре» поднимается сразу под шапку, идентификаторы — в конец (§2.C Mobile). */
+  .side {
+    display: contents;
+  }
+  .nowSlot {
+    order: -1;
+  }
+  .idSlot {
+    order: 1;
   }
 }
 @media (min-width: 1101px) {

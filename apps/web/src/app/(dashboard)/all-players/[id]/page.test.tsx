@@ -347,18 +347,16 @@ describe('player profile page', () => {
     expect(within(header).getByText('52%')).toBeTruthy();
   });
 
-  it('puts the moderation buttons first and the name and avatar last in the header', async () => {
+  it('puts the avatar and the name first and the moderation buttons last in the header (§1.4)', async () => {
     stubFetch();
     await renderPage();
     const header = screen.getByRole('banner');
     const link = within(header).getByRole('link', { name: /CurrentNick/ });
-    const firstButton = within(header).getAllByRole('button')[0] as HTMLElement;
+    const kick = within(header).getByRole('button', { name: 'Ещё действия' });
     const avatar = within(header).getByTestId('player-avatar');
-    expect(
-      firstButton.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(link.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(header.firstElementChild?.contains(firstButton)).toBe(true);
+    expect(header.firstElementChild).toBe(avatar);
+    expect(avatar.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(link.compareDocumentPosition(kick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('renders dashes for match stats the viewer may not see', async () => {
@@ -481,7 +479,8 @@ describe('player profile page', () => {
   it('bans the nick from the popover as an exact kick rule', async () => {
     stubFetch({ squadPermissions: ['ban'], permissions: ['mod:ban_perm'] });
     await renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Забанить ник' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ещё действия' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Забанить ник…' }));
     const dialog = screen.getByRole('dialog', { name: 'Забанить ник «CurrentNick»?' });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Забанить ник' }));
@@ -506,7 +505,8 @@ describe('player profile page', () => {
     stubFetch(scenario);
     await renderPage();
 
-    expect(screen.queryByRole('button', { name: 'Забанить ник' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ещё действия' }));
+    expect(screen.queryByRole('menuitem', { name: 'Забанить ник…' })).toBeNull();
   });
 
   it('offers the «Админ» activity filter only for a member of the administration', async () => {
