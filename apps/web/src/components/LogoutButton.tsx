@@ -32,7 +32,7 @@ export function LogoutButton() {
     <button
       type="button"
       disabled={pending}
-      className="whitespace-nowrap text-ink-2 transition-colors hover:text-ink disabled:opacity-40"
+      className="inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-ctl px-2 text-ink-2 transition-colors hover:bg-raised hover:text-ink disabled:opacity-40 pointer-coarse:h-10"
       onClick={() => {
         setPending(true);
         void logout();
