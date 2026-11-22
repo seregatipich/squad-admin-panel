@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertDialog,
-  Badge,
   Button,
   Card,
   CardBody,
@@ -11,8 +10,6 @@ import {
   CardHeader,
   Checkbox,
   FieldRow,
-  GroupedList,
-  GroupedRow,
   InlineBanner,
   PageHeader,
   TextInput,
@@ -117,6 +114,31 @@ export default function GeoipIntegrationPage() {
       <PageHeader
         title="GeoIP (MaxMind)"
         subtitle="Account ID и License Key от MaxMind для базы GeoLite2-City. Ключ хранится в зашифрованном виде. Пока база не загружена, IP сохраняется, но страна и город по нему не определяются."
+        // Состояние — мета-строкой под заголовком, а не отдельной карточкой с бейджами, которые
+        // повторяли янтарное предупреждение (§2.G): «Ключ настроен · база не загружена · обновлено …».
+        meta={
+          settings ? (
+            <>
+              <span>{settings.license_key_configured ? 'Ключ настроен' : 'Ключ не настроен'}</span>
+              <span aria-hidden="true">·</span>
+              <span>{settings.db_present ? 'база загружена' : 'база не загружена'}</span>
+              {settings.last_refreshed_at ? (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    обновлено{' '}
+                    {new Date(settings.last_refreshed_at).toLocaleString('ru-RU', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </>
+              ) : null}
+            </>
+          ) : undefined
+        }
       />
 
       {settings && !settings.db_present ? (
@@ -143,35 +165,6 @@ export default function GeoipIntegrationPage() {
       {banner ? (
         <InlineBanner tone={banner.kind === 'ok' ? 'good' : 'crit'} title={banner.text} />
       ) : null}
-
-      <GroupedList title="Состояние">
-        <GroupedRow
-          label="Ключ MaxMind"
-          control={
-            <Badge tone={settings?.license_key_configured ? 'good' : 'neutral'}>
-              {settings?.license_key_configured ? 'Настроен' : 'Не настроен'}
-            </Badge>
-          }
-        />
-        <GroupedRow
-          label="База GeoLite2-City"
-          control={
-            <Badge tone={settings?.db_present ? 'good' : 'neutral'}>
-              {settings?.db_present ? 'Загружена' : 'Не загружена'}
-            </Badge>
-          }
-        />
-        {settings?.last_refreshed_at ? (
-          <GroupedRow
-            label="База обновлена"
-            control={
-              <span className="text-xs text-ink-3">
-                {new Date(settings.last_refreshed_at).toLocaleString('ru-RU')}
-              </span>
-            }
-          />
-        ) : null}
-      </GroupedList>
 
       <Card padding="none">
         <CardHeader
