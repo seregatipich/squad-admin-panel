@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { LogoutButton } from '@/components/LogoutButton';
 import { PublicHeader } from '@/components/public/PublicHeader';
 import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
+import { DashboardIcon } from '@/components/ui';
 import { requireSession } from '@/lib/dal';
 
 /**
@@ -28,9 +29,12 @@ export default async function MeLayout({ children }: { children: React.ReactNode
             {me.permissions.length > 0 ? (
               <Link
                 href="/dashboard"
-                className="inline-flex h-8 items-center rounded-ctl px-2.5 text-[13px] text-accent-ink no-underline hover:bg-raised pointer-coarse:h-10"
+                aria-label="Открыть панель"
+                className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-ctl px-2.5 text-[13px] text-accent-ink no-underline hover:bg-raised pointer-coarse:h-10 max-sm:w-10 max-sm:justify-center max-sm:px-0"
               >
-                Открыть панель →
+                {/* На телефоне — только иконка (W9): текст переносился в две строки и обрезал подзаголовок. */}
+                <DashboardIcon aria-hidden="true" className="size-4 sm:hidden" />
+                <span className="max-sm:hidden">Открыть панель →</span>
               </Link>
             ) : null}
             <LogoutButton />
