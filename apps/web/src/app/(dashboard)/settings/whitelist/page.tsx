@@ -15,6 +15,7 @@ import {
   InlineBanner,
   PageContainer,
   PageHeader,
+  SegmentedControl,
   Select,
   Skeleton,
   Table,
@@ -84,7 +85,10 @@ const SKIP_REASON_LABEL: Record<ImportSkippedRow['reason'], string> = {
   role_assignment_forbidden: 'у игрока другая роль — заменить её может только управляющий ролями',
 };
 
+type WhitelistTab = 'applications' | 'settings' | 'io';
+
 export default function WhitelistSettingsPage() {
+  const [tab, setTab] = useState<WhitelistTab>('applications');
   const [settings, setSettings] = useState<WhitelistSettings | null>(null);
   const [roleOptions, setRoleOptions] = useState<RoleOption[]>([]);
   const { me } = useMe();
@@ -203,7 +207,11 @@ export default function WhitelistSettingsPage() {
     <PageContainer width="reading">
       <PageHeader
         title="Whitelist"
-        subtitle="Выберите роль, которая используется для whitelist. Добавление и снятие игрока с whitelist — это выдача/снятие этой роли (та же модель, что и обычные роли панели)."
+        subtitle={
+          <span title="Добавление и снятие игрока с whitelist — это выдача/снятие роли whitelist (та же модель, что и обычные роли панели).">
+            Заявки игроков, роль whitelist и импорт / экспорт списка.
+          </span>
+        }
       />
 
       {err ? <RequestErrorBanner message={err} onRetry={() => void refresh()} /> : null}
@@ -229,172 +237,190 @@ export default function WhitelistSettingsPage() {
         </Card>
       ) : (
         <>
-          <Card padding="none">
-            <CardHeader title="Роль whitelist" />
-            <CardBody className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                {settings.whitelist_role_id ? (
-                  <span className="inline-flex items-center gap-2 text-[13px]">
-                    <RoleColorDot
-                      color={
-                        roleOptions.find((r) => r.id === settings.whitelist_role_id)?.color ?? ''
-                      }
-                    />
-                    <span className="font-medium">{settings.whitelist_role_name}</span>
-                  </span>
-                ) : (
-                  <span className="text-xs text-ink-3">Роль не выбрана</span>
-                )}
-                {settings.whitelist_role_id ? (
-                  <Link
-                    href={`/settings/groups/${settings.whitelist_role_id}/members`}
-                    className="text-xs text-accent no-underline hover:brightness-110"
-                  >
-                    Список участников
-                  </Link>
-                ) : null}
-              </div>
+          {/* §2.G: вкладки, «Заявки» — первая; неактивные панели скрыты, но смонтированы (запросы те же). */}
+          <SegmentedControl
+            ariaLabel="Разделы whitelist"
+            value={tab}
+            onChange={(value) => setTab(value as WhitelistTab)}
+            items={[
+              { value: 'applications', label: 'Заявки' },
+              { value: 'settings', label: 'Настройки' },
+              { value: 'io', label: 'Импорт / экспорт' },
+            ]}
+          />
 
-              {canEdit && !canManageRoles ? (
-                <p className="text-xs text-ink-3">
-                  Выбрать роль whitelist может только пользователь с правом управления ролями.
-                </p>
-              ) : null}
-              {canPickRole && rolesForbidden ? (
-                <p className="text-xs text-ink-3">
-                  Список ролей недоступен: нужно право «Просмотр ролей».
-                </p>
-              ) : null}
-              {canPickRole ? (
-                <FieldRow label="Роль для whitelist" htmlFor={roleSelectId}>
-                  <Select
-                    id={roleSelectId}
-                    value={picked}
-                    disabled={rolesForbidden}
-                    onChange={(e) => setPicked(e.target.value)}
-                  >
-                    <option value="">— не выбрана —</option>
-                    {assignableRoles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </Select>
-                </FieldRow>
-              ) : null}
-            </CardBody>
-            {canPickRole ? (
-              <CardFooter>
-                <Button
-                  variant="primary"
-                  loading={saving}
-                  disabled={picked === (settings.whitelist_role_id ?? '')}
-                  onClick={() => void saveRole()}
-                >
-                  Сохранить
-                </Button>
-              </CardFooter>
-            ) : null}
-          </Card>
+          <div hidden={tab !== 'applications'}>
+            <ApplicationsSection canEdit={canEdit} canManageRoles={canManageRoles} />
+          </div>
 
-          <Card padding="none">
-            <CardHeader title="Импорт CSV" />
-            <CardBody className="space-y-3">
-              <FieldRow
-                label="Строки CSV"
-                htmlFor={csvId}
-                hint={
-                  <>
-                    Формат: одна строка на игрока — <code>SteamID64[,комментарий]</code>. Строки без
-                    корректного SteamID64, с неизвестным игроком, с владельцем панели или (без права
-                    управления ролями) с игроком, у которого уже есть другая роль, будут пропущены и
-                    показаны ниже.
-                  </>
-                }
-              >
-                <Textarea
-                  id={csvId}
-                  value={csv}
-                  onChange={(e) => setCsv(e.target.value)}
-                  disabled={!canEdit}
-                  rows={6}
-                  placeholder={'76561198000000001,комментарий\n76561198000000002'}
-                  className="resize-y font-mono"
-                />
-              </FieldRow>
-
-              {canEdit && !settings.whitelist_role_id ? (
-                <InlineBanner
-                  tone="warn"
-                  title="Сначала выберите роль whitelist"
-                  description="Без выбранной роли импорт недоступен."
-                />
-              ) : null}
-
-              {importResult ? (
-                <div className="space-y-3">
-                  <p className="text-[13px]">
-                    Импортировано {importResult.imported} из {importResult.total_rows}
-                    {importResult.skipped.length > 0
-                      ? `, пропущено ${importResult.skipped.length}`
-                      : ''}
-                    .
-                  </p>
-                  {importResult.skipped.length > 0 ? (
-                    <Table dense ariaLabel="Пропущенные строки импорта">
-                      <TableHead>
-                        <tr>
-                          <Th align="right" width="5rem">
-                            Строка
-                          </Th>
-                          <Th>Содержимое</Th>
-                          <Th>Причина</Th>
-                        </tr>
-                      </TableHead>
-                      <TableBody>
-                        {importResult.skipped.map((row) => (
-                          <TableRow key={row.line} tone="warn">
-                            <Td numeric className="font-mono">
-                              {row.line}
-                            </Td>
-                            <Td className="break-all font-mono text-xs">{row.raw}</Td>
-                            <Td className="text-ink-2">{SKIP_REASON_LABEL[row.reason]}</Td>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+          <div hidden={tab !== 'settings'}>
+            <Card padding="none">
+              <CardHeader title="Роль whitelist" />
+              <CardBody className="space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  {settings.whitelist_role_id ? (
+                    <span className="inline-flex items-center gap-2 text-[13px]">
+                      <RoleColorDot
+                        color={
+                          roleOptions.find((r) => r.id === settings.whitelist_role_id)?.color ?? ''
+                        }
+                      />
+                      <span className="font-medium">{settings.whitelist_role_name}</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-ink-3">Роль не выбрана</span>
+                  )}
+                  {settings.whitelist_role_id ? (
+                    <Link
+                      href={`/settings/groups/${settings.whitelist_role_id}/members`}
+                      className="text-xs text-accent no-underline hover:brightness-110"
+                    >
+                      Список участников
+                    </Link>
                   ) : null}
                 </div>
+
+                {canEdit && !canManageRoles ? (
+                  <p className="text-xs text-ink-3">
+                    Выбрать роль whitelist может только пользователь с правом управления ролями.
+                  </p>
+                ) : null}
+                {canPickRole && rolesForbidden ? (
+                  <p className="text-xs text-ink-3">
+                    Список ролей недоступен: нужно право «Просмотр ролей».
+                  </p>
+                ) : null}
+                {canPickRole ? (
+                  <FieldRow label="Роль для whitelist" htmlFor={roleSelectId}>
+                    <Select
+                      id={roleSelectId}
+                      value={picked}
+                      disabled={rolesForbidden}
+                      onChange={(e) => setPicked(e.target.value)}
+                    >
+                      <option value="">— не выбрана —</option>
+                      {assignableRoles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </FieldRow>
+                ) : null}
+              </CardBody>
+              {canPickRole ? (
+                <CardFooter>
+                  <Button
+                    variant="primary"
+                    loading={saving}
+                    disabled={picked === (settings.whitelist_role_id ?? '')}
+                    onClick={() => void saveRole()}
+                  >
+                    Сохранить
+                  </Button>
+                </CardFooter>
               ) : null}
-            </CardBody>
-            {canEdit ? (
-              <CardFooter>
-                <Button
-                  variant="primary"
-                  loading={importing}
-                  disabled={!csv.trim() || !settings.whitelist_role_id}
-                  onClick={() => void importCsv()}
+            </Card>
+          </div>
+
+          <div hidden={tab !== 'io'} className="space-y-4">
+            <Card padding="none">
+              <CardHeader title="Импорт CSV" />
+              <CardBody className="space-y-3">
+                <FieldRow
+                  label="Строки CSV"
+                  htmlFor={csvId}
+                  hint={
+                    <>
+                      Формат: одна строка на игрока — <code>SteamID64[,комментарий]</code>. Строки
+                      без корректного SteamID64, с неизвестным игроком, с владельцем панели или (без
+                      права управления ролями) с игроком, у которого уже есть другая роль, будут
+                      пропущены и показаны ниже.
+                    </>
+                  }
                 >
-                  Импортировать
-                </Button>
-              </CardFooter>
-            ) : null}
-          </Card>
+                  <Textarea
+                    id={csvId}
+                    value={csv}
+                    onChange={(e) => setCsv(e.target.value)}
+                    disabled={!canEdit}
+                    rows={6}
+                    placeholder={'76561198000000001,комментарий\n76561198000000002'}
+                    className="resize-y font-mono"
+                  />
+                </FieldRow>
 
-          <Card padding="none">
-            <CardHeader title="Экспорт CSV" />
-            <CardBody>
-              {/* Настоящий `<a>`: адрес отдаёт файл, а не страницу приложения. */}
-              <a
-                href="/api/v1/whitelist/export"
-                className="inline-flex h-8 items-center rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2"
-              >
-                Скачать whitelist.csv
-              </a>
-            </CardBody>
-          </Card>
+                {canEdit && !settings.whitelist_role_id ? (
+                  <InlineBanner
+                    tone="warn"
+                    title="Сначала выберите роль whitelist"
+                    description="Без выбранной роли импорт недоступен."
+                  />
+                ) : null}
 
-          <ApplicationsSection canEdit={canEdit} canManageRoles={canManageRoles} />
+                {importResult ? (
+                  <div className="space-y-3">
+                    <p className="text-[13px]">
+                      Импортировано {importResult.imported} из {importResult.total_rows}
+                      {importResult.skipped.length > 0
+                        ? `, пропущено ${importResult.skipped.length}`
+                        : ''}
+                      .
+                    </p>
+                    {importResult.skipped.length > 0 ? (
+                      <Table dense ariaLabel="Пропущенные строки импорта">
+                        <TableHead>
+                          <tr>
+                            <Th align="right" width="5rem">
+                              Строка
+                            </Th>
+                            <Th>Содержимое</Th>
+                            <Th>Причина</Th>
+                          </tr>
+                        </TableHead>
+                        <TableBody>
+                          {importResult.skipped.map((row) => (
+                            <TableRow key={row.line} tone="warn">
+                              <Td numeric className="font-mono">
+                                {row.line}
+                              </Td>
+                              <Td className="break-all font-mono text-xs">{row.raw}</Td>
+                              <Td className="text-ink-2">{SKIP_REASON_LABEL[row.reason]}</Td>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    ) : null}
+                  </div>
+                ) : null}
+              </CardBody>
+              {canEdit ? (
+                <CardFooter>
+                  <Button
+                    variant="primary"
+                    loading={importing}
+                    disabled={!csv.trim() || !settings.whitelist_role_id}
+                    onClick={() => void importCsv()}
+                  >
+                    Импортировать
+                  </Button>
+                </CardFooter>
+              ) : null}
+            </Card>
+
+            <Card padding="none">
+              <CardHeader title="Экспорт CSV" />
+              <CardBody>
+                {/* Настоящий `<a>`: адрес отдаёт файл, а не страницу приложения. */}
+                <a
+                  href="/api/v1/whitelist/export"
+                  className="inline-flex h-8 items-center rounded-ctl border border-line bg-raised px-3 text-xs font-medium text-ink no-underline transition-colors duration-150 hover:bg-line-2"
+                >
+                  Скачать whitelist.csv
+                </a>
+              </CardBody>
+            </Card>
+          </div>
         </>
       )}
     </PageContainer>
