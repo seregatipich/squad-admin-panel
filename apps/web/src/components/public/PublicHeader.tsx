@@ -47,10 +47,10 @@ export function PublicHeader({
   );
   return (
     <header className="border-b border-line bg-surface">
-      <div className="mx-auto flex h-12 w-full max-w-5xl items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-12 w-full max-w-5xl items-center gap-4 px-4 max-sm:gap-3 sm:px-6">
         <PublicBrand href={brandHref} />
         {subtitle ? (
-          <span className="truncate border-l border-line pl-4 text-[13px] text-ink-3">
+          <span className="min-w-0 truncate border-l border-line pl-4 text-[13px] text-ink-3 max-sm:pl-3">
             {subtitle}
           </span>
         ) : null}
@@ -59,7 +59,7 @@ export function PublicHeader({
             <PublicNavLinks className="flex items-center gap-1" />
           </nav>
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {action}
           {links ? (
             <details className="group relative sm:hidden">
