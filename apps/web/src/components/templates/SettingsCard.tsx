@@ -44,7 +44,9 @@ export function SettingsCard({
         {description && <p className="mt-0.5 text-xs text-ink-3">{description}</p>}
         {help && helpLabel && (
           <details className="mt-1.5 text-xs text-ink-3">
-            <summary className="cursor-pointer text-accent">{helpLabel}</summary>
+            <summary className="cursor-pointer text-accent pointer-coarse:py-3">
+              {helpLabel}
+            </summary>
             <div className="mt-1.5 space-y-1.5">{help}</div>
           </details>
         )}
