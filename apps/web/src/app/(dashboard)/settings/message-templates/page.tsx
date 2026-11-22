@@ -1,5 +1,5 @@
 'use client';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TemplatePicker } from '@/components/TemplatePicker';
 import {
   AlertDialog,
@@ -84,6 +84,16 @@ export default function MessageTemplatesPage() {
   const [pendingDelete, setPendingDelete] = useState<MessageTemplate | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // На телефоне и планшете шаблон стоит под списком: после тапа прокручиваем к нему (ревью П5 W9).
+  const detailRef = useRef<HTMLDivElement>(null);
+  const scrollToDetailRef = useRef(false);
+  useEffect(() => {
+    if (selectedId === null || !scrollToDetailRef.current) return;
+    scrollToDetailRef.current = false;
+    if (typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia('(max-width: 1023px)').matches) return;
+    detailRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [selectedId]);
   const formId = useId();
 
   const canEdit = hasPermission(me, 'message_template:manage');
@@ -283,7 +293,10 @@ export default function MessageTemplatesPage() {
                                 <button
                                   type="button"
                                   aria-pressed={active}
-                                  onClick={() => setSelectedId(template.id)}
+                                  onClick={() => {
+                                    scrollToDetailRef.current = true;
+                                    setSelectedId(template.id);
+                                  }}
                                   className={`flex w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-raised pointer-coarse:min-h-11 ${
                                     active
                                       ? 'bg-raised shadow-[inset_2px_0_0_var(--color-accent)]'
@@ -319,7 +332,10 @@ export default function MessageTemplatesPage() {
               )}
             </Card>
 
-            <div className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--chrome-h,48px)+1rem)]">
+            <div
+              ref={detailRef}
+              className="flex min-w-0 scroll-mt-16 flex-col gap-4 lg:sticky lg:top-[calc(var(--chrome-h,48px)+1rem)]"
+            >
               {selected ? (
                 <Card padding="none" as="section" aria-label="Выбранный шаблон">
                   <CardHeader
@@ -401,7 +417,7 @@ export default function MessageTemplatesPage() {
                         value={composed}
                         onChange={(e) => setComposed(e.target.value)}
                         rows={6}
-                        placeholder="Выберите шаблон слева…"
+                        placeholder="Выберите шаблон в списке…"
                       />
                     </FieldRow>
                   </div>
