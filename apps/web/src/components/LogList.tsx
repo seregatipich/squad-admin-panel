@@ -17,6 +17,7 @@ import {
   SearchField,
   Select,
   SkeletonTable,
+  StatusBadge,
   Table,
   TableBody,
   TableHead,
@@ -336,6 +337,14 @@ export function LogList(props: {
     ),
     actions: (
       <>
+        {/* Состояние потока видно само по себе, а не только по надписи на кнопке (§1.6 «Live»). */}
+        <output aria-live="polite" className="inline-flex items-center">
+          {paused ? (
+            <StatusBadge state="idle" label="на паузе" size="sm" />
+          ) : (
+            <StatusBadge state="good" label="в эфире" size="sm" pulse />
+          )}
+        </output>
         <Button size="sm" onClick={() => setPaused((p) => !p)} aria-pressed={paused}>
           {paused ? 'Возобновить' : 'Пауза'}
         </Button>
@@ -399,7 +408,9 @@ export function LogList(props: {
           // §2.E mobile: лента — «15:46:53 info api», сообщение второй строкой во всю ширину.
           <ul
             aria-label="Логи панели"
-            className="max-h-[68vh] divide-y divide-line overflow-y-auto"
+            // На телефоне лента прокручивается вместе со страницей: вложенный скролл давал двойную
+            // прокрутку (ревью П5 W18).
+            className="divide-y divide-line"
           >
             {entries.map((entry) => (
               <li key={entry.id} className="space-y-0.5 px-3 py-2">
