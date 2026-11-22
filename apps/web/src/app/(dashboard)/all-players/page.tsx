@@ -2,8 +2,9 @@
 import type { Player, PlayersResponse } from '@squad/shared-types';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
+import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { PlayerMarkBadge } from '@/components/PlayerMarkBadge';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Button,
   Card,
@@ -284,99 +285,141 @@ function PlayersList() {
             }
           />
         ) : (
-          <Table ariaLabel="Все игроки">
-            <TableHead>
-              <tr>
-                <SortableTh
-                  sortKey="online"
-                  activeKey={sortOnline === 'none' ? null : 'online'}
-                  direction={sortOnline === 'none' ? 'desc' : ONLINE_SORT_DIRECTION[sortOnline]}
-                  onSort={toggleSort}
-                  label="Статус"
-                  directionText={ONLINE_DIRECTION_TEXT}
-                />
-                <SortableTh
-                  sortKey="nickname"
-                  activeKey={sortState.key}
-                  direction={sortState.dir}
-                  onSort={onSort}
-                  label="Ник"
-                  directionText={SORT_DIRECTION_TEXT}
-                />
-                <Th>EOS ID</Th>
-                <SortableTh
-                  sortKey="total_time"
-                  activeKey={sortState.key}
-                  direction={sortState.dir}
-                  onSort={onSort}
-                  label="Наиграно"
-                  directionText={SORT_DIRECTION_TEXT}
-                  align="right"
-                />
-                <SortableTh
-                  sortKey="created"
-                  activeKey={sortState.key}
-                  direction={sortState.dir}
-                  onSort={onSort}
-                  label="Создан"
-                  directionText={SORT_DIRECTION_TEXT}
-                />
-                <SortableTh
-                  sortKey="last_seen"
-                  activeKey={sortState.key}
-                  direction={sortState.dir}
-                  onSort={onSort}
-                  label="Был(а)"
-                  directionText={SORT_DIRECTION_TEXT}
-                />
-              </tr>
-            </TableHead>
-            <TableBody>
-              {rows.map((p) => {
-                const online = isOnline(p);
-                const playerMarks = markSummary[p.id] ?? [];
-                const markTone = highestSeverityTone(playerMarks);
-                return (
-                  <TableRow key={p.id} interactive tone={markTone ? ROW_TONE[markTone] : 'default'}>
-                    <Td>
+          <ResponsiveList
+            label="Все игроки"
+            framed={false}
+            items={rows}
+            getKey={(p) => p.id}
+            table={
+              <Table ariaLabel="Все игроки">
+                <TableHead>
+                  <tr>
+                    <SortableTh
+                      sortKey="online"
+                      activeKey={sortOnline === 'none' ? null : 'online'}
+                      direction={sortOnline === 'none' ? 'desc' : ONLINE_SORT_DIRECTION[sortOnline]}
+                      onSort={toggleSort}
+                      label="Статус"
+                      directionText={ONLINE_DIRECTION_TEXT}
+                    />
+                    <SortableTh
+                      sortKey="nickname"
+                      activeKey={sortState.key}
+                      direction={sortState.dir}
+                      onSort={onSort}
+                      label="Ник"
+                      directionText={SORT_DIRECTION_TEXT}
+                    />
+                    <Th>EOS ID</Th>
+                    <SortableTh
+                      sortKey="total_time"
+                      activeKey={sortState.key}
+                      direction={sortState.dir}
+                      onSort={onSort}
+                      label="Наиграно"
+                      directionText={SORT_DIRECTION_TEXT}
+                      align="right"
+                    />
+                    <SortableTh
+                      sortKey="created"
+                      activeKey={sortState.key}
+                      direction={sortState.dir}
+                      onSort={onSort}
+                      label="Создан"
+                      directionText={SORT_DIRECTION_TEXT}
+                    />
+                    <SortableTh
+                      sortKey="last_seen"
+                      activeKey={sortState.key}
+                      direction={sortState.dir}
+                      onSort={onSort}
+                      label="Был(а)"
+                      directionText={SORT_DIRECTION_TEXT}
+                    />
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {rows.map((p) => {
+                    const online = isOnline(p);
+                    const playerMarks = markSummary[p.id] ?? [];
+                    const markTone = highestSeverityTone(playerMarks);
+                    return (
+                      <TableRow
+                        key={p.id}
+                        interactive
+                        tone={markTone ? ROW_TONE[markTone] : 'default'}
+                      >
+                        <Td>
+                          <StatusDot
+                            state={online ? 'good' : 'idle'}
+                            label={online ? 'онлайн' : 'офлайн'}
+                          />
+                        </Td>
+                        <Td>
+                          <PlayerIdentityCell
+                            name={p.canonical_name}
+                            href={`/all-players/${p.id}`}
+                            nameClassName="font-medium text-accent no-underline hover:brightness-110"
+                            playerId={p.steam_id64}
+                            playerIdHref={
+                              p.steam_id64
+                                ? `https://steamcommunity.com/profiles/${p.steam_id64}`
+                                : undefined
+                            }
+                            extra={<PlayerMarkBadge marks={playerMarks} />}
+                          />
+                        </Td>
+                        <Td className="font-mono text-2xs text-ink-3">{p.eos_id ?? '—'}</Td>
+                        <Td numeric className="font-mono text-xs">
+                          {fmtDuration(p.total_time_played_seconds)}
+                        </Td>
+                        <Td className="text-xs text-ink-3">
+                          <DateTime value={p.first_seen_at} />
+                        </Td>
+                        <Td className="text-xs text-ink-3">
+                          {online ? (
+                            <span className="text-good">сейчас на сервере</span>
+                          ) : (
+                            <DateTime value={p.last_seen_at} />
+                          )}
+                        </Td>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            }
+            renderCard={(p) => {
+              const online = isOnline(p);
+              return (
+                <ListCard
+                  title={p.canonical_name}
+                  href={`/all-players/${p.id}`}
+                  status={
+                    <span className="inline-flex items-center gap-2">
                       <StatusDot
                         state={online ? 'good' : 'idle'}
                         label={online ? 'онлайн' : 'офлайн'}
+                        hideLabel
                       />
-                    </Td>
-                    <Td>
-                      <PlayerIdentityCell
-                        name={p.canonical_name}
-                        href={`/all-players/${p.id}`}
-                        nameClassName="font-medium text-accent no-underline hover:brightness-110"
-                        playerId={p.steam_id64}
-                        playerIdHref={
-                          p.steam_id64
-                            ? `https://steamcommunity.com/profiles/${p.steam_id64}`
-                            : undefined
-                        }
-                        extra={<PlayerMarkBadge marks={playerMarks} />}
-                      />
-                    </Td>
-                    <Td className="font-mono text-2xs text-ink-3">{p.eos_id ?? '—'}</Td>
-                    <Td numeric className="font-mono text-xs">
-                      {fmtDuration(p.total_time_played_seconds)}
-                    </Td>
-                    <Td className="text-xs text-ink-3">
-                      <DateTime value={p.first_seen_at} />
-                    </Td>
-                    <Td className="text-xs text-ink-3">
+                      <PlayerMarkBadge marks={markSummary[p.id] ?? []} />
+                    </span>
+                  }
+                  meta={
+                    <>
+                      {p.steam_id64 ? <PlayerIdLine value={p.steam_id64} /> : null}
+                      <span>{fmtDuration(p.total_time_played_seconds)}</span>
                       {online ? (
                         <span className="text-good">сейчас на сервере</span>
                       ) : (
                         <DateTime value={p.last_seen_at} />
                       )}
-                    </Td>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                    </>
+                  }
+                />
+              );
+            }}
+          />
         )}
       </Card>
 
