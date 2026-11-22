@@ -139,6 +139,7 @@ export function ProfileHeader({
   canUnban,
   canMessage = false,
   onModerationChanged,
+  badges,
 }: {
   playerId: string;
   name: string;
@@ -160,6 +161,8 @@ export function ProfileHeader({
   canMessage?: boolean;
   /** Called after any moderation change so the page reloads the journal. */
   onModerationChanged: () => void;
+  /** Бейджи рядом с ником: роль игрока и «в игре» (§2.C, review-pkg4 W5). */
+  badges?: ReactNode;
 }) {
   const abilities = quickAbilities(permissions);
   const banTerms = BAN_TERMS.filter((term) =>
@@ -457,6 +460,7 @@ export function ProfileHeader({
             {/* Ник — текст, не ссылка (макет, review-pkg4 RB1): путь в Steam — в «⋯» и в «Идентификаторах». */}
             {name}
           </h1>
+          {badges}
         </div>
         {steamId64 ? (
           // SteamID64 второй строкой под ником: ⧉ по наведению, тап на таче, тост (§2.C, §4b.7).
