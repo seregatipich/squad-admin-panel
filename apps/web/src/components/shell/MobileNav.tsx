@@ -31,11 +31,15 @@ import { useShellState } from './shell-state';
 export const BOTTOM_NAV_HEIGHT = '56px';
 
 /**
- * The global bottom bar is for the panel's own pages. On a server page the server's tabs take
- * its place (spec §3.3), and the way up is ☰ and the server crumb.
+ * The global bottom bar is for the panel's own pages. On the server overview the server's tabs
+ * «Игроки · Чат · Карта» take its place (spec §3.3). The server's other sections (settings,
+ * events, configs…) have no bottom tabs of their own, so they keep the global bar rather than
+ * leave the phone without any bottom navigation.
  */
 export function showsBottomNav(pathname: string): boolean {
-  return serverIdFromPath(pathname) === null;
+  const serverId = serverIdFromPath(pathname);
+  if (serverId === null) return true;
+  return pathname.replace(/\/+$/, '') !== `/servers/${serverId}`;
 }
 
 const QUICK: ReadonlyArray<{
