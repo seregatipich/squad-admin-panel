@@ -14,7 +14,11 @@ export interface ProfileSection {
  */
 export function ProfileSectionNav({ sections }: { sections: readonly ProfileSection[] }) {
   return (
-    <nav aria-label="Разделы профиля" className="-mx-1 overflow-x-auto px-1">
+    <nav
+      aria-label="Разделы профиля"
+      // Затухание правого края на узком экране: видно, что ряд прокручивается вбок (§1.7, review-pkg4 W4а).
+      className="-mx-1 overflow-x-auto px-1 max-md:[mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] max-md:[-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)]"
+    >
       <ul className="flex w-max min-w-full gap-1 border-b border-line">
         {sections.map((section) => (
           <li key={section.id}>
