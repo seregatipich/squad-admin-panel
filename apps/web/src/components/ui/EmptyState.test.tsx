@@ -59,4 +59,11 @@ describe('EmptyState', () => {
       screen.getByTestId('icon'),
     );
   });
+
+  it('frames the block with a dashed border only when asked', () => {
+    const { container, rerender } = render(<EmptyState title="Серверов нет" />);
+    expect(container.firstElementChild).not.toHaveClass('border-dashed');
+    rerender(<EmptyState title="Серверов нет" framed />);
+    expect(container.firstElementChild).toHaveClass('border-dashed');
+  });
 });
