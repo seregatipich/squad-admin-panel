@@ -89,6 +89,13 @@ const MORE_RIGHT_CUE =
   '[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]';
 
 /**
+ * Первая колонка таблицы, прокручиваемой вбок, остаётся на месте (§1.7 «всегда с закреплённой
+ * первой колонкой»): по ней видно, чья это строка. Фон сплошной, иначе колонки проезжают под ней.
+ */
+const STICKY_FIRST_COLUMN =
+  '[&_tr>*:first-child]:sticky [&_tr>*:first-child]:left-0 [&_tr>*:first-child]:z-10 [&_tr>*:first-child]:bg-surface [&_thead_tr>*:first-child]:z-30';
+
+/**
  * Оболочка таблицы во всю ширину, набранной базовым кеглем 13px. Уже 1024px (телефон,
  * планшет) обёртка прокручивается вбок, чтобы таблица с `min-w-[…]` не делала страницу шире экрана.
  *
@@ -126,7 +133,10 @@ export function Table({
 }) {
   const scrolls = maxHeight !== undefined;
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const { overflows, moreRight } = useHorizontalOverflow(wrapperRef, !scrolls);
+  const { overflows, moreRight } = useHorizontalOverflow(wrapperRef, true);
+  // A table in its own scroll area is a focusable named region: with nothing focusable past the
+  // edge, the keyboard could not scroll to the hidden columns (recheck, condition 3).
+  const ownScroller = scrolls || overflows;
   return (
     <div
       ref={wrapperRef}
@@ -146,7 +156,18 @@ export function Table({
             ? 'overflow-x-auto [--table-head-top:0px] lg:max-h-[calc(100dvh-var(--chrome-h)-1.5rem)] lg:overflow-auto'
             : 'max-lg:overflow-x-auto [--table-head-top:var(--chrome-h)] max-lg:[--table-head-top:0px]',
         moreRight && MORE_RIGHT_CUE,
+        overflows && STICKY_FIRST_COLUMN,
+        ownScroller && 'focus-visible:outline-2 focus-visible:outline-accent',
       )}
+      {...(ownScroller
+        ? {
+            role: 'region',
+            tabIndex: 0,
+            'aria-label': ariaLabel
+              ? `${ariaLabel} — область прокрутки`
+              : 'Таблица — область прокрутки',
+          }
+        : {})}
       data-overflow={overflows ? 'x' : undefined}
       data-more-right={moreRight ? '' : undefined}
     >

@@ -433,3 +433,33 @@ describe('TableCaption', () => {
     expect(screen.getByText('Все игроки')).not.toHaveClass('sr-only');
   });
 });
+
+describe('Table — own scroll area (recheck, condition 3)', () => {
+  it('makes a table with its own scroller a focusable named region', () => {
+    render(
+      <Table ariaLabel="Журнал" maxHeight="60vh">
+        <TableBody>
+          <TableRow>
+            <Td>a</Td>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    const region = screen.getByRole('region', { name: 'Журнал — область прокрутки' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(within(region).getByRole('table', { name: 'Журнал' })).toBeInTheDocument();
+  });
+
+  it('leaves a table that scrolls with the page out of the tab order', () => {
+    render(
+      <Table ariaLabel="Игроки">
+        <TableBody>
+          <TableRow>
+            <Td>a</Td>
+          </TableRow>
+        </TableBody>
+      </Table>,
+    );
+    expect(screen.queryByRole('region')).toBeNull();
+  });
+});
