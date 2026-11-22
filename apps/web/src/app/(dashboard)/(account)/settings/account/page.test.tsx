@@ -122,6 +122,11 @@ async function renderPage(options: FetchOptions = {}) {
   return fetchMock;
 }
 
+/** Профиль и сессии — вкладка «Профиль и вход» (§2.G); по умолчанию открыта статистика. */
+function openProfileTab() {
+  fireEvent.click(screen.getByRole('tab', { name: 'Профиль и вход' }));
+}
+
 function deleteCalls(fetchMock: ReturnType<typeof vi.fn>) {
   return fetchMock.mock.calls.filter(
     (call) => ((call[1] as RequestInit | undefined)?.method ?? 'GET') === 'DELETE',
@@ -161,6 +166,7 @@ describe('AccountPage', () => {
   it('marks the current session and offers to end only the others', async () => {
     await renderPage();
     await screen.findByText('10.0.0.1');
+    openProfileTab();
     expect(screen.getByText('текущая')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Завершить' })).toHaveLength(1);
   });
@@ -168,6 +174,7 @@ describe('AccountPage', () => {
   it('asks for confirmation before ending a single session', async () => {
     const fetchMock = await renderPage();
     await screen.findByText('10.0.0.1');
+    openProfileTab();
 
     fireEvent.click(screen.getByRole('button', { name: 'Завершить' }));
 
@@ -187,6 +194,7 @@ describe('AccountPage', () => {
   it('ends nothing when the confirmation is dismissed', async () => {
     const fetchMock = await renderPage();
     await screen.findByText('10.0.0.1');
+    openProfileTab();
 
     fireEvent.click(screen.getByRole('button', { name: 'Завершить' }));
     const dialog = await screen.findByRole('dialog', { name: 'Завершить сессию' });
@@ -201,6 +209,7 @@ describe('AccountPage', () => {
   it('asks for confirmation before ending every session', async () => {
     const fetchMock = await renderPage();
     await screen.findByText('10.0.0.1');
+    openProfileTab();
 
     fireEvent.click(screen.getByRole('button', { name: 'Завершить все' }));
     const dialog = await screen.findByRole('dialog', { name: 'Завершить все сессии' });
@@ -422,6 +431,7 @@ describe('AccountPage', () => {
       });
       expect(sessionsCallCount).toBe(2);
 
+      openProfileTab();
       fireEvent.click(screen.getByRole('button', { name: 'Завершить' }));
       const dialog = screen.getByRole('dialog', { name: 'Завершить сессию' });
       await act(async () => {
