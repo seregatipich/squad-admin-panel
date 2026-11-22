@@ -99,10 +99,10 @@ describe('ServerSectionLayout', () => {
     const links = Array.from(nav.querySelectorAll('a'));
     expect(links.map((link) => link.textContent)).toEqual([
       'Обзор',
-      'Конфиги',
-      'Планировщик',
       'События',
       'Боевой лог',
+      'Конфиги',
+      'Планировщик',
       'Мониторинг',
       'Настройки',
     ]);
@@ -145,12 +145,32 @@ describe('ServerSectionLayout — внешний сервер', () => {
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
     expect(labels).toEqual([
       'Обзор',
-      'Конфиги',
-      'Планировщик',
       'События',
       'Боевой лог',
+      'Конфиги',
+      'Планировщик',
       'Настройки',
     ]);
+  });
+
+  it('на прямом заходе в мониторинг внешнего сервера выбирает его вкладку и объясняет, почему пусто', async () => {
+    setPathname(`/servers/${SERVER_ID}/monitoring`);
+    stubServerFetch('RAAS/AAS #1', 'external');
+    await renderLayout();
+    await waitFor(() => expect(screen.getByText('внешний')).toBeInTheDocument());
+
+    expect(screen.getByRole('link', { name: 'Мониторинг' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('link', { name: 'Обзор' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByText('Мониторинг недоступен для внешнего сервера')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Открыть обзор сервера' })).toHaveAttribute(
+      'href',
+      `/servers/${SERVER_ID}`,
+    );
+    // The subsection itself (and its metrics request) is not mounted.
+    expect(screen.queryByText('содержимое подраздела')).not.toBeInTheDocument();
   });
 
   it('у контейнерного сервера показывает все подразделы и не вешает бейдж', async () => {

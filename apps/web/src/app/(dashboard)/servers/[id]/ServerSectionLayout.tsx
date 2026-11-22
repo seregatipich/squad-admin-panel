@@ -1,5 +1,6 @@
 'use client';
 
+import { MonitorOff } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { use, useState } from 'react';
@@ -7,6 +8,9 @@ import {
   Badge,
   BottomSheet,
   Button,
+  ButtonLink,
+  Card,
+  EmptyState,
   PageContainer,
   PageHeader,
   SegmentedNav,
@@ -16,16 +20,16 @@ import { isSegmentActive } from '@/components/ui/SegmentedNav';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 /**
- * Подразделы сервера слева направо: сначала то, на что оператор смотрит во
- * время матча, затем настройки и служебные журналы. `path` дописывается к
+ * Подразделы сервера слева направо: сначала «живое» (обзор, события, боевой лог), затем
+ * конфигурация (спека редизайна §3.4). `path` дописывается к
  * `/servers/<id>`, поэтому у обзора он пустой.
  */
 const SECTIONS: ReadonlyArray<{ path: string; label: string }> = [
   { path: '', label: 'Обзор' },
-  { path: '/configs', label: 'Конфиги' },
-  { path: '/schedule', label: 'Планировщик' },
   { path: '/events', label: 'События' },
   { path: '/combat-log', label: 'Боевой лог' },
+  { path: '/configs', label: 'Конфиги' },
+  { path: '/schedule', label: 'Планировщик' },
   { path: '/monitoring', label: 'Мониторинг' },
   { path: '/settings', label: 'Настройки' },
 ];
@@ -78,8 +82,19 @@ export default function ServerSectionLayout({
   // Пока тип сервера неизвестен (ответа нет или он не пришёл), контейнерные
   // вкладки скрыты: у внешнего сервера они ведут на 409.
   const showContainerSections = runtime !== null && !isExternal;
+  // Прямой заход на контейнерный подраздел внешнего сервера (закладка, ⌘K): вкладка остаётся
+  // видимой и выбранной, а вместо подраздела объяснение — без запроса, который вернул бы 409
+  // (BUG-3, решение 4a.6).
+  const unavailablePath = isExternal
+    ? ([...CONTAINER_ONLY_PATHS].find((path) =>
+        isSegmentActive(pathname, `/servers/${id}${path}`),
+      ) ?? null)
+    : null;
   const items: SegmentedNavItem[] = SECTIONS.filter(
-    (section) => showContainerSections || !CONTAINER_ONLY_PATHS.has(section.path),
+    (section) =>
+      showContainerSections ||
+      !CONTAINER_ONLY_PATHS.has(section.path) ||
+      section.path === unavailablePath,
   ).map((section) => ({
     href: `/servers/${id}${section.path}`,
     label: section.label,
@@ -134,7 +149,33 @@ export default function ServerSectionLayout({
           <SegmentedNav items={items} pathname={pathname} ariaLabel="Разделы сервера" />
         </div>
       </div>
-      {children}
+      {unavailablePath ? <ContainerOnlyEmpty serverId={id} serverName={name} /> : children}
     </PageContainer>
+  );
+}
+
+/** Контейнерный подраздел у сервера, размещённого вне панели: объяснение и выход на обзор. */
+function ContainerOnlyEmpty({
+  serverId,
+  serverName,
+}: {
+  serverId: string;
+  serverName: string | null;
+}) {
+  return (
+    <Card>
+      <EmptyState
+        icon={<MonitorOff className="size-5" />}
+        title="Мониторинг недоступен для внешнего сервера"
+        description={`CPU, память и диск панель снимает только с серверов, запущенных на её хосте. ${
+          serverName ? `«${serverName}»` : 'Этот сервер'
+        } подключён по RCON, поэтому метрик хоста нет.`}
+        action={
+          <ButtonLink href={`/servers/${serverId}`} size="sm">
+            Открыть обзор сервера
+          </ButtonLink>
+        }
+      />
+    </Card>
   );
 }

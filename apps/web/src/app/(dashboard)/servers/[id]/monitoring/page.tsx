@@ -2,7 +2,7 @@
 
 import { use, useState } from 'react';
 import { MetricsChart } from '@/components/MetricsChart';
-import { Button, InlineBanner, PageContainer, SegmentedControl, Skeleton } from '@/components/ui';
+import { Button, InlineBanner, SegmentedControl, Skeleton } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { CHART_SERIES } from '@/lib/chart-tokens';
 import { usePolledResource } from '@/lib/use-polled-resource';
@@ -56,9 +56,9 @@ export default function MonitoringPage({ params }: { params: Promise<{ id: strin
   const firstLoad = metrics.loading;
 
   return (
-    // Графики нарисованы в фиксированном viewBox 600×160 и растягиваются без
-    // сохранения пропорций, поэтому ширина чтения, а не операционная.
-    <PageContainer width="reading">
+    // Ширину держит раздел сервера (ServerSectionLayout): второй PageContainer сужал и сдвигал
+    // содержимое относительно шапки (BUG-3).
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* Заголовок страницы — имя сервера в layout раздела; здесь h2. */}
         <h2 className="text-[17px] font-semibold text-ink">Мониторинг</h2>
@@ -116,6 +116,6 @@ export default function MonitoringPage({ params }: { params: Promise<{ id: strin
           )}
         </div>
       )}
-    </PageContainer>
+    </div>
   );
 }
