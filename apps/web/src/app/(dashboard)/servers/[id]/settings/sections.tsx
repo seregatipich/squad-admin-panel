@@ -56,17 +56,36 @@ export function SettingsSection({
   );
 }
 
-/** Раздел, который сейчас у верхнего края окна, — для подсветки навигатора. */
+/** Событие «перешли к разделу кликом»: навигатор и селектор подсвечивают его сразу. */
+const JUMP_EVENT = 'server-settings:jump';
+
+/** Страница докручена до низа: последний короткий раздел до верхней трети окна не доедет. */
+function atPageBottom(): boolean {
+  return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+}
+
+/**
+ * Раздел, который сейчас у верхнего края окна, — для подсветки навигатора. После клика по
+ * разделу подсвечен он, пока пользователь сам не начнёт прокручивать: короткая «Опасная зона»
+ * в конце не доезжает до верхней трети окна, и наблюдатель отдал бы подсветку предыдущему (Н1).
+ */
 function useCurrentSection(): SectionKey {
   const [current, setCurrent] = useState<SectionKey>('connection');
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return;
     const visible = new Map<SectionKey, boolean>();
+    let pinned: SectionKey | null = null;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const key = (entry.target as HTMLElement).dataset.settingsSection as SectionKey;
           visible.set(key, entry.isIntersecting);
+        }
+        if (pinned) return;
+        const last = KEYS[KEYS.length - 1];
+        if (last && atPageBottom() && document.getElementById(anchor(last))) {
+          setCurrent(last);
+          return;
         }
         const first = KEYS.find((key) => visible.get(key));
         if (first) setCurrent(first);
@@ -78,12 +97,31 @@ function useCurrentSection(): SectionKey {
       const element = document.getElementById(anchor(key));
       if (element) observer.observe(element);
     }
-    return () => observer.disconnect();
+    const onJump = (event: Event) => {
+      pinned = (event as CustomEvent<SectionKey>).detail;
+      setCurrent(pinned);
+    };
+    // Своя прокрутка снимает закрепление: дальше раздел снова определяет наблюдатель.
+    const unpin = () => {
+      pinned = null;
+    };
+    window.addEventListener(JUMP_EVENT, onJump);
+    window.addEventListener('wheel', unpin, { passive: true });
+    window.addEventListener('touchmove', unpin, { passive: true });
+    window.addEventListener('keydown', unpin);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener(JUMP_EVENT, onJump);
+      window.removeEventListener('wheel', unpin);
+      window.removeEventListener('touchmove', unpin);
+      window.removeEventListener('keydown', unpin);
+    };
   }, []);
   return current;
 }
 
 function jump(key: SectionKey) {
+  window.dispatchEvent(new CustomEvent<SectionKey>(JUMP_EVENT, { detail: key }));
   document.getElementById(anchor(key))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   history.replaceState(null, '', `#${anchor(key)}`);
 }
