@@ -3,12 +3,14 @@
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import { CheckIcon, CopyIcon } from '@/components/ui/icons';
+import { flashToast } from '@/lib/flash-toast';
 
 /**
  * Игрок в списке: ник первой строкой, идентификатор (SteamID64 или EOS ID) второй — моноширинным
  * мелким `ink-3`, с кнопкой копирования (решение Сергея к спеке §1.3: отдельной колонки SteamID
  * больше нет). Кнопка проявляется при наведении на строку таблицы, карточку списка или сам блок и при
- * фокусе с клавиатуры; на тач-экранах (`pointer: coarse`) видна всегда — наведения там нет.
+ * фокусе с клавиатуры; на тач-экранах (`pointer: coarse`) видна всегда — наведения там нет — и
+ * занимает 40×40 (§1.7), не раздвигая строку. Успешное копирование подтверждается тостом «Скопировано».
  *
  * @param name Ник или любая подпись сущности.
  * @param href Ссылка на профиль; без неё ник — просто текст.
@@ -85,10 +87,13 @@ export function PlayerIdLine({ value, href }: { value: string; href?: string }) 
           event.stopPropagation();
           void navigator.clipboard
             ?.writeText(value)
-            .then(() => setCopied(true))
+            .then(() => {
+              setCopied(true);
+              flashToast('Скопировано');
+            })
             .catch(() => setCopied(false));
         }}
-        className="grid size-5 shrink-0 place-items-center rounded-ctl text-ink-4 opacity-0 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover/identity:opacity-100 in-[tr:hover]:opacity-100 in-[li:hover]:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100"
+        className="grid size-5 shrink-0 place-items-center rounded-ctl text-ink-4 opacity-0 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover/identity:opacity-100 in-[tr:hover]:opacity-100 in-[li:hover]:opacity-100 pointer-coarse:-my-3 pointer-coarse:size-10 pointer-coarse:opacity-100"
       >
         {copied ? (
           <CheckIcon aria-hidden className="size-3 text-good" />

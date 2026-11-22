@@ -5,6 +5,7 @@ import { ConnectionBanner } from '@/components/connection-banner';
 import { DashboardShell } from '@/components/DashboardShell';
 import { ForcedLogout } from '@/components/ForcedLogout';
 import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
+import { FlashToasts } from '@/components/ui/FlashToasts';
 import { ToastRegion } from '@/components/ui/ToastRegion';
 import { apiFetch } from '@/lib/api';
 import { requireSession } from '@/lib/dal';
@@ -51,6 +52,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           прибивалось к правому нижнему углу само и накрывало соседнее. */}
       <ToastRegion>
         <ConnectionBanner />
+        <FlashToasts />
       </ToastRegion>
       <CommandPalette permissions={me.permissions} />
       <DashboardShell
