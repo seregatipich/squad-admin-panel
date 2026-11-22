@@ -101,7 +101,7 @@ export function PageHeader({
                 <Link
                   href={backHref}
                   aria-label={backLabel}
-                  className="grid h-7 w-7 shrink-0 place-items-center rounded-ctl text-ink-2 no-underline transition-colors hover:bg-raised hover:text-ink"
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-ctl text-ink-2 no-underline transition-colors hover:bg-raised hover:text-ink pointer-coarse:size-10"
                 >
                   <span aria-hidden>←</span>
                 </Link>

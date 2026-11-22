@@ -196,7 +196,7 @@ export function SuspectsBrowser() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleMarkType(type.id)}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-ctl border px-2.5 text-2xs font-medium transition-colors duration-150 ${
+                  className={`inline-flex h-7 items-center gap-1.5 pointer-coarse:h-10 rounded-ctl border px-2.5 text-2xs font-medium transition-colors duration-150 ${
                     active
                       ? 'border-accent bg-accent-dim text-ink'
                       : 'border-line bg-raised text-ink-2 hover:text-ink'
