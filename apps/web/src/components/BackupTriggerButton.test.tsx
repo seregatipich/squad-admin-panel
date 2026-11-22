@@ -79,9 +79,9 @@ describe('BackupTriggerButton', () => {
     render(<BackupTriggerButton />);
     openDialog();
     fireEvent.click(confirmButton());
-    await waitFor(() =>
-      expect(screen.getByText('Не удалось создать бэкап: HTTP 500')).toBeInTheDocument(),
-    );
+    // The status code is set apart from the reason (design spec §1.6).
+    await waitFor(() => expect(screen.getByText('Не удалось создать бэкап')).toBeInTheDocument());
+    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
   });
 
   it('shows a transport error when fetch throws', async () => {

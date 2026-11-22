@@ -56,4 +56,22 @@ describe('InlineBanner', () => {
     render(<InlineBanner tone="good" title="Настройки сохранены" />);
     expect(screen.queryByRole('button')).toBeNull();
   });
+
+  it('sets a status code apart from the reason in an error (design spec §1.6)', () => {
+    render(
+      <InlineBanner
+        tone="crit"
+        title="Метрики не загрузились"
+        description="Сервер ответил ошибкой: HTTP 503"
+        action={<button type="button">Повторить</button>}
+      />,
+    );
+    expect(screen.getByText('Сервер ответил ошибкой')).toBeInTheDocument();
+    expect(screen.getByText('HTTP 503')).toHaveAttribute('data-slot', 'error-code');
+  });
+
+  it('leaves the text of a calm banner as it is', () => {
+    render(<InlineBanner tone="info" title="Ответ HTTP 200 сохранён" />);
+    expect(screen.getByText('Ответ HTTP 200 сохранён')).toBeInTheDocument();
+  });
 });

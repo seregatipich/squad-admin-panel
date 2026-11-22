@@ -223,7 +223,9 @@ describe('BulkModerationModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
     fireEvent.click(screen.getByRole('button', { name: 'Подтвердить' }));
 
-    expect(await screen.findByText('Не удалось применить действие (HTTP 500)')).toBeInTheDocument();
+    // The status code is set apart from the reason (design spec §1.6).
+    expect(await screen.findByText('Не удалось применить действие')).toBeInTheDocument();
+    expect(screen.getByText('HTTP 500')).toBeInTheDocument();
   });
 
   it('keeps «Далее» disabled while a custom ban length is zero', () => {
