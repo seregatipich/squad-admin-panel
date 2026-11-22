@@ -12,17 +12,16 @@ import {
   CardBody,
   CardGrid,
   CardHeader,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   EmptyState,
-  GroupedList,
-  GroupedRow,
   InlineBanner,
   PageContainer,
   PageHeader,
+  SegmentedControl,
   Skeleton,
   SortableTh,
   type SortDirection,
-  StatTile,
-  type StatTileTone,
   StatusBadge,
   Table,
   TableBody,
@@ -33,6 +32,7 @@ import {
 import { ApiError, apiFetch } from '@/lib/api';
 import { formatDateTimeRu } from '@/lib/format';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { KitBadge } from '../../combat-log/KitBadge';
 import {
   buildMatchCombatLogHref,
@@ -58,18 +58,20 @@ import {
 } from '../helpers';
 import { describeMatchError, MATCH_NOT_FOUND_MESSAGE, parseMatchDetail } from '../response-parsers';
 
-/** Исход команды красит плитку; цвет лишь ускоряет просмотр, смысл несёт слово в подсказке (§5). */
-const TEAM_TONE: Record<PillTone, StatTileTone> = {
-  winner: 'good',
-  loser: 'crit',
-  neutral: 'neutral',
-};
-
 const TEAM_OUTCOME: Record<PillTone, string> = {
   winner: 'Победа',
   loser: 'Поражение',
   neutral: 'Исход не определён',
 };
+
+/** Итог словом; цвет только у победы и поражения, табло само по себе нейтрально (§5). */
+const TEAM_OUTCOME_CLASS: Record<PillTone, string> = {
+  winner: 'font-medium text-good-ink',
+  loser: 'text-ink-3',
+  neutral: 'text-ink-3',
+};
+
+type MatchTab = 'team1' | 'team2' | 'events';
 
 const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
   asc: 'по возрастанию',
@@ -100,6 +102,8 @@ export function MatchCard({
   const [now, setNow] = useState<Date>(() => new Date());
   const requestRef = useRef(0);
   const listHref = safeMatchBackHref(backHref);
+  const phone = useMediaQuery('(max-width: 767px)', false);
+  const [mobileTab, setMobileTab] = useState<MatchTab>('team1');
 
   /**
    * Fetches the match. A `background` load (a live refresh of an open card)
@@ -230,6 +234,15 @@ export function MatchCard({
           </>
         }
         meta={<span>{match.server_name ?? match.server_slug ?? '—'}</span>}
+        actions={
+          match.previous_match || match.next_match ? (
+            // §2.D: «пред. / след. матч» — иконками в шапке, а не блоком между табло и составом.
+            <nav aria-label="Соседние матчи" className="flex items-center gap-1">
+              <AdjacentLink direction="previous" match={match.previous_match} backHref={listHref} />
+              <AdjacentLink direction="next" match={match.next_match} backHref={listHref} />
+            </nav>
+          ) : undefined
+        }
       />
 
       <Card>
@@ -249,46 +262,66 @@ export function MatchCard({
         </dl>
       </Card>
 
-      <CardGrid cols={2}>
-        <TeamResult
-          team={1}
-          faction={match.team1_faction}
-          tickets={match.team1_tickets}
-          winner={match.winner}
-        />
-        <TeamResult
-          team={2}
-          faction={match.team2_faction}
-          tickets={match.team2_tickets}
-          winner={match.winner}
-        />
-      </CardGrid>
+      {/* §2.D: табло двух команд одной карточкой — фракция, тикеты крупно, итог. */}
+      <Card aria-label="Табло">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <TeamResult
+            team={1}
+            faction={match.team1_faction}
+            tickets={match.team1_tickets}
+            winner={match.winner}
+          />
+          <span aria-hidden className="text-[22px] text-ink-4">
+            :
+          </span>
+          <TeamResult
+            team={2}
+            faction={match.team2_faction}
+            tickets={match.team2_tickets}
+            winner={match.winner}
+          />
+        </div>
+      </Card>
 
-      {match.previous_match || match.next_match ? (
-        <GroupedList title="Соседние матчи">
-          <AdjacentRow direction="previous" match={match.previous_match} backHref={listHref} />
-          <AdjacentRow direction="next" match={match.next_match} backHref={listHref} />
-        </GroupedList>
+      {/* На телефоне составы и события — вкладками; панели смонтированы, неактивные скрыты. */}
+      {phone ? (
+        <SegmentedControl
+          ariaLabel="Разделы матча"
+          fill
+          value={mobileTab}
+          onChange={(value) => setMobileTab(value as MatchTab)}
+          items={[
+            { value: 'team1', label: 'Команда 1' },
+            { value: 'team2', label: 'Команда 2' },
+            { value: 'events', label: 'События' },
+          ]}
+        />
       ) : null}
 
       <CardGrid cols={2}>
-        <RosterColumn
-          title={match.team1_faction ?? 'Команда 1'}
-          entries={match.roster.filter((entry) => entry.team === 1)}
-          summary={match.teams.team1}
-        />
-        <RosterColumn
-          title={match.team2_faction ?? 'Команда 2'}
-          entries={match.roster.filter((entry) => entry.team === 2)}
-          summary={match.teams.team2}
-        />
+        <div hidden={phone && mobileTab !== 'team1'} className="min-w-0">
+          <RosterColumn
+            title={match.team1_faction ?? 'Команда 1'}
+            entries={match.roster.filter((entry) => entry.team === 1)}
+            summary={match.teams.team1}
+          />
+        </div>
+        <div hidden={phone && mobileTab !== 'team2'} className="min-w-0">
+          <RosterColumn
+            title={match.team2_faction ?? 'Команда 2'}
+            entries={match.roster.filter((entry) => entry.team === 2)}
+            summary={match.teams.team2}
+          />
+        </div>
       </CardGrid>
 
-      <MatchTimeline
-        events={match.combat_events}
-        startedAt={match.started_at}
-        combatLogHref={buildMatchCombatLogHref(match)}
-      />
+      <div hidden={phone && mobileTab !== 'events'}>
+        <MatchTimeline
+          events={match.combat_events}
+          startedAt={match.started_at}
+          combatLogHref={buildMatchCombatLogHref(match)}
+        />
+      </div>
     </PageContainer>
   );
 }
@@ -316,17 +349,25 @@ function TeamResult({
   winner: MatchDetail['winner'];
 }) {
   const tone = teamPillTone(team, winner);
+  const right = team === 2;
   return (
-    <StatTile
-      label={faction ?? `Команда ${team}`}
-      value={tickets ?? '—'}
-      hint={TEAM_OUTCOME[tone]}
-      tone={TEAM_TONE[tone]}
-    />
+    <div className={right ? 'min-w-0 text-right' : 'min-w-0'}>
+      <div className="truncate text-xs text-ink-2" title={faction ?? undefined}>
+        {faction ?? `Команда ${team}`}
+      </div>
+      <div
+        className={`text-[28px] leading-tight tabular-nums ${
+          tone === 'winner' ? 'font-semibold text-ink' : 'font-medium text-ink-2'
+        }`}
+      >
+        {tickets ?? '—'}
+      </div>
+      <div className={`text-xs ${TEAM_OUTCOME_CLASS[tone]}`}>{TEAM_OUTCOME[tone]}</div>
+    </div>
   );
 }
 
-function AdjacentRow({
+function AdjacentLink({
   direction,
   match,
   backHref,
@@ -336,15 +377,26 @@ function AdjacentRow({
   backHref: string;
 }) {
   const label = direction === 'previous' ? 'Предыдущий матч' : 'Следующий матч';
+  const icon = direction === 'previous' ? <ChevronLeftIcon /> : <ChevronRightIcon />;
+  const box =
+    'grid size-8 place-items-center rounded-ctl border border-line pointer-coarse:size-10';
   if (!match) {
-    return <GroupedRow label={label} control={<span className="text-xs text-ink-3">нет</span>} />;
+    return (
+      <span className={`${box} text-ink-4`} role="img" aria-label={`${label}: нет`}>
+        {icon}
+      </span>
+    );
   }
+  const name = match.layer ?? formatDateTimeRu(match.started_at);
   return (
-    <GroupedRow
-      label={label}
-      description={match.layer ?? formatDateTimeRu(match.started_at)}
+    <Link
       href={buildMatchDetailHref(match.id, backHref)}
-    />
+      aria-label={`${label}: ${name}`}
+      title={`${label}: ${name}`}
+      className={`${box} text-ink-2 no-underline transition-colors hover:bg-raised hover:text-ink`}
+    >
+      {icon}
+    </Link>
   );
 }
 
@@ -377,78 +429,80 @@ function RosterColumn({
   return (
     <Card padding="none">
       <CardHeader title={title} count={entries.length} />
-      <CardBody padding="sm">
-        <dl className="grid grid-cols-3 gap-x-3 gap-y-2 rounded-ctl bg-raised px-3 py-2 sm:grid-cols-5">
-          <StatBlock label="K/D" value={formatKillDeathStat(summary.kills, summary.deaths)} />
-          <StatBlock label="TK" value={formatMatchStat(summary.teamkills)} />
-          <StatBlock label="Ранения" value={formatMatchStat(summary.wounds)} />
-          <StatBlock label="Поднятия" value={formatMatchStat(summary.revives)} />
-          <StatBlock label="Время" value={formatDuration(summary.play_seconds)} />
-        </dl>
-      </CardBody>
       {entries.length === 0 ? (
-        <EmptyState
-          title="Нет данных о составе"
-          description="Панель не записала, кто играл за эту команду."
-        />
+        // §2.D: пустой состав — одна строка, без нулевых K/D над ней (двойная пустота).
+        <p className="px-4 py-3 text-xs text-ink-3">
+          Нет данных о составе — панель не записала, кто играл за эту команду.
+        </p>
       ) : (
-        <Table ariaLabel={`Состав команды ${title}`} className="min-w-[560px]" dense>
-          <TableHead sticky={false}>
-            <tr>
-              {sortHead('player', 'Игрок', 'left')}
-              {sortHead('squad', 'Отряд', 'left')}
-              {sortHead('time', 'Время', 'right')}
-              {sortHead('kd', 'K/D', 'right')}
-              {sortHead('tk', 'TK', 'right')}
-              {sortHead('wounds', 'Ранения', 'right')}
-              {sortHead('revives', 'Поднятия', 'right')}
-            </tr>
-          </TableHead>
-          <TableBody>
-            {sortedEntries.map((entry) => {
-              const leftEarly = isDimmedRosterEntry(entry);
-              return (
-                <TableRow key={entry.player_id} className={leftEarly ? 'opacity-50' : undefined}>
-                  <Td className="max-w-[180px]">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <Link
-                        href={`/all-players/${entry.player_id}`}
-                        className="truncate text-accent no-underline hover:brightness-110"
-                      >
-                        {entry.nickname}
-                      </Link>
-                      {/* Приглушённая строка обязана называть своё состояние
+        <>
+          <CardBody padding="sm">
+            <dl className="grid grid-cols-3 gap-x-3 gap-y-2 rounded-ctl bg-raised px-3 py-2 sm:grid-cols-5">
+              <StatBlock label="K/D" value={formatKillDeathStat(summary.kills, summary.deaths)} />
+              <StatBlock label="TK" value={formatMatchStat(summary.teamkills)} />
+              <StatBlock label="Ранения" value={formatMatchStat(summary.wounds)} />
+              <StatBlock label="Поднятия" value={formatMatchStat(summary.revives)} />
+              <StatBlock label="Время" value={formatDuration(summary.play_seconds)} />
+            </dl>
+          </CardBody>
+          <Table ariaLabel={`Состав команды ${title}`} className="min-w-[560px]" dense>
+            <TableHead sticky={false}>
+              <tr>
+                {sortHead('player', 'Игрок', 'left')}
+                {sortHead('squad', 'Отряд', 'left')}
+                {sortHead('time', 'Время', 'right')}
+                {sortHead('kd', 'K/D', 'right')}
+                {sortHead('tk', 'TK', 'right')}
+                {sortHead('wounds', 'Ранения', 'right')}
+                {sortHead('revives', 'Поднятия', 'right')}
+              </tr>
+            </TableHead>
+            <TableBody>
+              {sortedEntries.map((entry) => {
+                const leftEarly = isDimmedRosterEntry(entry);
+                return (
+                  <TableRow key={entry.player_id} className={leftEarly ? 'opacity-50' : undefined}>
+                    <Td className="max-w-[180px]">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Link
+                          href={`/all-players/${entry.player_id}`}
+                          className="truncate text-accent no-underline hover:brightness-110"
+                        >
+                          {entry.nickname}
+                        </Link>
+                        {/* Приглушённая строка обязана называть своё состояние
                           словами, а не одной лишь прозрачностью (§5). */}
-                      {leftEarly ? (
-                        <Badge tone="neutral" size="sm">
-                          ушёл раньше
-                        </Badge>
-                      ) : null}
-                    </span>
-                  </Td>
-                  <Td truncate className="max-w-[150px] text-xs text-ink-3">
-                    {entry.squad_name ?? 'Без отряда'}
-                  </Td>
-                  <Td numeric className="text-xs text-ink-3">
-                    {formatDuration(entry.play_seconds)}
-                  </Td>
-                  <Td numeric className="text-xs">
-                    {formatKillDeathStat(entry.kills, entry.deaths)}
-                  </Td>
-                  <Td numeric className="text-xs">
-                    {formatMatchStat(entry.teamkills)}
-                  </Td>
-                  <Td numeric className="text-xs">
-                    {formatMatchStat(entry.wounds)}
-                  </Td>
-                  <Td numeric className="text-xs">
-                    {formatMatchStat(entry.revives)}
-                  </Td>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                        {leftEarly ? (
+                          <Badge tone="neutral" size="sm">
+                            ушёл раньше
+                          </Badge>
+                        ) : null}
+                      </span>
+                    </Td>
+                    <Td truncate className="max-w-[150px] text-xs text-ink-3">
+                      {entry.squad_name ?? 'Без отряда'}
+                    </Td>
+                    <Td numeric className="text-xs text-ink-3">
+                      {formatDuration(entry.play_seconds)}
+                    </Td>
+                    <Td numeric className="text-xs">
+                      {formatKillDeathStat(entry.kills, entry.deaths)}
+                    </Td>
+                    <Td numeric className="text-xs">
+                      {formatMatchStat(entry.teamkills)}
+                    </Td>
+                    <Td numeric className="text-xs">
+                      {formatMatchStat(entry.wounds)}
+                    </Td>
+                    <Td numeric className="text-xs">
+                      {formatMatchStat(entry.revives)}
+                    </Td>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </>
       )}
     </Card>
   );
