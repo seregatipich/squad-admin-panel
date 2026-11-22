@@ -23,6 +23,25 @@ const GROUPS: NavGroup[] = [
 ];
 
 describe('filterPageResults', () => {
+  it('finds a page by its hint and by an old name', () => {
+    const groups: NavGroup[] = [
+      {
+        items: [
+          {
+            href: '/users',
+            label: 'Роли игроков',
+            hint: 'персонал и VIP',
+            keywords: ['администрация'],
+          },
+        ],
+      },
+    ];
+    expect(filterPageResults(groups, [], 'VIP').map((item) => item.href)).toEqual(['/users']);
+    expect(filterPageResults(groups, [], 'Администрация').map((item) => item.href)).toEqual([
+      '/users',
+    ]);
+  });
+
   it('returns every visible page when the query is empty', () => {
     const result = filterPageResults(GROUPS, [], '');
     expect(result.map((r) => r.href)).toEqual(['/dashboard', '/all-players']);

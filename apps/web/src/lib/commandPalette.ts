@@ -17,8 +17,8 @@ export type PaletteResult =
   | ({ kind: 'server' } & ServerResult);
 
 /**
- * Returns the nav pages visible to `permissions` whose label or href match
- * `query` (case-insensitive substring). An empty query matches every visible
+ * Returns the nav pages visible to `permissions` whose label, href, hint or old names
+ * (`keywords`, e.g. «администрация» for «Роли игроков») match `query` (case-insensitive substring). An empty query matches every visible
  * page.
  */
 export function filterPageResults(
@@ -34,7 +34,9 @@ export function filterPageResults(
   return visible.filter(
     (item) =>
       item.label.toLowerCase().includes(needle) ||
-      (item.href?.toLowerCase().includes(needle) ?? false),
+      (item.href?.toLowerCase().includes(needle) ?? false) ||
+      (item.hint?.toLowerCase().includes(needle) ?? false) ||
+      (item.keywords?.some((word) => word.includes(needle)) ?? false),
   );
 }
 
