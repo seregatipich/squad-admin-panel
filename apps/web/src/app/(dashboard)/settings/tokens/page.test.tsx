@@ -114,10 +114,12 @@ describe('TokensPage', () => {
     const fetchMock = await renderPage();
     await screen.findByText('Токенов пока нет');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Discord bot' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'role:view' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Роли/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /role:view/ }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Выпустить токен' }));
     });
 
     const post = fetchMock.mock.calls.find(
@@ -137,7 +139,7 @@ describe('TokensPage', () => {
 
     expect(screen.queryByRole('button', { name: 'Создать токен' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Имя')).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'role:view' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /role:view/ })).not.toBeInTheDocument();
     expect(screen.getByText('api_token:create')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Отозвать' })).toBeInTheDocument();
   });
@@ -146,8 +148,9 @@ describe('TokensPage', () => {
     const fetchMock = await renderPage();
     await screen.findByText('CI runner');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Выпустить токен' }));
     });
 
     expect(await screen.findByText('Укажите имя токена.')).toBeInTheDocument();
@@ -217,9 +220,10 @@ describe('TokensPage', () => {
       ),
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'ещё один' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Выпустить токен' }));
     });
 
     expect(await screen.findByText(/Слишком много активных токенов/)).toBeInTheDocument();
