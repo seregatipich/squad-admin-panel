@@ -355,7 +355,8 @@ describe('DashboardShell', () => {
 
     const trail = screen.getByRole('navigation', { name: 'Вы здесь' });
     expect(within(trail).queryByRole('link', { name: 'Серверы' })).not.toBeInTheDocument();
-    expect(within(trail).getByText('Мониторинг')).toHaveAttribute('aria-current', 'page');
+    // На телефоне крошку раздела заменяет «Раздел: …» под заголовком — место отдано имени сервера.
+    expect(within(trail).queryByText('Мониторинг')).not.toBeInTheDocument();
   });
 
   it('shortens the trail below 1024px while the sidebar stays on the page', () => {
