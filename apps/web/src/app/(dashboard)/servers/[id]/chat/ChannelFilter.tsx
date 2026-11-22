@@ -45,7 +45,7 @@ export function ChannelFilter({
             <ToggleGroupItem
               key={item.value}
               value={item.value}
-              className="h-7 rounded-ctl border border-line bg-surface px-2 text-2xs text-ink-2 hover:bg-raised pointer-coarse:h-10 pointer-coarse:px-3"
+              className="h-7 rounded-ctl border border-line bg-surface px-2 text-2xs text-ink-2 hover:bg-raised pointer-coarse:h-10"
             >
               {item.label}
             </ToggleGroupItem>
