@@ -31,7 +31,7 @@ import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { sampleFor as sampleForCondition } from './helpers';
+import { describeMatched, sampleFor as sampleForCondition } from './helpers';
 
 interface AutomationRule {
   id: string;
@@ -498,9 +498,16 @@ export default function AutomationPage() {
                           </Badge>
                         </Td>
                         <Td>
-                          <code className="break-all font-mono text-2xs text-ink-3">
-                            {JSON.stringify(run.matched)}
-                          </code>
+                          <span className="text-xs text-ink-2">
+                            {describeMatched(run.condition_type, run.matched)}
+                          </span>
+                          {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
+                          <details className="mt-0.5 text-2xs text-ink-4">
+                            <summary className="cursor-pointer select-none">JSON</summary>
+                            <code className="break-all font-mono text-ink-3">
+                              {JSON.stringify(run.matched)}
+                            </code>
+                          </details>
                         </Td>
                       </TableRow>
                     );

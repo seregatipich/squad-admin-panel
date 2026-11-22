@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleFor, sampleTimeOfDay } from './helpers';
+import { describeMatched, sampleFor, sampleTimeOfDay } from './helpers';
 
 describe('sampleFor', () => {
   it('chat_keyword: carries the configured keyword and a placeholder player', () => {
@@ -83,5 +83,25 @@ describe('sampleTimeOfDay', () => {
     expect(sampleTimeOfDay({ timezone: 'Not/AZone', startMinute: 0 }, referenceNow)).toBe(
       referenceNow.toISOString(),
     );
+  });
+});
+
+describe('describeMatched', () => {
+  it('describes each condition type in Russian and falls back to key: value pairs', () => {
+    expect(
+      describeMatched('chat_keyword', { keyword: 'чит', match: 'word', message: 'продаю чит' }),
+    ).toBe('Слово «чит» в сообщении «продаю чит»');
+    expect(describeMatched('player_count', { operator: 'gte', threshold: 80, observed: 82 })).toBe(
+      'Игроков 82 ≥ 80',
+    );
+    expect(describeMatched('time_of_day', { minute: 125, weekday: 1, startMinute: 0 })).toBe(
+      'Время 02:05, пн',
+    );
+    expect(describeMatched('player_flag', { flag: 'toxic', present: true, has: true })).toBe(
+      'Флаг «toxic»: есть',
+    );
+    expect(describeMatched('chat_keyword', { keyword: 'спам' })).toBe('Слово «спам»');
+    expect(describeMatched(null, { a: 1, b: 'x' })).toBe('a: 1 · b: x');
+    expect(describeMatched('player_count', {})).toBe('—');
   });
 });
