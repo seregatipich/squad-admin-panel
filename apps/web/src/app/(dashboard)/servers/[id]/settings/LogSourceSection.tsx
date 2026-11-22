@@ -53,6 +53,11 @@ function draftOf(data: LogSourceView): LogSourceDraft {
   };
 }
 
+/** Имя процесса, команда или путь в инструкции для админа — моноширинно (§1.2). */
+function Code({ children }: { children: string }) {
+  return <code className="break-all rounded-ctl bg-raised px-1 font-mono">{children}</code>;
+}
+
 /** Источник логов внешнего сервера (SSH-хвост SquadGame.log). Для контейнерного API отвечает 409, поэтому страница монтирует секцию только для `runtime === 'external'`. */
 export function LogSourceSection({ serverId }: { serverId: string }) {
   const [logSource, setLogSource] = useState<LogSourceView | null>(null);
@@ -168,17 +173,32 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
       {logSourceSaved ? <InlineBanner tone="good" title="Источник логов сохранён" /> : null}
       <SettingsCard
         title="Источник логов (SSH)"
-        description="worker-log-ingest подключается к игровому хосту по SSH и читает SquadGame.log командой tail -F — так же, как бот соперника читает консоль в screen. Бой, ранения, коннекты и матчи появятся после того, как публичный ключ панели добавят в ~/.ssh/authorized_keys пользователя на хосте."
+        description="Панель читает лог игры с хоста сервера по SSH."
+        // Инструкция для админа остаётся целиком, но свёрнута в «Как это работает» (как в переиндексации).
+        helpLabel="Как это работает"
+        help={
+          <p>
+            <Code>worker-log-ingest</Code> подключается к игровому хосту по SSH и читает{' '}
+            <Code>SquadGame.log</Code> командой <Code>tail -F</Code> — так же, как бот соперника
+            читает консоль в <Code>screen</Code>. Бой, ранения, коннекты и матчи появятся после
+            того, как публичный ключ панели добавят в <Code>~/.ssh/authorized_keys</Code>{' '}
+            пользователя на хосте.
+          </p>
+        }
       >
         {logSource?.configured ? (
           <SettingRow
             label="Состояние"
             description={
-              logSource.status?.error
-                ? logSource.status.error
-                : logSource.status?.last_line_at
-                  ? `Последняя строка: ${new Date(logSource.status.last_line_at).toLocaleString('ru-RU')}`
-                  : 'worker-log-ingest ещё не отчитался'
+              logSource.status?.error ? (
+                logSource.status.error
+              ) : logSource.status?.last_line_at ? (
+                `Последняя строка: ${new Date(logSource.status.last_line_at).toLocaleString('ru-RU')}`
+              ) : (
+                <>
+                  <Code>worker-log-ingest</Code> ещё не отчитался
+                </>
+              )
             }
           >
             <Badge tone={LOG_SOURCE_STATE[logSource.status?.state ?? '']?.tone ?? 'neutral'}>
@@ -244,7 +264,19 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
           <div className="px-4 py-3">
             <FieldRow
               label="Публичный ключ панели"
-              hint={`Добавьте эту строку в ~/.ssh/authorized_keys пользователя ${logSourceDraft.ssh_user || 'squad'} на игровом хосте. Ключ №${logSource.key_version ?? 1}${logSource.host_key_fingerprint ? `, отпечаток хоста ${logSource.host_key_fingerprint}` : ''}.`}
+              hint={
+                <>
+                  Добавьте эту строку в <Code>~/.ssh/authorized_keys</Code> пользователя{' '}
+                  <Code>{logSourceDraft.ssh_user || 'squad'}</Code> на игровом хосте. Ключ №
+                  {logSource.key_version ?? 1}
+                  {logSource.host_key_fingerprint ? (
+                    <>
+                      , отпечаток хоста <Code>{logSource.host_key_fingerprint}</Code>
+                    </>
+                  ) : null}
+                  .
+                </>
+              }
             >
               <Textarea
                 value={logSource.public_key}
