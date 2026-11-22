@@ -148,8 +148,8 @@ describe('EventsBrowser — живая лента', () => {
     ]);
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
-    expect(screen.queryByText('evt00002')).not.toBeInTheDocument();
+    await screen.findByTitle('ID события evt00001');
+    expect(screen.queryByTitle('ID события evt00002')).not.toBeInTheDocument();
 
     await act(async () => {
       liveHandlers.get('server.events.appended')?.({
@@ -158,8 +158,10 @@ describe('EventsBrowser — живая лента', () => {
         data: { server_id: 'srv-1', kinds: ['player.connected'] },
       });
     });
-    expect(await screen.findByText('evt00002', {}, { timeout: 2000 })).toBeInTheDocument();
-    expect(screen.getByText('evt00001')).toBeInTheDocument();
+    expect(
+      await screen.findByTitle('ID события evt00002', {}, { timeout: 2000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByTitle('ID события evt00001')).toBeInTheDocument();
     expect(listCalls(fetchMock)).toBe(2);
   });
 
@@ -244,7 +246,7 @@ describe('EventsBrowser — живая лента', () => {
       }),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
 
     const LIVE_REFRESH_MS = 5000;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -278,7 +280,7 @@ describe('EventsBrowser — живая лента', () => {
         resolveFirst?.();
         await Promise.resolve();
       });
-      expect(screen.getByText('evt00002')).toBeInTheDocument();
+      expect(screen.getByTitle('ID события evt00002')).toBeInTheDocument();
       await advance(LIVE_REFRESH_MS + 1);
       expect(call).toBe(3);
 
@@ -308,7 +310,7 @@ describe('EventsBrowser — живая лента', () => {
       });
     });
 
-    await screen.findByText('evt00002');
+    await screen.findByTitle('ID события evt00002');
     // One event was added on top of the reported count, never doubled by a StrictMode re-invoke.
     expect(await screen.findByText('Всего: 2')).toBeInTheDocument();
   });
@@ -339,14 +341,14 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
     );
 
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
 
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() => expect(resolveStaleLoadMore).toBeDefined());
 
     mockSearchParams = new URLSearchParams('kinds=player.disconnected');
     rerender(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evtfltrd');
+    await screen.findByTitle('ID события evtfltrd');
 
     // The stale loadMore resolves: it must not be spliced onto the filtered list.
     await act(async () => {
@@ -354,8 +356,8 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
       await Promise.resolve();
     });
 
-    expect(screen.queryByText('evtstale')).not.toBeInTheDocument();
-    expect(screen.getByText('evtfltrd')).toBeInTheDocument();
+    expect(screen.queryByTitle('ID события evtstale')).not.toBeInTheDocument();
+    expect(screen.getByTitle('ID события evtfltrd')).toBeInTheDocument();
   });
 });
 
@@ -381,7 +383,7 @@ describe('EventsBrowser — EVENTS-1336 догонка более одной с�
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
 
     await act(async () => {
       liveHandlers.get('server.events.appended')?.({
@@ -391,8 +393,8 @@ describe('EventsBrowser — EVENTS-1336 догонка более одной с�
       });
     });
 
-    expect(await screen.findByText('evtnew51')).toBeInTheDocument();
-    expect(screen.getByText('evt00001')).toBeInTheDocument();
+    expect(await screen.findByTitle('ID события evtnew51')).toBeInTheDocument();
+    expect(screen.getByTitle('ID события evt00001')).toBeInTheDocument();
   });
 });
 
@@ -428,7 +430,7 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
       }),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
     // The observer is created in a passive effect that may run after the item is in the DOM, so wait for it.
     await waitFor(() => expect(observerCtorCalls).toBe(1));
 
@@ -529,7 +531,7 @@ describe('EventsBrowser — ошибка первой страницы', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByText('evt00001')).toBeInTheDocument();
+    expect(await screen.findByTitle('ID события evt00001')).toBeInTheDocument();
     expect(listUrls(fetchMock)).toHaveLength(2);
     expect(screen.queryByText('Сервер вернул ошибку (код 500).')).not.toBeInTheDocument();
   });
@@ -549,7 +551,7 @@ describe('EventsBrowser — смена фильтра во время подгр
     vi.stubGlobal('fetch', fetchMock);
 
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() =>
       expect(listUrls(fetchMock).some((u) => u.includes('cursor=cursor-1'))).toBe(true),
@@ -557,7 +559,7 @@ describe('EventsBrowser — смена фильтра во время подгр
 
     mockSearchParams = new URLSearchParams('kinds=player.disconnected');
     rerender(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evtfltrd');
+    await screen.findByTitle('ID события evtfltrd');
 
     // The superseded load-more never settles; the new list must not stay locked.
     const button = screen.getByRole('button', { name: 'Показать ещё' });
@@ -587,7 +589,7 @@ describe('EventsBrowser — живое обновление и смена фил
     });
     vi.stubGlobal('fetch', fetchMock);
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
@@ -613,12 +615,12 @@ describe('EventsBrowser — живое обновление и смена фил
       mockSearchParams = new URLSearchParams('kinds=player.disconnected');
       rerender(<EventsBrowser lockedServerId="srv-1" />);
       await advance(1);
-      expect(screen.getByText('evtfltrd')).toBeInTheDocument();
+      expect(screen.getByTitle('ID события evtfltrd')).toBeInTheDocument();
 
       await advance(6000);
       expect(unfilteredCalls).toBe(2);
-      expect(screen.queryByText('evtold02')).not.toBeInTheDocument();
-      expect(screen.queryByText('evtold03')).not.toBeInTheDocument();
+      expect(screen.queryByTitle('ID события evtold02')).not.toBeInTheDocument();
+      expect(screen.queryByTitle('ID события evtold03')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -651,7 +653,9 @@ describe('EventsBrowser — живое обновление и смена фил
       resolveFirst?.();
       await Promise.resolve();
     });
-    expect(await screen.findByText('evt00002', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(
+      await screen.findByTitle('ID события evt00002', {}, { timeout: 2000 }),
+    ).toBeInTheDocument();
     expect(listCall).toBe(2);
   });
 
@@ -671,7 +675,7 @@ describe('EventsBrowser — живое обновление и смена фил
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
 
     await act(async () => {
       liveHandlers.get('server.events.appended')?.({
@@ -680,9 +684,11 @@ describe('EventsBrowser — живое обновление и смена фил
         data: { server_id: 'srv-1', kinds: ['player.connected'] },
       });
     });
-    expect(await screen.findByText('pg01-00', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(
+      await screen.findByTitle('ID события pg01-00', {}, { timeout: 3000 }),
+    ).toBeInTheDocument();
     // Ten pages were walked without meeting the old head: it is dropped and paging resumes after the last fetched page.
-    expect(screen.queryByText('evt00001')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('ID события evt00001')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() =>
       expect(listUrls(fetchMock).some((u) => u.includes('cursor=page-11'))).toBe(true),
@@ -701,7 +707,7 @@ describe('EventsBrowser — конверт события', () => {
       ),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('evt00001');
+    await screen.findByTitle('ID события evt00001');
     fireEvent.click(screen.getByTitle(/Показать конверт события/));
     expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
   });

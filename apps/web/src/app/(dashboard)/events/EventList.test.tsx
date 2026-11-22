@@ -76,15 +76,27 @@ describe('EventList', () => {
   it('shows the short event id, the actor and the server slug', () => {
     renderList();
 
-    expect(screen.getByText('11111111')).toBeInTheDocument();
+    // §2.D: идентификатор ушёл из колонки в подсказку бейджа типа.
+    expect(screen.getByTitle(/^ID события 11111111/)).toBeInTheDocument();
     expect(screen.getByText('Рэмбо')).toBeInTheDocument();
     expect(screen.getByText('alpha')).toBeInTheDocument();
   });
 
   it('shows a dash for an event without an actor', () => {
-    renderList({ items: [event({ actor_nickname: null })] });
+    renderList({
+      items: [
+        event({ actor_nickname: null }),
+        event({ event_id: '22222222-2222-2222-2222-222222222222', actor_nickname: 'Рэмбо' }),
+      ],
+    });
 
     expect(screen.getByText('—')).toBeInTheDocument();
+  });
+
+  it('hides the «Кто» column when no event in the list has an actor', () => {
+    renderList({ items: [event({ actor_nickname: null })] });
+
+    expect(screen.queryByRole('columnheader', { name: 'Кто' })).not.toBeInTheDocument();
   });
 
   it('hides the server column when the list is already scoped to one server', () => {
@@ -106,10 +118,11 @@ describe('EventList', () => {
   it.each([
     ['server.crashed', 'text-crit-ink'],
     ['backup.failed', 'text-crit-ink'],
-    ['player.connected', 'text-good-ink'],
-    ['match.started', 'text-good-ink'],
-    ['player.disconnected', 'text-warn-ink'],
-    ['match.ended', 'text-warn-ink'],
+    // §2.D: вход, выход и матч — нейтральные бейджи со значком, цвет только у сбоев.
+    ['player.connected', 'text-ink-2'],
+    ['match.started', 'text-ink-2'],
+    ['player.disconnected', 'text-ink-2'],
+    ['match.ended', 'text-ink-2'],
     ['banname.matched', 'text-warn-ink'],
     ['config.saved', 'text-ink-2'],
   ])('tones the badge of %s with %s', (kind, toneClass) => {
