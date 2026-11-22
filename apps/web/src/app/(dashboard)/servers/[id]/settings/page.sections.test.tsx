@@ -140,4 +140,20 @@ describe('SettingsPage — разделы и одна полоса сохран�
     await user.type(input, '50');
     expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument();
   });
+
+  it('renders the bar after the sections row, not as a column of it (recheck NB1)', async () => {
+    vi.stubGlobal('fetch', mockFetch());
+    const user = userEvent.setup();
+    await renderPage();
+    const input = screen.getByRole('spinbutton', { name: 'Тикрейт' });
+    await user.clear(input);
+    await user.type(input, '40');
+    const bar = screen.getByText(/Несохранённые изменения/).closest('output');
+    const row = document.querySelector('[data-slot="settings-row"]');
+    expect(bar).not.toBeNull();
+    expect(row).not.toBeNull();
+    expect(row?.contains(bar as Node)).toBe(false);
+    expect(bar?.previousElementSibling).toBe(row);
+    expect(row?.className).not.toMatch(/items-start/);
+  });
 });
