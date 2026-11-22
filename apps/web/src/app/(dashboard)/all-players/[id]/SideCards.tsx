@@ -8,7 +8,7 @@ import type { IpHistory, NameHistory } from './player-detail';
 import type { PresenceResponse } from './presence';
 import s from './profile.module.css';
 import { flagCode, fmtHm, fmtHours, fmtShortDate, otherAccountsLabel } from './profile-format';
-import { CheckGlyph, CopyGlyph, WarnGlyph } from './profile-icons';
+import { CheckGlyph, CopyGlyph, ExternalGlyph, WarnGlyph } from './profile-icons';
 import type { SteamSnapshot } from './SteamProfileSection';
 
 /** How long a copy control shows its «copied» state. */
@@ -210,6 +210,19 @@ export function IdentityCard({
                   Без VAC-банов
                 </span>
               )
+            ) : null}
+            {steamId64 ? (
+              <a
+                className={s.extlk}
+                href={`https://steamcommunity.com/profiles/${steamId64}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Профиль в Steam"
+              >
+                Открыть в Steam
+                <ExternalGlyph />
+                <span className={s.sr}> — откроется в новой вкладке</span>
+              </a>
             ) : null}
           </dd>
         </div>
