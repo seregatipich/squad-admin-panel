@@ -232,6 +232,80 @@ export function StatisticsBrowser({
 
   const windowLabel = data ? `Данные за период: ${effectiveWindowLabel(data)}` : undefined;
 
+  const filterControls = (
+    <>
+      <div className="w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
+        <Select
+          aria-label="Сервер"
+          size="sm"
+          value={serverId}
+          onChange={(event) => chooseServer(event.target.value)}
+        >
+          <option value="">Все серверы</option>
+          {servers.map((server) => (
+            <option key={server.id} value={server.id}>
+              {server.display_name}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      {/* §2.E (P3): на телефоне пресеты не влезают в ряд — там период выбирается списком. */}
+      {phone ? (
+        <div className="min-w-0 flex-1">
+          <Select
+            aria-label="Период"
+            size="sm"
+            value={preset}
+            onChange={(event) => choosePreset(event.target.value as RangePreset)}
+          >
+            {RANGE_PRESETS.map((entry) => (
+              <option key={entry.value} value={entry.value}>
+                {entry.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+      ) : (
+        <div className="min-w-0 max-w-full">
+          <SegmentedControl
+            ariaLabel="Период"
+            size="sm"
+            value={preset}
+            onChange={(value) => choosePreset(value as RangePreset)}
+            items={RANGE_PRESETS.map((entry) => ({
+              value: entry.value,
+              label: entry.label,
+            }))}
+          />
+        </div>
+      )}
+
+      {preset === 'custom' ? (
+        <>
+          <DateField
+            aria-label="Начало периода"
+            className="w-32"
+            value={customFrom}
+            onChange={(from) => {
+              setCustomFrom(from);
+              replaceAddress({ serverId, preset, from, to: customTo });
+            }}
+          />
+          <DateField
+            aria-label="Конец периода"
+            className="w-32"
+            value={customTo}
+            onChange={(to) => {
+              setCustomTo(to);
+              replaceAddress({ serverId, preset, from: customFrom, to });
+            }}
+          />
+        </>
+      ) : null}
+    </>
+  );
+
   return (
     <PageContainer>
       <PageHeader
@@ -257,82 +331,15 @@ export function StatisticsBrowser({
         }
       />
 
-      <Toolbar
-        summary={loading ? 'Обновляем…' : undefined}
-        filters={
-          <>
-            <div className="w-56 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1">
-              <Select
-                aria-label="Сервер"
-                size="sm"
-                value={serverId}
-                onChange={(event) => chooseServer(event.target.value)}
-              >
-                <option value="">Все серверы</option>
-                {servers.map((server) => (
-                  <option key={server.id} value={server.id}>
-                    {server.display_name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            {/* §2.E (P3): на телефоне пресеты не влезают в ряд — там период выбирается списком. */}
-            {phone ? (
-              <div className="min-w-0 flex-1">
-                <Select
-                  aria-label="Период"
-                  size="sm"
-                  value={preset}
-                  onChange={(event) => choosePreset(event.target.value as RangePreset)}
-                >
-                  {RANGE_PRESETS.map((entry) => (
-                    <option key={entry.value} value={entry.value}>
-                      {entry.label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            ) : (
-              <div className="min-w-0 max-w-full">
-                <SegmentedControl
-                  ariaLabel="Период"
-                  size="sm"
-                  value={preset}
-                  onChange={(value) => choosePreset(value as RangePreset)}
-                  items={RANGE_PRESETS.map((entry) => ({
-                    value: entry.value,
-                    label: entry.label,
-                  }))}
-                />
-              </div>
-            )}
-
-            {preset === 'custom' ? (
-              <>
-                <DateField
-                  aria-label="Начало периода"
-                  className="w-32"
-                  value={customFrom}
-                  onChange={(from) => {
-                    setCustomFrom(from);
-                    replaceAddress({ serverId, preset, from, to: customTo });
-                  }}
-                />
-                <DateField
-                  aria-label="Конец периода"
-                  className="w-32"
-                  value={customTo}
-                  onChange={(to) => {
-                    setCustomTo(to);
-                    replaceAddress({ serverId, preset, from: customFrom, to });
-                  }}
-                />
-              </>
-            ) : null}
-          </>
-        }
-      />
+      {/* На телефоне селекты сервера и периода — во всю ширину строки, а не прижаты вправо (§2.E). */}
+      {phone ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {filterControls}
+          {loading ? <span className="text-xs tabular-nums text-ink-3">Обновляем…</span> : null}
+        </div>
+      ) : (
+        <Toolbar summary={loading ? 'Обновляем…' : undefined} filters={filterControls} />
+      )}
 
       {rangeProblem ? (
         <InlineBanner tone="warn" title="Период не выбран" description={rangeProblem} />
