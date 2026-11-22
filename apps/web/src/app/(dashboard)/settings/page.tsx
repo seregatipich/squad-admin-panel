@@ -68,13 +68,13 @@ export default function SettingsIndexPage() {
     <>
       <PageHeader title="Настройки" subtitle="Панель, модерация, игра, автоматика и интеграции." />
 
-      <div ref={searchRef} className="max-w-md">
+      <div ref={searchRef} className="min-w-0 max-w-md">
         <SearchField
           value={query}
           onCommit={(next) => setQuery(next.trim())}
           delay={0}
           label="Найти настройку"
-          placeholder="Найти настройку — «бан», «discord», «сезон»…"
+          placeholder="Поиск: бан, discord, сезон…"
           clearLabel="Очистить поиск настроек"
           hotkey="/"
         />
@@ -112,7 +112,9 @@ export default function SettingsIndexPage() {
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className="text-[13px] font-medium text-ink">{page.label}</span>
                         {page.hint ? (
-                          <span className="text-xs text-ink-3 max-sm:sr-only">{page.hint}</span>
+                          <span className="text-xs text-ink-3 max-sm:truncate max-sm:text-2xs">
+                            {page.hint}
+                          </span>
                         ) : null}
                       </span>
                       <ChevronRightIcon className="size-4 shrink-0 text-ink-4" />
