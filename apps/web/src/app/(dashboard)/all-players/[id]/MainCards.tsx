@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { parseNotesPage } from '@/lib/player-notes';
@@ -110,9 +110,20 @@ export function CoplayCard({ playerId }: { playerId: string }) {
 }
 
 /** «Заметки»: one input line to add a note, then the notes as `автор · дата` and the text. */
-export function NotesCard({ playerId }: { playerId: string }) {
+export function NotesCard({
+  playerId,
+  onTotal,
+}: {
+  playerId: string;
+  /** Сообщает число заметок для счётчика вкладки профиля. */
+  onTotal?: (total: number) => void;
+}) {
   const notesPath = `/api/v1/players/${encodeURIComponent(playerId)}/notes`;
   const read = useApiResource(notesPath, { parse: parseNotesPage });
+  const total = read.data?.total;
+  useEffect(() => {
+    if (total !== undefined) onTotal?.(total);
+  }, [total, onTotal]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

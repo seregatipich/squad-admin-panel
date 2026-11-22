@@ -1,7 +1,7 @@
 'use client';
 
 import 'flag-icons/css/flag-icons.min.css';
-import { use } from 'react';
+import { use, useState } from 'react';
 import { Button, InlineBanner, PageContainer, PageHeader, Skeleton } from '@/components/ui';
 import { describeLoadError } from '@/lib/load-error';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
@@ -35,14 +35,18 @@ const ANCHOR = {
 } as const;
 
 /** Ряд «вкладок» профиля (§2.C); «Чат» — только с правом читать события, как и сам блок. */
-function profileSections(canViewChat: boolean): ProfileSection[] {
+function profileSections(
+  canViewChat: boolean,
+  counts: { notes?: number; evidence?: number },
+): ProfileSection[] {
+  // §2.C / review-pkg4 W4в: порядок как в спеке, у заметок и доказательств — счётчики.
   return [
     { id: ANCHOR.overview, label: 'Обзор' },
     { id: ANCHOR.punishments, label: 'Наказания' },
-    { id: ANCHOR.notes, label: 'Заметки' },
-    { id: ANCHOR.evidence, label: 'Доказательства' },
     ...(canViewChat ? [{ id: ANCHOR.chat, label: 'Чат' }] : []),
     { id: ANCHOR.online, label: 'Онлайн' },
+    { id: ANCHOR.notes, label: 'Заметки', count: counts.notes },
+    { id: ANCHOR.evidence, label: 'Доказательства', count: counts.evidence },
   ];
 }
 
@@ -71,6 +75,9 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
     refresh: refreshPlayer,
   } = useApiResource<PlayerResponse>(validPlayerId ? `/api/v1/players/${playerId}` : null);
   const { me, refresh: refreshMe } = useMe({ enabled: validPlayerId });
+  // Счётчики вкладок «Заметки» и «Доказательства» приходят от самих карточек (W4в).
+  const [notesTotal, setNotesTotal] = useState<number | undefined>(undefined);
+  const [evidenceCount, setEvidenceCount] = useState<number | undefined>(undefined);
   const actions = useApiResource<{ actions: ActivityAction[] }>(
     validPlayerId ? `/api/v1/players/${playerId}/moderation-actions?limit=${ACTIONS_LIMIT}` : null,
   );
@@ -168,7 +175,12 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
       />
       {/* §2.C: «Сейчас в игре» — полосой сразу под шапкой, до вкладок, на любой ширине (review-pkg4 W2). */}
       <div className={s.nowTop}>{nowPlaying}</div>
-      <ProfileSectionNav sections={profileSections(hasPermission(me, 'events:view'))} />
+      <ProfileSectionNav
+        sections={profileSections(hasPermission(me, 'events:view'), {
+          notes: notesTotal,
+          evidence: evidenceCount,
+        })}
+      />
       <div id={ANCHOR.overview} className={`${s.mn} ${PROFILE_ANCHOR}`}>
         <div className={s.center}>
           <div id={ANCHOR.punishments} className={PROFILE_ANCHOR}>
@@ -186,12 +198,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
             <RolesCard playerId={playerId} />
             <CoplayCard playerId={playerId} />
           </div>
-          <div id={ANCHOR.notes} className={PROFILE_ANCHOR}>
-            <NotesCard playerId={playerId} />
-          </div>
-          <div id={ANCHOR.evidence} className={PROFILE_ANCHOR}>
-            <EvidenceSection playerId={playerId} />
-          </div>
           {hasPermission(me, 'events:view') ? (
             <div id={ANCHOR.chat} className={PROFILE_ANCHOR}>
               <ChatCard playerId={playerId} />
@@ -199,6 +205,12 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           ) : null}
           <div id={ANCHOR.online} className={PROFILE_ANCHOR}>
             <OnlineCard playerId={playerId} />
+          </div>
+          <div id={ANCHOR.notes} className={PROFILE_ANCHOR}>
+            <NotesCard playerId={playerId} onTotal={setNotesTotal} />
+          </div>
+          <div id={ANCHOR.evidence} className={PROFILE_ANCHOR}>
+            <EvidenceSection playerId={playerId} onCount={setEvidenceCount} />
           </div>
         </div>
         <div className={`${s.center} ${s.side}`}>
