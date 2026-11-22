@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   CardHeader,
+  DateField,
   DateTime,
   EmptyState,
   FieldRow,
@@ -77,6 +78,19 @@ const STATUS_TONE: Record<RunStatus, 'good' | 'warn' | 'crit'> = {
 
 const EMPTY_CAPS: Capabilities = { restart: false };
 
+/**
+ * `YYYY-MM-DD` + `чч:мм` → `YYYY-MM-DDTHH:mm` — то же значение, что отдавал `datetime-local`;
+ * неполное или неверное время — пустая строка (кнопка «Создать задачу» неактивна).
+ */
+function joinSchedule(date: string, time: string): string {
+  const match = /^(\d{1,2})[:.](\d{2})$/.exec(time.trim());
+  if (!date || !match) return '';
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return '';
+  return `${date}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
 function utcMillis(localValue: string): number {
   return Date.parse(`${localValue}Z`);
 }
@@ -115,6 +129,8 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const [name, setName] = useState('');
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('one_off');
   const [scheduledAt, setScheduledAt] = useState('');
+  const [scheduledDate, setScheduledDate] = useState('');
+  const [scheduledTime, setScheduledTime] = useState('');
   const [recurrence, setRecurrence] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -144,6 +160,8 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       await apiFetch(`/api/v1/servers/${id}/scheduled-tasks`, { method: 'POST', json: body });
       setName('');
       setScheduledAt('');
+      setScheduledDate('');
+      setScheduledTime('');
       setRecurrence('');
       setMsg('Задача создана');
       setCreateOpen(false);
@@ -213,7 +231,9 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
 
   return (
     <PageContainer width="wide">
-      <p className="text-xs text-ink-3">
+      {/* Заголовок раздела, как у «Журнала событий» сервера (§2.B, ревью П5). */}
+      <h2 className="text-[17px] font-semibold text-ink">Планировщик</h2>
+      <p className="-mt-2 text-xs text-ink-3">
         Рестарты сервера по расписанию: разово или по 5-полевому cron (UTC). Во время обновления
         депота выполнение откладывается.
       </p>
@@ -413,18 +433,39 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
               </FieldRow>
 
               {scheduleMode === 'one_off' ? (
-                <FieldRow
-                  label="Дата и время (UTC)"
-                  error={
-                    scheduledInPast ? 'Это время уже прошло: выберите момент в будущем.' : undefined
-                  }
-                >
-                  <TextInput
-                    type="datetime-local"
-                    value={scheduledAt}
-                    onChange={(e) => setScheduledAt(e.target.value)}
-                  />
-                </FieldRow>
+                // Дата — русское поле дд.мм.гггг, время — чч:мм (BUG-12): нативный datetime-local
+                // показывал маску mm/dd/yyyy. В API уходит то же `YYYY-MM-DDTHH:mm` → ISO.
+                <div className="grid grid-cols-2 gap-3">
+                  <FieldRow
+                    label="Дата (UTC)"
+                    error={
+                      scheduledInPast
+                        ? 'Это время уже прошло: выберите момент в будущем.'
+                        : undefined
+                    }
+                  >
+                    <DateField
+                      value={scheduledDate}
+                      onChange={(iso) => {
+                        setScheduledDate(iso);
+                        setScheduledAt(joinSchedule(iso, scheduledTime));
+                      }}
+                    />
+                  </FieldRow>
+                  <FieldRow label="Время (UTC)">
+                    <TextInput
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      placeholder="чч:мм"
+                      value={scheduledTime}
+                      onChange={(e) => {
+                        setScheduledTime(e.target.value);
+                        setScheduledAt(joinSchedule(scheduledDate, e.target.value));
+                      }}
+                    />
+                  </FieldRow>
+                </div>
               ) : (
                 <FieldRow
                   label="Расписание (cron, UTC)"
