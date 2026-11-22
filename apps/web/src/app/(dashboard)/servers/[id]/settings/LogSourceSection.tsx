@@ -15,6 +15,7 @@ import {
 import { apiResult, describeHttpError } from '@/lib/api';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
+import { useUnsavedSection } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
 /** `ssh_port` is the raw input text: an emptied field is reported, not sent as 0. */
@@ -41,6 +42,17 @@ const LOG_SOURCE_STATE: Record<string, { tone: BadgeTone; label: string }> = {
   error: { tone: 'crit', label: 'ошибка' },
 };
 
+/** Черновик формы из сохранённого источника. */
+function draftOf(data: LogSourceView): LogSourceDraft {
+  return {
+    ssh_host: data.ssh_host ?? '',
+    ssh_port: String(data.ssh_port ?? 22),
+    ssh_user: data.ssh_user ?? 'squad',
+    log_path: data.log_path ?? LOG_SOURCE_DEFAULTS.log_path,
+    enabled: data.enabled ?? true,
+  };
+}
+
 /** Источник логов внешнего сервера (SSH-хвост SquadGame.log). Для контейнерного API отвечает 409, поэтому страница монтирует секцию только для `runtime === 'external'`. */
 export function LogSourceSection({ serverId }: { serverId: string }) {
   const [logSource, setLogSource] = useState<LogSourceView | null>(null);
@@ -51,6 +63,25 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
   const [logSourceLoadFailed, setLogSourceLoadFailed] = useState(false);
   const [logSourceSaved, flashLogSourceSaved, clearLogSourceSaved] = useSavedFlag();
   const [logSourceConfirm, setLogSourceConfirm] = useState<'regenerate' | 'remove' | null>(null);
+  // Настроенный источник сохраняется общей полосой страницы; первое создание (с выпуском ключа)
+  // остаётся отдельной кнопкой — это действие, а не правка.
+  const configured = !!logSource?.configured;
+  const inBar = useUnsavedSection(
+    'log-source',
+    configured
+      ? {
+          label: 'Источник логов',
+          dirty: logSourceDirty && !logSourceLoadFailed,
+          busy: logSourceBusy,
+          save: () => saveLogSource(false),
+          reset: () => {
+            if (logSource) setLogSourceDraft(draftOf(logSource));
+            setLogSourceDirty(false);
+            setLogSourceErr(null);
+          },
+        }
+      : null,
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -63,15 +94,7 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
         );
         if (cancelled) return;
         setLogSource(data);
-        if (data.configured) {
-          setLogSourceDraft({
-            ssh_host: data.ssh_host ?? '',
-            ssh_port: String(data.ssh_port ?? 22),
-            ssh_user: data.ssh_user ?? 'squad',
-            log_path: data.log_path ?? LOG_SOURCE_DEFAULTS.log_path,
-            enabled: data.enabled ?? true,
-          });
-        }
+        if (data.configured) setLogSourceDraft(draftOf(data));
       } catch (e) {
         if (cancelled) return;
         // Пустая форма без блокировки перезаписала бы уже настроенный источник значениями по умолчанию.
@@ -264,14 +287,16 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
             </Button>
           </>
         ) : null}
-        <Button
-          variant="primary"
-          disabled={logSourceLoadFailed || (!logSourceDirty && !!logSource?.configured)}
-          loading={logSourceBusy}
-          onClick={() => saveLogSource(false)}
-        >
-          {logSource?.configured ? 'Сохранить источник' : 'Создать источник и ключ'}
-        </Button>
+        {inBar && configured ? null : (
+          <Button
+            variant="primary"
+            disabled={logSourceLoadFailed || (!logSourceDirty && !!logSource?.configured)}
+            loading={logSourceBusy}
+            onClick={() => saveLogSource(false)}
+          >
+            {logSource?.configured ? 'Сохранить источник' : 'Создать источник и ключ'}
+          </Button>
+        )}
       </div>
     </div>
   );

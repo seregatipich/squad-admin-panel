@@ -4,6 +4,7 @@ import { SettingRow, SettingsCard } from '@/components/templates';
 import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
+import { useUnsavedSection } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
 /** Черновик правок RCON-подключения внешнего сервера; пустой пароль = не менять. */
@@ -45,6 +46,17 @@ export function ConnectionSection({
   const [connectionSaved, flashConnectionSaved, clearConnectionSaved] = useSavedFlag();
   const connectionDirty =
     Object.keys(connectionDraft).length > 0 || Object.keys(portDraft).length > 0;
+  const inBar = useUnsavedSection('connection', {
+    label: 'Подключение',
+    dirty: connectionDirty,
+    busy: connectionBusy,
+    save: saveConnection,
+    reset: () => {
+      setConnectionDraft({});
+      setPortDraft({});
+      setConnectionErr(null);
+    },
+  });
 
   function setPort(key: PortKey, raw: string) {
     setPortDraft((prev) => ({ ...prev, [key]: raw }));
@@ -159,16 +171,18 @@ export function ConnectionSection({
           </div>
         </SettingRow>
       </SettingsCard>
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          disabled={!connectionDirty}
-          loading={connectionBusy}
-          onClick={saveConnection}
-        >
-          Сохранить подключение
-        </Button>
-      </div>
+      {inBar ? null : (
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            disabled={!connectionDirty}
+            loading={connectionBusy}
+            onClick={saveConnection}
+          >
+            Сохранить подключение
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

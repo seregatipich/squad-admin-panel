@@ -141,7 +141,7 @@ describe('SettingsPage — внешний сервер', () => {
 
     expect(await screen.findByText('Управление')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Стоп' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /Опасная зона/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Опасная зона' })).toBeInTheDocument();
   });
 
   it('сохраняет подключение через PUT /external-connection и не шлёт пустой пароль', async () => {
@@ -151,11 +151,11 @@ describe('SettingsPage — внешний сервер', () => {
     });
     await screen.findByText('RCON-подключение');
 
-    const save = screen.getByRole('button', { name: 'Сохранить подключение' });
-    expect(save).toBeDisabled();
+    // Общая полоса сохранения появляется только с изменениями (§1.5).
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Адрес RCON'), { target: { value: '198.51.100.7' } });
-    expect(save).toBeEnabled();
-    fireEvent.click(save);
+    expect(screen.getByText(/Несохранённые изменения · Подключение/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() =>
       expect(

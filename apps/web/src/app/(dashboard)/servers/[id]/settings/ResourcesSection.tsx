@@ -11,6 +11,7 @@ import { SettingRow, SettingsCard } from '@/components/templates';
 import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
+import { useUnsavedSection } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
 type LimitKey = 'memory_max_mb' | 'memory_high_mb' | 'pids_limit';
@@ -63,6 +64,16 @@ export function ResourcesSection({ serverId, limits, onSaved }: ResourcesSection
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [saved, flashSaved, clearSaved] = useSavedFlag();
+  const inBar = useUnsavedSection('resources', {
+    label: 'Ресурсы',
+    dirty: Object.keys(draft).length > 0,
+    busy,
+    save: () => save(),
+    reset: () => {
+      setDraft({});
+      setErr(null);
+    },
+  });
 
   const shown = (key: LimitKey) => draft[key] ?? (limits[key] === null ? '' : String(limits[key]));
 
@@ -140,16 +151,18 @@ export function ResourcesSection({ serverId, limits, onSaved }: ResourcesSection
           );
         })}
       </SettingsCard>
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          disabled={Object.keys(draft).length === 0}
-          loading={busy}
-          onClick={save}
-        >
-          Сохранить лимиты
-        </Button>
-      </div>
+      {inBar ? null : (
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            disabled={Object.keys(draft).length === 0}
+            loading={busy}
+            onClick={save}
+          >
+            Сохранить лимиты
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

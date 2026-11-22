@@ -5,6 +5,7 @@ import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
+import { useUnsavedSection } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
 interface SeedingSectionProps {
@@ -34,6 +35,16 @@ export function SeedingSection({
   const [seedingBusy, setSeedingBusy] = useState(false);
   const [seedingErr, setSeedingErr] = useState<string | null>(null);
   const [seedingSaved, flashSeedingSaved, clearSeedingSaved] = useSavedFlag();
+  const inBar = useUnsavedSection('seeding', {
+    label: 'Пороги сидинга',
+    dirty: Object.keys(seedingDraft).length > 0,
+    busy: seedingBusy,
+    save: () => saveSeedingSettings(),
+    reset: () => {
+      setSeedingDraft({});
+      setSeedingErr(null);
+    },
+  });
 
   async function saveSeedingSettings() {
     const payload: { seed_live_at?: number; seed_hysteresis?: number } = {};
@@ -126,16 +137,18 @@ export function SeedingSection({
           </div>
         </SettingRow>
       </SettingsCard>
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          disabled={Object.keys(seedingDraft).length === 0}
-          loading={seedingBusy}
-          onClick={saveSeedingSettings}
-        >
-          Сохранить пороги
-        </Button>
-      </div>
+      {inBar ? null : (
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            disabled={Object.keys(seedingDraft).length === 0}
+            loading={seedingBusy}
+            onClick={saveSeedingSettings}
+          >
+            Сохранить пороги
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -131,7 +131,7 @@ describe('SettingsPage SquadJS sidecar section (STATS-4 #71)', () => {
     render(<SettingsPage params={Promise.resolve({ id: 'srv-1' })} />);
 
     // The page itself has rendered; only the gated section is absent.
-    expect(await screen.findByText('Игра')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Игра' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Интеграция SquadJS')).not.toBeInTheDocument());
   });
 
@@ -144,7 +144,7 @@ describe('SettingsPage SquadJS sidecar section (STATS-4 #71)', () => {
     );
     render(<SettingsPage params={Promise.resolve({ id: 'srv-1' })} />);
 
-    expect(await screen.findByText('Игра')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Игра' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText('Интеграция SquadJS')).not.toBeInTheDocument());
   });
 });
