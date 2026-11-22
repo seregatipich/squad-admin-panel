@@ -9,7 +9,6 @@ import {
   Card,
   CardHeader,
   DateField,
-  DateTime,
   EmptyState,
   FieldRow,
   IconButton,
@@ -28,6 +27,7 @@ import {
   TrashIcon,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
+import { formatDateTimeRu } from '@/lib/format';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { describeServerApiError } from '../../server-errors';
 
@@ -308,28 +308,12 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                     </>
                   ) : (
                     <span>
-                      Разово:{' '}
-                      {task.scheduled_at ? (
-                        <span title={utcTitle(task.scheduled_at)}>
-                          <DateTime value={task.scheduled_at} fallback={task.scheduled_at} />{' '}
-                          <span className="text-ink-4" suppressHydrationWarning>
-                            {localZoneLabel()}
-                          </span>
-                        </span>
-                      ) : (
-                        '—'
-                      )}
+                      Разово: {task.scheduled_at ? <RunTime iso={task.scheduled_at} /> : '—'}
                     </span>
                   )}
                   {task.last_executed_at ? (
                     <span className="text-ink-3">
-                      · последний запуск{' '}
-                      <span title={utcTitle(task.last_executed_at)}>
-                        <DateTime value={task.last_executed_at} fallback={task.last_executed_at} />{' '}
-                        <span className="text-ink-4" suppressHydrationWarning>
-                          {localZoneLabel()}
-                        </span>
-                      </span>
+                      · последний запуск <RunTime iso={task.last_executed_at} />
                     </span>
                   ) : null}
                 </div>
@@ -381,9 +365,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                       {/* Panel-locale time, not the raw ISO string (BUG-7); an unparsable
                           value is still shown as received. The UTC instant — what cron
                           schedules in — is in the tooltip, so the header does not say UTC. */}
-                      <span title={utcTitle(run.executed_at)}>
-                        <DateTime value={run.executed_at} fallback={run.executed_at} />
-                      </span>
+                      <RunTime iso={run.executed_at} />
                     </Td>
                     <Td>{run.task_name}</Td>
                     <Td>
@@ -493,6 +475,23 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
  * Подпись пояса зрителя рядом со временем запуска (§1.2, ревью П5 W20): расписание задано в UTC,
  * а время запуска показано по-местному — без подписи «07:15» читалось как сдвиг на 3 часа.
  */
+/**
+ * Время запуска в общем формате панели («22.11.2026, 07:15», без секунд) с поясом зрителя;
+ * момент в UTC — в подсказке (Recheck П5 W20). Неразбираемое значение показывается как пришло.
+ */
+function RunTime({ iso }: { iso: string }) {
+  return (
+    <span title={utcTitle(iso)}>
+      <time dateTime={iso} suppressHydrationWarning>
+        {formatDateTimeRu(iso, iso)}
+      </time>{' '}
+      <span className="text-ink-4" suppressHydrationWarning>
+        {localZoneLabel()}
+      </span>
+    </span>
+  );
+}
+
 function localZoneLabel(): string {
   const part = new Intl.DateTimeFormat('ru-RU', { timeZoneName: 'short' })
     .formatToParts(new Date())
