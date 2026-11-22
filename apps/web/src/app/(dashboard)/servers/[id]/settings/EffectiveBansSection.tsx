@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import { ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -252,6 +253,14 @@ function describeAdoptError(error: unknown): string {
  * `null`, если принять нельзя: игрок неизвестен панели, нет ни события, ни строки в файле или
  * строка уже пропала из файла.
  */
+function banKey(ban: EffectiveBanRow): string {
+  return (
+    ban.moderation_action_id ??
+    ban.observation_event_id ??
+    (ban.file_line ? `${ban.file_line.id}:${ban.file_line.expiry_unix}` : ban.issued_at)
+  );
+}
+
 function adoptTargetOf(ban: EffectiveBanRow): object | null {
   if (ban.state !== 'unmanaged' || !ban.player_id) return null;
   if (ban.observation_event_id) {
@@ -333,6 +342,30 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
   const listOnlyBans = bans.filter((ban) => ban.enforced_via === 'remote_list').length;
   const canAdopt = hasPermission(me, 'mod:ban_perm');
   const canRemove = canAdopt && hasPermission(me, 'mod:unban');
+
+  /** «Принять в журнал» и «Принять и снять»: столбиком в таблице, в ряд в карточке телефона. */
+  const banActions = (ban: EffectiveBanRow, row = false) =>
+    adoptTargetOf(ban) ? (
+      <div className={row ? 'flex flex-wrap gap-2' : 'flex flex-col items-stretch gap-1.5'}>
+        <Button size="sm" variant="secondary" onClick={() => setPending({ kind: 'adopt', ban })}>
+          Принять в журнал
+        </Button>
+        {canRemove ? (
+          // Outline with red text and no red fill even on hover: the red fill belongs to the
+          // confirmation dialog only (recheck, condition 1).
+          <Button
+            size="sm"
+            variant="secondary"
+            className="border-crit/60 text-crit-ink"
+            onClick={() => setPending({ kind: 'remove', ban })}
+          >
+            Принять и снять
+          </Button>
+        ) : null}
+      </div>
+    ) : ban.state === 'unmanaged' && !ban.player_id ? (
+      <span className="text-xs text-ink-3">игрок неизвестен панели</span>
+    ) : null;
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -464,102 +497,99 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
             ) : data && bans.length === 0 ? (
               <p className="text-sm text-ink-2">Действующих банов на этом сервере нет.</p>
             ) : data ? (
-              <Table ariaLabel="Действующие баны">
-                <TableHead>
-                  <tr>
-                    {/* Пять колонок вместо девяти: путь и строка файла — под состоянием, дата
-                        выдачи и отказ во входе — под сроком. Так таблица помещается в колонку
-                        настроек без прокрутки вбок (ревью B4). */}
-                    <Th>Игрок</Th>
-                    <Th>Состояние · путь</Th>
-                    <Th>Причина</Th>
-                    <Th>Срок</Th>
-                    {canAdopt ? (
-                      <Th>
-                        <span className="sr-only">Действия</span>
-                      </Th>
-                    ) : null}
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {bans.map((ban) => (
-                    <TableRow
-                      key={
-                        ban.moderation_action_id ??
-                        ban.observation_event_id ??
-                        (ban.file_line
-                          ? `${ban.file_line.id}:${ban.file_line.expiry_unix}`
-                          : ban.issued_at)
-                      }
-                    >
-                      <Td>
-                        <PlayerIdentityCell
-                          name={ban.name}
-                          playerId={ban.steam_id64 ?? ban.eos_id}
-                        />
-                        {ban.steam_id64 && ban.eos_id ? (
-                          <PlayerIdLine value={ban.eos_id} middle />
+              // На телефоне — карточки: пять колонок уходили за край вместе с действиями (recheck NB2).
+              <ResponsiveList
+                label="Действующие баны"
+                items={bans}
+                getKey={banKey}
+                renderCard={(ban) => (
+                  <div className="space-y-2 px-3 py-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <PlayerIdentityCell name={ban.name} playerId={ban.steam_id64 ?? ban.eos_id} />
+                      <Badge
+                        tone={STATE_INFO[ban.state].tone}
+                        size="sm"
+                        title={STATE_INFO[ban.state].hint}
+                      >
+                        {STATE_INFO[ban.state].label}
+                      </Badge>
+                    </div>
+                    {ban.reason ? <p className="text-xs text-ink-2">{ban.reason}</p> : null}
+                    <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-ink-3">
+                      <span>до {formatDateOrDash(ban.expires_at, 'навсегда')}</span>
+                      <span>выдан {formatDateOrDash(ban.issued_at)}</span>
+                      {ban.enforced_via ? <span>{VIA_LABEL[ban.enforced_via]}</span> : null}
+                      <FileLineBadge ban={ban} fileObservation={data.file_observation} />
+                    </div>
+                    {canAdopt ? banActions(ban, true) : null}
+                  </div>
+                )}
+                table={
+                  <Table ariaLabel="Действующие баны">
+                    <TableHead>
+                      <tr>
+                        {/* Пять колонок вместо девяти: путь и строка файла — под состоянием, дата
+                            выдачи и отказ во входе — под сроком. Так таблица помещается в колонку
+                            настроек без прокрутки вбок (ревью B4). */}
+                        <Th>Игрок</Th>
+                        <Th>Состояние · путь</Th>
+                        <Th>Причина</Th>
+                        <Th>Срок</Th>
+                        {canAdopt ? (
+                          <Th>
+                            <span className="sr-only">Действия</span>
+                          </Th>
                         ) : null}
-                      </Td>
-                      <Td>
-                        <div className="flex flex-col items-start gap-1">
-                          <Badge
-                            tone={STATE_INFO[ban.state].tone}
-                            size="sm"
-                            title={STATE_INFO[ban.state].hint}
-                          >
-                            {STATE_INFO[ban.state].label}
-                          </Badge>
-                          <span className="text-xs text-ink-3">
-                            {ban.enforced_via ? VIA_LABEL[ban.enforced_via] : '—'}
-                          </span>
-                          <span className="text-xs text-ink-3" title="Строка в Bans.cfg">
-                            <FileLineBadge ban={ban} fileObservation={data.file_observation} />
-                          </span>
-                        </div>
-                      </Td>
-                      <Td className="text-xs text-ink-2">{ban.reason ?? '—'}</Td>
-                      <Td className="text-xs whitespace-nowrap text-ink-3">
-                        <div className="text-ink-2">
-                          {formatDateOrDash(ban.expires_at, 'навсегда')}
-                        </div>
-                        <div title="Выдан">выдан {formatDateOrDash(ban.issued_at)}</div>
-                        {ban.last_join_refused_at ? (
-                          <div title="Последний отказ во входе">
-                            отказ во входе {formatDateOrDash(ban.last_join_refused_at)}
-                          </div>
-                        ) : null}
-                      </Td>
-                      {canAdopt ? (
-                        <Td>
-                          {adoptTargetOf(ban) ? (
-                            <div className="flex flex-col items-stretch gap-1.5">
-                              <Button
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {bans.map((ban) => (
+                        <TableRow key={banKey(ban)}>
+                          <Td>
+                            <PlayerIdentityCell
+                              name={ban.name}
+                              playerId={ban.steam_id64 ?? ban.eos_id}
+                            />
+                            {ban.steam_id64 && ban.eos_id ? (
+                              <PlayerIdLine value={ban.eos_id} middle />
+                            ) : null}
+                          </Td>
+                          <Td>
+                            <div className="flex flex-col items-start gap-1">
+                              <Badge
+                                tone={STATE_INFO[ban.state].tone}
                                 size="sm"
-                                variant="secondary"
-                                onClick={() => setPending({ kind: 'adopt', ban })}
+                                title={STATE_INFO[ban.state].hint}
                               >
-                                Принять в журнал
-                              </Button>
-                              {canRemove ? (
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  onClick={() => setPending({ kind: 'remove', ban })}
-                                >
-                                  Принять и снять
-                                </Button>
-                              ) : null}
+                                {STATE_INFO[ban.state].label}
+                              </Badge>
+                              <span className="text-xs text-ink-3">
+                                {ban.enforced_via ? VIA_LABEL[ban.enforced_via] : '—'}
+                              </span>
+                              <span className="text-xs text-ink-3" title="Строка в Bans.cfg">
+                                <FileLineBadge ban={ban} fileObservation={data.file_observation} />
+                              </span>
                             </div>
-                          ) : ban.state === 'unmanaged' && !ban.player_id ? (
-                            <span className="text-xs text-ink-3">игрок неизвестен панели</span>
-                          ) : null}
-                        </Td>
-                      ) : null}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                          </Td>
+                          <Td className="text-xs text-ink-2">{ban.reason ?? '—'}</Td>
+                          <Td className="text-xs whitespace-nowrap text-ink-3">
+                            <div className="text-ink-2">
+                              {formatDateOrDash(ban.expires_at, 'навсегда')}
+                            </div>
+                            <div title="Выдан">выдан {formatDateOrDash(ban.issued_at)}</div>
+                            {ban.last_join_refused_at ? (
+                              <div title="Последний отказ во входе">
+                                отказ во входе {formatDateOrDash(ban.last_join_refused_at)}
+                              </div>
+                            ) : null}
+                          </Td>
+                          {canAdopt ? <Td>{banActions(ban)}</Td> : null}
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                }
+              />
             ) : null}
           </div>
         )}

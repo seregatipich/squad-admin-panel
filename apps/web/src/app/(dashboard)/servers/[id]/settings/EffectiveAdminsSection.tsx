@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import { ResponsiveList } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
@@ -206,6 +207,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
   const unmanagedAdmins = data?.unmanaged_admins ?? [];
   // Длинный список — первые строки и «Показать всех»: страница настроек не тонет в таблице.
   const [showAllAdmins, setShowAllAdmins] = useState(false);
+  const shownAdmins = showAllAdmins ? admins : admins.slice(0, ADMINS_PREVIEW);
 
   return (
     // biome-ignore lint/correctness/useUniqueElementIds: fixed anchor target for deep links; rendered once per page
@@ -291,64 +293,86 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                 {admins.length === 0 ? (
                   <p className="text-sm text-ink-2">В панели нет админов с ролью.</p>
                 ) : (
-                  <Table ariaLabel="Действующие админы">
-                    <TableHead>
-                      <tr>
-                        {/* Источник — второй строкой под группой, EOS ID обрезан посередине:
-                            таблица помещается в колонку настроек (ревью B4, W5). */}
-                        <Th>Игрок</Th>
-                        <Th>Группа</Th>
-                        <Th>Права</Th>
-                        <Th>Комментарий</Th>
-                        <Th>В списке</Th>
-                      </tr>
-                    </TableHead>
-                    <TableBody>
-                      {(showAllAdmins ? admins : admins.slice(0, ADMINS_PREVIEW)).map((admin) => (
-                        <TableRow key={`${admin.player_id ?? admin.eos_id}-${admin.source}`}>
-                          <Td>
-                            <PlayerIdentityCell
-                              name={admin.name ?? '—'}
-                              playerId={admin.steam_id64 ?? admin.eos_id}
-                            />
-                            {admin.steam_id64 && admin.eos_id ? (
-                              <PlayerIdLine value={admin.eos_id} middle />
-                            ) : null}
-                          </Td>
-                          <Td className="text-xs text-ink-2">
-                            <div>{admin.role}</div>
-                            <div className="text-ink-3">
-                              {admin.source === 'clan_priority' ? 'Клан (приоритет)' : 'Роль'}
-                            </div>
-                          </Td>
-                          <Td className="text-xs text-ink-3">
-                            {admin.permissions.join(', ') || '—'}
-                          </Td>
-                          <Td className="text-xs text-ink-3">{admin.comment ?? '—'}</Td>
-                          <Td>
-                            {admin.in_list ? (
-                              <Badge tone="good" size="sm">
-                                Да
-                              </Badge>
-                            ) : (
-                              <Badge
-                                tone="warn"
-                                size="sm"
-                                title={admin.skip_reason ? SKIP_TEXT[admin.skip_reason] : undefined}
-                              >
-                                Нет
-                              </Badge>
-                            )}
-                            {admin.skip_reason ? (
-                              <div className="mt-1 text-xs text-ink-3">
-                                {SKIP_TEXT[admin.skip_reason]}
-                              </div>
-                            ) : null}
-                          </Td>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                  // На телефоне — карточки: права и «В списке» уходили за край (recheck NB2).
+                  <ResponsiveList
+                    label="Действующие админы"
+                    items={shownAdmins}
+                    getKey={adminKey}
+                    renderCard={(admin) => (
+                      <div className="space-y-1.5 px-3 py-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <PlayerIdentityCell
+                            name={admin.name ?? '—'}
+                            playerId={admin.steam_id64 ?? admin.eos_id}
+                          />
+                          <InListBadge admin={admin} />
+                        </div>
+                        <p className="text-xs text-ink-2">
+                          {admin.role}
+                          <span className="text-ink-3">
+                            {admin.source === 'clan_priority' ? ' · клан (приоритет)' : ' · роль'}
+                          </span>
+                        </p>
+                        <p className="font-mono text-[11px] break-words text-ink-3">
+                          {admin.permissions.join(', ') || '—'}
+                        </p>
+                        {admin.comment ? (
+                          <p className="text-xs text-ink-3">{admin.comment}</p>
+                        ) : null}
+                        {admin.skip_reason ? (
+                          <p className="text-xs text-ink-3">{SKIP_TEXT[admin.skip_reason]}</p>
+                        ) : null}
+                      </div>
+                    )}
+                    table={
+                      <Table ariaLabel="Действующие админы">
+                        <TableHead>
+                          <tr>
+                            {/* Источник — второй строкой под группой, EOS ID обрезан посередине:
+                                таблица помещается в колонку настроек (ревью B4, W5). */}
+                            <Th>Игрок</Th>
+                            <Th>Группа</Th>
+                            <Th>Права</Th>
+                            <Th>Комментарий</Th>
+                            <Th>В списке</Th>
+                          </tr>
+                        </TableHead>
+                        <TableBody>
+                          {shownAdmins.map((admin) => (
+                            <TableRow key={adminKey(admin)}>
+                              <Td>
+                                <PlayerIdentityCell
+                                  name={admin.name ?? '—'}
+                                  playerId={admin.steam_id64 ?? admin.eos_id}
+                                />
+                                {admin.steam_id64 && admin.eos_id ? (
+                                  <PlayerIdLine value={admin.eos_id} middle />
+                                ) : null}
+                              </Td>
+                              <Td className="text-xs text-ink-2">
+                                <div>{admin.role}</div>
+                                <div className="text-ink-3">
+                                  {admin.source === 'clan_priority' ? 'Клан (приоритет)' : 'Роль'}
+                                </div>
+                              </Td>
+                              <Td className="text-xs text-ink-3">
+                                {admin.permissions.join(', ') || '—'}
+                              </Td>
+                              <Td className="text-xs text-ink-3">{admin.comment ?? '—'}</Td>
+                              <Td>
+                                <InListBadge admin={admin} />
+                                {admin.skip_reason ? (
+                                  <div className="mt-1 text-xs text-ink-3">
+                                    {SKIP_TEXT[admin.skip_reason]}
+                                  </div>
+                                ) : null}
+                              </Td>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    }
+                  />
                 )}
                 {admins.length > ADMINS_PREVIEW && !showAllAdmins ? (
                   <Button size="sm" variant="ghost" onClick={() => setShowAllAdmins(true)}>
@@ -423,5 +447,25 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
         )}
       </Card>
     </section>
+  );
+}
+
+function adminKey(admin: EffectiveAdminRow): string {
+  return `${admin.player_id ?? admin.eos_id}-${admin.source}`;
+}
+
+function InListBadge({ admin }: { admin: EffectiveAdminRow }) {
+  return admin.in_list ? (
+    <Badge tone="good" size="sm">
+      Да
+    </Badge>
+  ) : (
+    <Badge
+      tone="warn"
+      size="sm"
+      title={admin.skip_reason ? SKIP_TEXT[admin.skip_reason] : undefined}
+    >
+      Нет
+    </Badge>
   );
 }
