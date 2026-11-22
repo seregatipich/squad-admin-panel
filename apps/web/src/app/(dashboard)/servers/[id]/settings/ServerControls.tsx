@@ -12,6 +12,7 @@ import { useApiResource } from '@/lib/use-polled-resource';
 import { lifecycleConfirmBody } from '../../lifecycle-confirm';
 import { describeServerApiError } from '../../server-errors';
 import { useServerPermissions } from '../../use-server-permissions';
+import { withCode } from './sections';
 
 interface ServerSnapshot {
   display_name: string;
@@ -341,7 +342,9 @@ export function ServerControls({
         body={
           external
             ? 'Сервер будет убран из панели: опрос RCON остановится, история игроков останется. На хосте самого сервера ничего не изменится.'
-            : 'Файлы сервера на диске будут стёрты. Резервная копия .cfg останется в архиве серверов.'
+            : withCode(
+                'Файлы сервера на диске будут стёрты. Резервная копия .cfg останется в архиве серверов.',
+              )
         }
         confirmLabel="Удалить сервер"
         busy={acting === 'delete'}

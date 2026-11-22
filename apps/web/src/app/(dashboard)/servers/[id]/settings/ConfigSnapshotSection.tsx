@@ -25,6 +25,7 @@ import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { Code } from './sections';
 
 const POLL_MS = 30_000;
 
@@ -134,10 +135,11 @@ export function ConfigSnapshotSection({ serverId }: { serverId: string }) {
         />
         <CardBody>
           <p className="text-sm text-ink-2">
-            Панель не подключается к хосту этого сервера. Таймер squad-config-push на хосте раз в
-            две минуты отправляет в панель копии .cfg-файлов (пароль RCON и токены в ссылках
-            маскируются ещё на хосте), и они видны на вкладке «Конфиги» только для чтения, с
-            историей изменений. Создайте токен и выполните показанные команды на хосте от root.
+            Панель не подключается к хосту этого сервера. Таймер <Code>squad-config-push</Code> на
+            хосте раз в две минуты отправляет в панель копии <Code>.cfg</Code>-файлов (пароль RCON и
+            токены в ссылках маскируются ещё на хосте), и они видны на вкладке «Конфиги» только для
+            чтения, с историей изменений. Создайте токен и выполните показанные команды на хосте от{' '}
+            <Code>root</Code>.
           </p>
         </CardBody>
         {me !== null && !canEdit ? (

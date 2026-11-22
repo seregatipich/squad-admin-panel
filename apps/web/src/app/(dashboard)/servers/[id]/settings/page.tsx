@@ -44,7 +44,7 @@ import { RemoteListsSection } from './RemoteListsSection';
 import { ResourcesSection } from './ResourcesSection';
 import { SeedingSection } from './SeedingSection';
 import { ServerControls } from './ServerControls';
-import { SECTION_TITLE, SectionNav, SectionPicker, SettingsSection } from './sections';
+import { SECTION_TITLE, SectionNav, SectionPicker, SettingsSection, withCode } from './sections';
 import { RegisterUnsaved, UnsavedRegistry } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
@@ -332,7 +332,9 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
             {readOnly ? (
               <InlineBanner
                 tone="info"
-                title="Настройки доступны только для чтения. Не хватает права server:edit_settings."
+                title={withCode(
+                  'Настройки доступны только для чтения. Не хватает права server:edit_settings.',
+                )}
               />
             ) : null}
             <SettingsSection section="connection" title={SECTION_TITLE.connection}>
@@ -425,7 +427,9 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
               {external ? null : (
                 <SettingsCard
                   title="Архив логов"
-                  description="Перед удалением по 10-дневному retention ротированный SquadGame*.log копируется в restic-бэкап (хранение 7д/4н/6м). По умолчанию отключено."
+                  description={withCode(
+                    'Перед удалением по 10-дневному retention ротированный SquadGame*.log копируется в restic-бэкап (хранение 7д/4н/6м). По умолчанию отключено.',
+                  )}
                 >
                   <SettingRow label="Архивировать в backup перед удалением">
                     <Switch

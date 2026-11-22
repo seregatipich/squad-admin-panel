@@ -4,6 +4,7 @@ import { SettingRow, SettingsCard } from '@/components/templates';
 import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
+import { withCode } from './sections';
 import { useUnsavedSection } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
@@ -100,7 +101,9 @@ export function ConnectionSection({
       {connectionSaved ? <InlineBanner tone="good" title="Подключение сохранено" /> : null}
       <SettingsCard
         title="RCON-подключение"
-        description="Внешний сервер: панель не управляет его процессом, а подключается по этим параметрам. worker-rcon переподключится в течение 15 секунд после сохранения."
+        description={withCode(
+          'Внешний сервер: панель не управляет его процессом, а подключается по этим параметрам. worker-rcon переподключится в течение 15 секунд после сохранения.',
+        )}
       >
         <SettingRow label="Адрес RCON" description="Имя хоста или IP">
           <div className="w-56">

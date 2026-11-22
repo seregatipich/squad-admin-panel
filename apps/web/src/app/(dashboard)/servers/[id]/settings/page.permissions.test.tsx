@@ -9,6 +9,7 @@ vi.mock('react', async () => {
 vi.mock('./ServerControls', () => ({ ServerControls: () => null }));
 
 import SettingsPage from './page';
+import { byTextContent } from './textContent';
 
 const SETTINGS = {
   server_id: 'srv-1',
@@ -62,7 +63,9 @@ describe('SettingsPage without server:edit_settings (#217)', () => {
     stubFetch(['server:view']);
     render(<SettingsPage params={Promise.resolve({ id: 'srv-1' })} />);
 
-    expect(await screen.findByText(/Не хватает права server:edit_settings/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(byTextContent(/Не хватает права server:edit_settings/)),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Максимум игроков')).toBeDisabled();
     expect(screen.getByLabelText('Игровой порт')).toBeDisabled();
     expect(screen.queryByRole('textbox', { name: 'Теги' })).not.toBeInTheDocument();
