@@ -75,6 +75,7 @@ import {
 } from '@/lib/nav';
 import { shellHeaderHeight } from '@/lib/shell-layout';
 import { type ShellCrumb, shellTrail } from '@/lib/shell-trail';
+import { persistSidebarOpen } from '@/lib/sidebar-state';
 import type { PanelTheme } from '@/lib/theme';
 import { useJournalsOpen } from './shell/journals-open';
 import { BOTTOM_NAV_HEIGHT, BottomNav, MoreSheet, showsBottomNav } from './shell/MobileNav';
@@ -711,19 +712,28 @@ export function DashboardShell({
   permissions,
   displayName,
   theme = 'dark',
+  sidebarOpen: initialSidebarOpen = true,
   groups,
   children,
 }: {
   permissions: string[];
   displayName: string;
   theme?: PanelTheme;
+  /** Сохранённая свёрнутость сайдбара (cookie `sidebar_state`, ревью W1). */
+  sidebarOpen?: boolean;
   groups: NavGroup[];
   children: ReactNode;
 }) {
+  const [sidebarOpen, setSidebarOpen] = useState(initialSidebarOpen);
   return (
     <TooltipProvider>
       <ShellStateProvider initialTheme={theme}>
         <SidebarProvider
+          open={sidebarOpen}
+          onOpenChange={(open) => {
+            setSidebarOpen(open);
+            persistSidebarOpen(open);
+          }}
           className="flex-col"
           style={{ '--sidebar-top': shellHeaderHeight } as CSSProperties}
         >

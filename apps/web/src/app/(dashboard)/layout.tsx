@@ -13,6 +13,7 @@ import { parseSetupStatus } from '@/lib/json-guards';
 import { MeProvider } from '@/lib/me-context';
 import { NAV_GROUPS } from '@/lib/nav';
 import { shellContentClass } from '@/lib/shell-layout';
+import { parseSidebarOpen, SIDEBAR_COOKIE } from '@/lib/sidebar-state';
 import { parseTheme, THEME_COOKIE } from '@/lib/theme';
 
 /**
@@ -29,11 +30,13 @@ async function isSetupCompleted(): Promise<boolean> {
 }
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const [me, setupCompleted, theme] = await Promise.all([
+  const [me, setupCompleted, jar] = await Promise.all([
     requireSession(),
     isSetupCompleted(),
-    cookies().then((jar) => parseTheme(jar.get(THEME_COOKIE)?.value)),
+    cookies(),
   ]);
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
+  const sidebarOpen = parseSidebarOpen(jar.get(SIDEBAR_COOKIE)?.value);
 
   // A session is possible without `panel_access` (`GET /api/v1/me` is `selfService`), and
   // every panel-gated route answers 401 for such a player. An empty permission set proves the
@@ -59,6 +62,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         permissions={me.permissions}
         displayName={me.canonical_name}
         theme={theme}
+        sidebarOpen={sidebarOpen}
         groups={NAV_GROUPS}
       >
         <main
