@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
 import {
   Badge,
   type BadgeTone,
+  Button,
   Card,
   CardBody,
   CardHeader,
@@ -187,6 +189,9 @@ function TruncatedNotice({ data }: { data: EffectiveAdminsResponse }) {
  *
  * @param serverId Сервер, админы которого показаны.
  */
+/** Сколько админов видно до «Показать всех». */
+const ADMINS_PREVIEW = 10;
+
 export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
   const { me } = useMe();
   const canView = hasPermission(me, 'admin_group:view');
@@ -199,6 +204,8 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
   const excludedGroups = data?.groups.filter((group) => !group.in_list) ?? [];
   const unmanagedGroups = data?.unmanaged_groups ?? [];
   const unmanagedAdmins = data?.unmanaged_admins ?? [];
+  // Длинный список — первые строки и «Показать всех»: страница настроек не тонет в таблице.
+  const [showAllAdmins, setShowAllAdmins] = useState(false);
 
   return (
     // biome-ignore lint/correctness/useUniqueElementIds: fixed anchor target for deep links; rendered once per page
@@ -297,7 +304,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                       </tr>
                     </TableHead>
                     <TableBody>
-                      {admins.map((admin) => (
+                      {(showAllAdmins ? admins : admins.slice(0, ADMINS_PREVIEW)).map((admin) => (
                         <TableRow key={`${admin.player_id ?? admin.eos_id}-${admin.source}`}>
                           <Td>
                             <PlayerIdentityCell
@@ -343,6 +350,11 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                     </TableBody>
                   </Table>
                 )}
+                {admins.length > ADMINS_PREVIEW && !showAllAdmins ? (
+                  <Button size="sm" variant="ghost" onClick={() => setShowAllAdmins(true)}>
+                    {`Показать всех (${admins.length})`}
+                  </Button>
+                ) : null}
                 {data.file_observation === undefined ? null : (
                   <div className="space-y-2 pt-2" data-testid="admins-outside-block">
                     <h3 className="text-sm font-medium text-ink">
