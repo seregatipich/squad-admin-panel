@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -110,7 +110,9 @@ describe('ExternalBansPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Показать (1)' }));
 
     expect(screen.getByText('Использование аимбота')).toBeInTheDocument();
-    expect(screen.getByText('Источник Альфа')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Баны игрока' })).getByText('Источник Альфа'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Админ: Админ Боб')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Скрыть' })).toBeInTheDocument();
   });

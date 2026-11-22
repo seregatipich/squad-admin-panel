@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { router, setPathname, setSearchParams } from '@/test-navigation';
@@ -88,7 +88,9 @@ describe('ExternalBansBrowser', () => {
 
     fireEvent.click(toggle);
 
-    expect(await screen.findByText('Источник')).toBeInTheDocument();
+    // Источник есть и бейджем в строке, и в раскрытом списке банов — проверяем список.
+    const bans = await screen.findByRole('list', { name: 'Баны игрока' });
+    expect(within(bans).getByText('Источник')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Скрыть' })).toHaveAttribute('aria-expanded', 'true');
   });
 

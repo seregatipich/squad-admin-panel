@@ -1,13 +1,15 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
   Button,
   Card,
   Checkbox,
+  ChevronDownIcon,
   EmptyState,
   InlineBanner,
   PageContainer,
@@ -16,6 +18,12 @@ import {
   SearchField,
   Select,
   Skeleton,
+  Table,
+  TableBody,
+  TableHead,
+  TableRow,
+  Td,
+  Th,
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
@@ -237,72 +245,98 @@ export function ExternalBansBrowser() {
           />
         </Card>
       ) : (
-        <div className="space-y-3">
-          {rows.map((row) => {
-            const key = `${row.steam_id64 ?? ''}:${row.eos_id ?? ''}`;
-            const expanded = expandedKey === key;
-            return (
-              <Card key={key} padding="sm" className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <PlayerIdentityCell
-                    name={identityLabel(row)}
+        <Card padding="none">
+          {/* §2.C: реестр — таблица шаблона 1.3, раскрытие строки показывает баны. */}
+          <ResponsiveList
+            label="Реестр внешних банов"
+            framed={false}
+            items={rows}
+            getKey={rowKey}
+            table={
+              <Table ariaLabel="Реестр внешних банов">
+                <TableHead>
+                  <tr>
+                    <Th>Игрок</Th>
+                    <Th>Источники</Th>
+                    <Th>Активен</Th>
+                    <Th>Срок</Th>
+                    <Th align="right" width="3rem">
+                      <span className="sr-only">Баны</span>
+                    </Th>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {rows.map((row) => {
+                    const key = rowKey(row);
+                    const expanded = expandedKey === key;
+                    return (
+                      <Fragment key={key}>
+                        <TableRow>
+                          <Td>
+                            <PlayerIdentityCell
+                              name={identityLabel(row)}
+                              href={row.player_id ? `/all-players/${row.player_id}` : undefined}
+                              nameClassName="font-medium text-accent no-underline hover:brightness-110"
+                              playerId={row.steam_id64 ?? row.eos_id}
+                            />
+                          </Td>
+                          <Td>
+                            <SourceBadges row={row} />
+                          </Td>
+                          <Td>
+                            <ActiveBadge row={row} />
+                          </Td>
+                          <Td className="whitespace-nowrap text-xs text-ink-2">{banTerm(row)}</Td>
+                          <Td align="right">
+                            <ExpandToggle
+                              row={row}
+                              expanded={expanded}
+                              onToggle={() => setExpandedKey(expanded ? null : key)}
+                            />
+                          </Td>
+                        </TableRow>
+                        {expanded ? (
+                          <tr>
+                            <td colSpan={5} className="px-3 pb-3">
+                              <BanList bans={row.bans} />
+                            </td>
+                          </tr>
+                        ) : null}
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            }
+            renderCard={(row) => {
+              const key = rowKey(row);
+              const expanded = expandedKey === key;
+              return (
+                <div>
+                  <ListCard
+                    title={identityLabel(row)}
                     href={row.player_id ? `/all-players/${row.player_id}` : undefined}
-                    nameClassName="font-medium text-accent no-underline hover:brightness-110"
-                    playerId={row.steam_id64 ?? row.eos_id}
-                    extra={
-                      row.active_source_count > 0 ? (
-                        <Badge tone="crit">Активен в {row.active_source_count}</Badge>
-                      ) : null
+                    status={<ActiveBadge row={row} />}
+                    subtitle={<SourceBadges row={row} />}
+                    meta={banTerm(row)}
+                    actions={
+                      <ExpandToggle
+                        row={row}
+                        expanded={expanded}
+                        onToggle={() => setExpandedKey(expanded ? null : key)}
+                      />
                     }
                   />
-                  <div className="flex items-center gap-2 text-xs text-ink-3">
-                    {row.steam_id64 && row.eos_id ? (
-                      <span className="font-mono">{row.eos_id}</span>
-                    ) : null}
-                    <Button
-                      size="sm"
-                      aria-expanded={expanded}
-                      onClick={() => setExpandedKey(expanded ? null : key)}
-                    >
-                      {expanded ? 'Скрыть' : `Показать (${row.bans.length})`}
-                    </Button>
-                  </div>
+                  {expanded ? (
+                    <div className="px-3 pb-3">
+                      <BanList bans={row.bans} />
+                    </div>
+                  ) : null}
                 </div>
-
-                {expanded ? (
-                  <ul className="divide-y divide-line rounded-ctl border border-line">
-                    {row.bans.map((ban) => {
-                      const status = banStatusBadge(ban);
-                      return (
-                        <li key={ban.id} className="p-2 text-xs">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-ink-2">{ban.source_name}</span>
-                              <Badge size="sm" tone={TRUST_TONE[ban.trust_level] ?? 'neutral'}>
-                                {trustLevelLabel(ban.trust_level)}
-                              </Badge>
-                              <Badge size="sm" tone={banStatusTone(ban)}>
-                                {status.label}
-                              </Badge>
-                            </div>
-                            <span className="text-ink-3">
-                              {formatDateTimeRu(ban.issued_at)}
-                              {ban.expires_at ? ` → ${formatDateTimeRu(ban.expires_at)}` : ''}
-                            </span>
-                          </div>
-                          {ban.reason ? <p className="mt-1 text-ink-2">{ban.reason}</p> : null}
-                          {ban.admin_name ? (
-                            <p className="mt-0.5 text-ink-3">Админ: {ban.admin_name}</p>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </Card>
-            );
-          })}
-        </div>
+              );
+            }}
+          />
+        </Card>
       )}
 
       {!loading && rows.length > 0 ? (
@@ -321,5 +355,103 @@ export function ExternalBansBrowser() {
         </div>
       ) : null}
     </PageContainer>
+  );
+}
+
+const rowKey = (row: RegistryRow) => `${row.steam_id64 ?? ''}:${row.eos_id ?? ''}`;
+
+/** Источники банов игрока — по одному бейджу на источник. */
+function SourceBadges({ row }: { row: RegistryRow }) {
+  const names = [...new Set(row.bans.map((ban) => ban.source_name))];
+  return (
+    <span className="flex flex-wrap gap-1">
+      {names.map((name) => (
+        <Badge key={name} size="sm">
+          {name}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
+function ActiveBadge({ row }: { row: RegistryRow }) {
+  return row.active_source_count > 0 ? (
+    <Badge tone="crit">Активен в {row.active_source_count}</Badge>
+  ) : (
+    <span className="text-xs text-ink-3">не активен</span>
+  );
+}
+
+/** Срок по действующим банам: «навсегда», если хоть один перманентный, иначе самый поздний конец. */
+function banTerm(row: RegistryRow): string {
+  const active = row.bans.filter((ban) => ban.is_active);
+  if (active.length === 0) return '—';
+  if (active.some((ban) => ban.is_permanent || !ban.expires_at)) return 'навсегда';
+  const last = active
+    .map((ban) => ban.expires_at as string)
+    .sort()
+    .at(-1);
+  return last ? `до ${formatDateTimeRu(last)}` : '—';
+}
+
+/** Раскрытие строки (Collapsible): имя кнопки называет число банов. */
+function ExpandToggle({
+  row,
+  expanded,
+  onToggle,
+}: {
+  row: RegistryRow;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-label={expanded ? 'Скрыть' : `Показать (${row.bans.length})`}
+      title={expanded ? 'Скрыть баны' : `Баны: ${row.bans.length}`}
+      onClick={onToggle}
+      className="relative z-10 inline-flex h-7 items-center gap-1 rounded-ctl px-1.5 text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink pointer-coarse:h-10"
+    >
+      <span className="font-mono tabular-nums">{row.bans.length}</span>
+      <ChevronDownIcon
+        aria-hidden
+        className={`size-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+      />
+    </button>
+  );
+}
+
+function BanList({ bans }: { bans: RegistryBan[] }) {
+  return (
+    <ul
+      aria-label="Баны игрока"
+      className="divide-y divide-line rounded-ctl border border-line bg-raised/30"
+    >
+      {bans.map((ban) => {
+        const status = banStatusBadge(ban);
+        return (
+          <li key={ban.id} className="p-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-ink-2">{ban.source_name}</span>
+                <Badge size="sm" tone={TRUST_TONE[ban.trust_level] ?? 'neutral'}>
+                  {trustLevelLabel(ban.trust_level)}
+                </Badge>
+                <Badge size="sm" tone={banStatusTone(ban)}>
+                  {status.label}
+                </Badge>
+              </div>
+              <span className="text-ink-3">
+                {formatDateTimeRu(ban.issued_at)}
+                {ban.expires_at ? ` → ${formatDateTimeRu(ban.expires_at)}` : ''}
+              </span>
+            </div>
+            {ban.reason ? <p className="mt-1 text-ink-2">{ban.reason}</p> : null}
+            {ban.admin_name ? <p className="mt-0.5 text-ink-3">Админ: {ban.admin_name}</p> : null}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
