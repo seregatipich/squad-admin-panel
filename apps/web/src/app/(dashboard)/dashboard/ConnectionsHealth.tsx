@@ -220,7 +220,7 @@ function HealthyWorkers({ rows }: { rows: ConnectionRow[] }) {
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="flex w-full cursor-pointer items-center gap-2 rounded-ctl border border-line px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-raised/40"
+        className="flex w-full cursor-pointer items-center gap-2 rounded-ctl border border-line px-2.5 py-1.5 text-left transition-colors duration-150 hover:bg-raised/40 pointer-coarse:min-h-10"
       >
         <span className="min-w-0 flex-1 truncate text-xs text-ink">{countLabel}</span>
         <StatusDot state="good" label="живы" size="sm" />

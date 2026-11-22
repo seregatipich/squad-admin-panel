@@ -81,7 +81,7 @@ function ServerCardsLayoutToggle({
   onList: () => void;
 }) {
   const btn =
-    'inline-flex size-7 items-center justify-center rounded-[5px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent';
+    'inline-flex size-7 items-center justify-center rounded-[5px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent pointer-coarse:size-10';
   return (
     <fieldset
       aria-label="Вид серверов"
