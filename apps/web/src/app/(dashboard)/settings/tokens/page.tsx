@@ -199,11 +199,11 @@ export default function TokensPage() {
     <>
       <PageHeader
         title="API-токены"
-        subtitle="Доступ скриптов и интеграций к API от вашего имени. Скоупы — подмножество ваших прав, секрет показывается один раз."
+        subtitle="Доступ скриптов и интеграций к API от вашего имени; секрет показывается один раз."
         actions={
           canCreate ? (
             <Button variant="primary" onClick={openCreate}>
-              Создать токен
+              Новый токен
             </Button>
           ) : undefined
         }
@@ -352,7 +352,7 @@ export default function TokensPage() {
                 Отмена
               </Button>
               <Button type="submit" form={formId} variant="primary" loading={creating}>
-                Выпустить токен
+                Создать токен
               </Button>
             </>
           }
