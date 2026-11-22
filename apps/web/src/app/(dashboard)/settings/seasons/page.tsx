@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { ListCard, ResponsiveList, type RowAction, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -259,54 +260,104 @@ export default function SeasonsSettingsPage() {
             description="Создайте первый сезон кнопкой «Новый сезон» — до этого сезонные лидерборды пусты."
           />
         ) : (
-          <Table ariaLabel="Сезоны">
-            <TableHead>
-              <tr>
-                <Th>Название</Th>
-                <Th>Период</Th>
-                <Th>Статус</Th>
-                <Th align="right">Действия</Th>
-              </tr>
-            </TableHead>
-            <TableBody>
-              {seasons.map((season) => (
-                <TableRow key={season.id}>
-                  <Td>{season.name}</Td>
-                  <Td className="whitespace-nowrap text-ink-2">{formatRange(season)}</Td>
-                  <Td>
-                    <span className="flex flex-wrap items-center gap-1">
+          // На телефоне — карточки (§1.3, ревью П5 W8): «Изменить» и «Закрыть» не уезжают за край.
+          <ResponsiveList
+            label="Сезоны"
+            framed={false}
+            items={seasons}
+            getKey={(season) => season.id}
+            renderCard={(season) => {
+              const editable = canManage && !season.finalized && season.status !== 'closed';
+              const actions: RowAction[] = editable
+                ? [
+                    { label: 'Изменить', onSelect: () => startEdit(season) },
+                    ...(season.status === 'active' && closingId === null
+                      ? [
+                          {
+                            label: 'Закрыть…',
+                            destructive: true,
+                            onSelect: () => setPendingClose(season),
+                          },
+                        ]
+                      : []),
+                  ]
+                : [];
+              return (
+                <ListCard
+                  title={season.name}
+                  status={
+                    <span className="flex items-center gap-1">
                       <Badge tone={STATUS_TONE[season.status]} size="sm">
                         {STATUS_LABELS[season.status]}
                       </Badge>
                       {season.finalized ? <Badge size="sm">финализирован</Badge> : null}
                     </span>
-                  </Td>
-                  <Td align="right">
-                    {canManage && !season.finalized && season.status !== 'closed' ? (
-                      <span className="flex justify-end gap-2">
-                        <Button size="sm" onClick={() => startEdit(season)}>
-                          Изменить
-                        </Button>
-                        {season.status === 'active' ? (
-                          <Button
-                            size="sm"
-                            disabled={closingId !== null}
-                            onClick={() => setPendingClose(season)}
-                          >
-                            Закрыть
-                          </Button>
-                        ) : null}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-ink-3">
-                        {season.status === 'closed' ? 'сезон закрыт' : 'только просмотр'}
-                      </span>
-                    )}
-                  </Td>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                  }
+                  meta={<span>{formatRange(season)}</span>}
+                  actions={
+                    actions.length > 0 ? (
+                      <RowActions
+                        label={`Действия: ${season.name}`}
+                        title={season.name}
+                        cancelLabel="Отмена"
+                        actions={actions}
+                      />
+                    ) : undefined
+                  }
+                />
+              );
+            }}
+            table={
+              <Table ariaLabel="Сезоны">
+                <TableHead>
+                  <tr>
+                    <Th>Название</Th>
+                    <Th>Период</Th>
+                    <Th>Статус</Th>
+                    <Th align="right">Действия</Th>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {seasons.map((season) => (
+                    <TableRow key={season.id}>
+                      <Td>{season.name}</Td>
+                      <Td className="whitespace-nowrap text-ink-2">{formatRange(season)}</Td>
+                      <Td>
+                        <span className="flex flex-wrap items-center gap-1">
+                          <Badge tone={STATUS_TONE[season.status]} size="sm">
+                            {STATUS_LABELS[season.status]}
+                          </Badge>
+                          {season.finalized ? <Badge size="sm">финализирован</Badge> : null}
+                        </span>
+                      </Td>
+                      <Td align="right">
+                        {canManage && !season.finalized && season.status !== 'closed' ? (
+                          <span className="flex justify-end gap-2">
+                            <Button size="sm" onClick={() => startEdit(season)}>
+                              Изменить
+                            </Button>
+                            {season.status === 'active' ? (
+                              <Button
+                                size="sm"
+                                disabled={closingId !== null}
+                                onClick={() => setPendingClose(season)}
+                              >
+                                Закрыть
+                              </Button>
+                            ) : null}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-ink-3">
+                            {season.status === 'closed' ? 'сезон закрыт' : 'только просмотр'}
+                          </span>
+                        )}
+                      </Td>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            }
+          />
         )}
       </Card>
 
