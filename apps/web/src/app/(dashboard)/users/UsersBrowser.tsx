@@ -325,6 +325,11 @@ export function UsersBrowser() {
     : {};
 
   const rows = list?.rows ?? null;
+  const knownRoles = useMemo(
+    () =>
+      new Map((rows ?? []).map((row) => [row.id, { name: row.role.name, color: row.role.color }])),
+    [rows],
+  );
   const scopeTotal = (() => {
     if (list?.total !== null && list?.total !== undefined) return list.total;
     if (!segmentsAvailable || q.trim() !== '') return null;
@@ -690,6 +695,7 @@ export function UsersBrowser() {
       {assign ? (
         <AssignRoleSheet
           initialPlayer={assign.player}
+          knownRoles={knownRoles}
           onClose={() => setAssign(null)}
           onAssigned={() => {
             setAssign(null);
