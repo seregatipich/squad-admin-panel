@@ -492,20 +492,21 @@ export default function ChatFlagsPage() {
         <Card>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h2 className="text-sm font-medium text-ink">Переиндексация</h2>
-            <div className="ml-auto flex flex-wrap items-center gap-2">
-              <label htmlFor={`${patternId}-days`} className="text-xs text-ink-3">
+            <div className="flex items-center gap-2 sm:ml-auto">
+              <label htmlFor={`${patternId}-days`} className="shrink-0 text-xs text-ink-3">
                 Дней назад
               </label>
-              <TextInput
-                id={`${patternId}-days`}
-                type="number"
-                min={1}
-                max={365}
-                className="w-20"
-                value={reindexDaysInput}
-                onChange={(e) => setReindexDaysInput(e.target.value)}
-                onBlur={() => setReindexDaysInput(String(clampReindexDays(reindexDaysInput)))}
-              />
+              <span className="w-20 shrink-0">
+                <TextInput
+                  id={`${patternId}-days`}
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={reindexDaysInput}
+                  onChange={(e) => setReindexDaysInput(e.target.value)}
+                  onBlur={() => setReindexDaysInput(String(clampReindexDays(reindexDaysInput)))}
+                />
+              </span>
               <Button loading={busy} onClick={() => void runReindex()}>
                 Переиндексировать
               </Button>
