@@ -341,7 +341,7 @@ function ChatRow({
         <button
           type="button"
           onClick={() => onSelectMessage?.(message)}
-          className="flex w-full rounded-sm px-1.5 py-0.5 text-left hover:bg-raised/40"
+          className="flex w-full rounded-sm px-1.5 py-0.5 text-left hover:bg-raised/40 pointer-coarse:min-h-10 pointer-coarse:items-center pointer-coarse:py-1.5"
         >
           {line}
         </button>
