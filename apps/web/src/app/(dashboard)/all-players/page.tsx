@@ -1,8 +1,8 @@
 'use client';
 import type { Player, PlayersResponse } from '@squad/shared-types';
-import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
 import { PlayerMarkBadge } from '@/components/PlayerMarkBadge';
 import {
   Button,
@@ -268,7 +268,7 @@ function PlayersList() {
         {data === null ? (
           err ? null : (
             <div className="p-3">
-              <SkeletonTable rows={8} cols={7} label="Загрузка списка игроков" />
+              <SkeletonTable rows={8} cols={6} label="Загрузка списка игроков" />
             </div>
           )
         ) : rows.length === 0 ? (
@@ -303,7 +303,6 @@ function PlayersList() {
                   label="Ник"
                   directionText={SORT_DIRECTION_TEXT}
                 />
-                <Th>SteamID64</Th>
                 <Th>EOS ID</Th>
                 <SortableTh
                   sortKey="total_time"
@@ -346,29 +345,18 @@ function PlayersList() {
                       />
                     </Td>
                     <Td>
-                      <span className="inline-flex items-center gap-2">
-                        <Link
-                          href={`/all-players/${p.id}`}
-                          className="font-medium text-accent no-underline hover:brightness-110"
-                        >
-                          {p.canonical_name}
-                        </Link>
-                        <PlayerMarkBadge marks={playerMarks} />
-                      </span>
-                    </Td>
-                    <Td className="font-mono text-xs">
-                      {p.steam_id64 ? (
-                        <a
-                          href={`https://steamcommunity.com/profiles/${p.steam_id64}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-ink-2 no-underline hover:text-accent"
-                        >
-                          {p.steam_id64}
-                        </a>
-                      ) : (
-                        <span className="text-ink-3">—</span>
-                      )}
+                      <PlayerIdentityCell
+                        name={p.canonical_name}
+                        href={`/all-players/${p.id}`}
+                        nameClassName="font-medium text-accent no-underline hover:brightness-110"
+                        playerId={p.steam_id64}
+                        playerIdHref={
+                          p.steam_id64
+                            ? `https://steamcommunity.com/profiles/${p.steam_id64}`
+                            : undefined
+                        }
+                        extra={<PlayerMarkBadge marks={playerMarks} />}
+                      />
                     </Td>
                     <Td className="font-mono text-2xs text-ink-3">{p.eos_id ?? '—'}</Td>
                     <Td numeric className="font-mono text-xs">

@@ -7,12 +7,13 @@ import { CheckIcon, CopyIcon } from '@/components/ui/icons';
 /**
  * Игрок в списке: ник первой строкой, идентификатор (SteamID64 или EOS ID) второй — моноширинным
  * мелким `ink-3`, с кнопкой копирования (решение Сергея к спеке §1.3: отдельной колонки SteamID
- * больше нет). Кнопка проявляется при наведении на строку таблицы или карточку списка и при
+ * больше нет). Кнопка проявляется при наведении на строку таблицы, карточку списка или сам блок и при
  * фокусе с клавиатуры; на тач-экранах (`pointer: coarse`) видна всегда — наведения там нет.
  *
  * @param name Ник или любая подпись сущности.
  * @param href Ссылка на профиль; без неё ник — просто текст.
  * @param playerId Идентификатор второй строкой; `null` — второй строки нет.
+ * @param playerIdHref Внешняя ссылка идентификатора (профиль Steam), если экран её давал.
  * @param extra Бейджи сразу после ника («Discord», «бан»).
  * @param nameClassName Классы ника вместо обычных (цвет ссылки задаёт экран).
  */
@@ -20,34 +21,36 @@ export function PlayerIdentityCell({
   name,
   href,
   playerId,
+  playerIdHref,
   extra,
   nameClassName = 'text-accent no-underline hover:brightness-110',
 }: {
   name: ReactNode;
   href?: string;
   playerId: string | null | undefined;
+  playerIdHref?: string;
   extra?: ReactNode;
   nameClassName?: string;
 }) {
   return (
-    <div className="min-w-0" data-slot="player-identity">
+    <div className="group/identity min-w-0" data-slot="player-identity">
       <div className="flex min-w-0 items-center gap-2">
         {href ? (
           <Link href={href} className={`min-w-0 truncate ${nameClassName}`}>
             {name}
           </Link>
         ) : (
-          <span className="min-w-0 truncate">{name}</span>
+          <span className="min-w-0 truncate text-ink">{name}</span>
         )}
         {extra}
       </div>
-      {playerId ? <PlayerIdLine value={playerId} /> : null}
+      {playerId ? <PlayerIdLine value={playerId} href={playerIdHref} /> : null}
     </div>
   );
 }
 
 /** Вторая строка с идентификатором и кнопкой копирования; отдельно — для карточек и шапок. */
-export function PlayerIdLine({ value }: { value: string }) {
+export function PlayerIdLine({ value, href }: { value: string; href?: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -56,10 +59,22 @@ export function PlayerIdLine({ value }: { value: string }) {
   }, [copied]);
   const label = copied ? 'Скопировано' : `Скопировать ${value}`;
   return (
-    <div className="flex min-w-0 items-center gap-1">
-      <span className="truncate font-mono text-[11px] text-ink-3" data-slot="player-id">
-        {value}
-      </span>
+    <div className="group/identity flex min-w-0 items-center gap-1">
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noreferrer"
+          className="truncate font-mono text-[11px] text-ink-3 no-underline hover:text-accent"
+          data-slot="player-id"
+        >
+          {value}
+        </a>
+      ) : (
+        <span className="truncate font-mono text-[11px] text-ink-3" data-slot="player-id">
+          {value}
+        </span>
+      )}
       <button
         type="button"
         aria-label={label}
@@ -73,7 +88,7 @@ export function PlayerIdLine({ value }: { value: string }) {
             .then(() => setCopied(true))
             .catch(() => setCopied(false));
         }}
-        className="grid size-5 shrink-0 place-items-center rounded-ctl text-ink-4 opacity-0 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 in-[tr:hover]:opacity-100 in-[li:hover]:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100"
+        className="grid size-5 shrink-0 place-items-center rounded-ctl text-ink-4 opacity-0 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-hover/identity:opacity-100 in-[tr:hover]:opacity-100 in-[li:hover]:opacity-100 pointer-coarse:size-8 pointer-coarse:opacity-100"
       >
         {copied ? (
           <CheckIcon aria-hidden className="size-3 text-good" />
