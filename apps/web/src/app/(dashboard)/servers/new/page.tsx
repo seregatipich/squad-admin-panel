@@ -59,9 +59,9 @@ const DISPLAY_NAME_MAX = 120;
 type NumberSpec = readonly [label: string, min: number, max: number];
 
 const INSTALL_NUMBER_SPECS = {
-  game_port: ['Game (UDP)', 1024, 65_535],
-  query_port: ['Query (UDP)', 1024, 65_535],
-  beacon_port: ['Beacon (UDP)', 1024, 65_535],
+  game_port: ['Игровой порт (UDP)', 1024, 65_535],
+  query_port: ['Порт запросов (UDP)', 1024, 65_535],
+  beacon_port: ['Порт beacon (UDP)', 1024, 65_535],
   rcon_port: ['RCON (TCP)', 1024, 65_535],
   max_players: ['Макс. игроков', 1, 100],
 } as const satisfies Record<string, NumberSpec>;
@@ -491,9 +491,9 @@ export default function NewServerWizard() {
   const networkRows =
     mode === 'install'
       ? [
-          { label: 'Game (UDP)', value: form.game_port },
-          { label: 'Query (UDP)', value: form.query_port },
-          { label: 'Beacon (UDP)', value: form.beacon_port },
+          { label: 'Игровой порт (UDP)', value: form.game_port },
+          { label: 'Порт запросов (UDP)', value: form.query_port },
+          { label: 'Порт beacon (UDP)', value: form.beacon_port },
           { label: 'RCON (TCP)', value: form.rcon_port },
           { label: 'Макс. игроков', value: form.max_players },
         ]
@@ -594,17 +594,17 @@ export default function NewServerWizard() {
                 <>
                   <div className="grid grid-cols-2 gap-4">
                     <PortField
-                      label="Game (UDP)"
+                      label="Игровой порт (UDP)"
                       value={form.game_port}
                       onChange={(v) => setForm({ ...form, game_port: v })}
                     />
                     <PortField
-                      label="Query (UDP)"
+                      label="Порт запросов (UDP)"
                       value={form.query_port}
                       onChange={(v) => setForm({ ...form, query_port: v })}
                     />
                     <PortField
-                      label="Beacon (UDP)"
+                      label="Порт beacon (UDP)"
                       value={form.beacon_port}
                       onChange={(v) => setForm({ ...form, beacon_port: v })}
                     />
