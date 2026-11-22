@@ -59,5 +59,23 @@ export function useRoleMembers(roleId: string) {
     });
   }
 
-  return { data, q, setQ, offset, setOffset, err, setErr, selected, load, toggleOne, toggleAll };
+  /** Снять выделение целиком — ✕ на панели массовых действий. */
+  function clearSelection() {
+    setSelected(new Set());
+  }
+
+  return {
+    data,
+    q,
+    setQ,
+    offset,
+    setOffset,
+    err,
+    setErr,
+    selected,
+    load,
+    toggleOne,
+    toggleAll,
+    clearSelection,
+  };
 }

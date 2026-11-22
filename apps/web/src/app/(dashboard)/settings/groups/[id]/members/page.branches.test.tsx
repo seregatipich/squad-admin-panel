@@ -216,6 +216,14 @@ function callsMatching(pred: (url: string, init?: RequestInit) => boolean) {
   );
 }
 
+/** «⋯» строки → «Снять роль…»: снятие одного участника живёт в меню действий строки. */
+async function openRemove(name: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: `Действия: ${name}` }));
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Снять роль…' }));
+}
+
 describe('MembersPage — branch coverage', () => {
   it('renders the null-value fallbacks for members without steamid/comment', async () => {
     await renderPage();
@@ -230,7 +238,7 @@ describe('MembersPage — branch coverage', () => {
     await renderPage();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Выбрать Alpha' }));
 
-    const toolbar = await screen.findByTestId('bulk-toolbar');
+    const toolbar = await screen.findByRole('region', { name: /^Выбрано: / });
     expect(toolbar).toHaveTextContent('Выбрано: 1');
 
     fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранных' }));
@@ -240,7 +248,9 @@ describe('MembersPage — branch coverage', () => {
     expect(del.length).toBe(1);
     expect(JSON.parse(del[0]![1]?.body as string)).toEqual({ player_ids: ['p1'] });
     // Successful bulk delete reloads and clears the selection → toolbar disappears.
-    await waitFor(() => expect(screen.queryByTestId('bulk-toolbar')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: /^Выбрано: / })).not.toBeInTheDocument(),
+    );
   });
 
   it('surfaces an error when bulk delete fails', async () => {
@@ -267,10 +277,14 @@ describe('MembersPage — branch coverage', () => {
     await renderPage();
     const headerCheckbox = screen.getByRole('checkbox', { name: 'Выбрать всех на странице' });
     fireEvent.click(headerCheckbox);
-    expect(await screen.findByTestId('bulk-toolbar')).toHaveTextContent('Выбрано: 2');
+    expect(await screen.findByRole('region', { name: /^Выбрано: / })).toHaveTextContent(
+      'Выбрано: 2',
+    );
     // Clicking again (all already selected) clears the selection.
     fireEvent.click(headerCheckbox);
-    await waitFor(() => expect(screen.queryByTestId('bulk-toolbar')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: /^Выбрано: / })).not.toBeInTheDocument(),
+    );
   });
 
   it('opens the move modal, filters roles, and moves the selection', async () => {
@@ -349,8 +363,7 @@ describe('MembersPage — branch coverage', () => {
 
   it('removes a single member on confirm', async () => {
     await renderPage();
-    const removeButtons = screen.getAllByRole('button', { name: 'Снять' });
-    fireEvent.click(removeButtons[0]!);
+    await openRemove('Alpha');
     await confirmDialog('Снять роль', 'Снять роль');
     const del = callsMatching((u, i) => /\/members\/p1$/.test(u) && i?.method === 'DELETE');
     expect(del.length).toBe(1);
@@ -359,14 +372,14 @@ describe('MembersPage — branch coverage', () => {
   it('surfaces an error when removing a single member fails', async () => {
     handlers.remove = { status: 403, body: { error: 'forbidden' } };
     await renderPage();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Снять' })[0]!);
+    await openRemove('Alpha');
     await confirmDialog('Снять роль', 'Снять роль');
     expect(await screen.findByText('Ошибка: недостаточно прав')).toBeInTheDocument();
   });
 
   it('does not remove when confirm is dismissed', async () => {
     await renderPage();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Снять' })[0]!);
+    await openRemove('Alpha');
     await dismissDialog('Снять роль');
     expect(callsMatching((u, i) => /\/members\/p1$/.test(u) && i?.method === 'DELETE').length).toBe(
       0,
@@ -711,7 +724,9 @@ describe('MembersPage — branch coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Удалить выбранных' }));
     await confirmDialog('Снять роль с выбранных', 'Снять роль');
 
-    await waitFor(() => expect(screen.queryByTestId('bulk-toolbar')).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: /^Выбрано: / })).not.toBeInTheDocument(),
+    );
     const call = callsMatching(
       (u, i) => u.includes('/members/bulk-delete') && i?.method === 'POST',
     );
