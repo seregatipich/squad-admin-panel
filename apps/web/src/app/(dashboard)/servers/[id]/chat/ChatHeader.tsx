@@ -54,7 +54,7 @@ export function ChatHeaderMenu({
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Меню чата"
-        className="inline-flex size-7 items-center justify-center rounded-ctl text-ink-3 hover:bg-raised hover:text-ink"
+        className="inline-flex size-7 items-center justify-center rounded-ctl text-ink-3 hover:bg-raised hover:text-ink pointer-coarse:size-10"
       >
         <MoreHorizontalIcon className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
