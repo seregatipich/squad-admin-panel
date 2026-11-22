@@ -378,7 +378,7 @@ function RosterColumn({
     <Card padding="none">
       <CardHeader title={title} count={entries.length} />
       <CardBody padding="sm">
-        <dl className="grid grid-cols-5 gap-2 rounded-ctl bg-raised px-3 py-2">
+        <dl className="grid grid-cols-3 gap-x-3 gap-y-2 rounded-ctl bg-raised px-3 py-2 sm:grid-cols-5">
           <StatBlock label="K/D" value={formatKillDeathStat(summary.kills, summary.deaths)} />
           <StatBlock label="TK" value={formatMatchStat(summary.teamkills)} />
           <StatBlock label="Ранения" value={formatMatchStat(summary.wounds)} />
@@ -467,7 +467,7 @@ function nextRosterSort(
 function StatBlock({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</dt>
+      <dt className="truncate text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</dt>
       <dd className="mt-0.5 truncate text-xs tabular-nums text-ink">{value}</dd>
     </div>
   );
