@@ -424,8 +424,9 @@ export default function MarkTypesPage() {
                   </Th>
                 ) : null}
                 <Th>Идентификатор</Th>
-                <Th>EN</Th>
-                <Th>RU</Th>
+                {/* RU и EN — одной колонкой, EN второй строкой: таблица помещается в колонку
+                    настроек (ревью B4). */}
+                <Th>Название</Th>
                 <Th>Иконка</Th>
                 <Th>Тяжесть</Th>
                 <Th>Статус</Th>
@@ -475,26 +476,26 @@ export default function MarkTypesPage() {
                     {isEditing ? (
                       <>
                         <Td>
-                          <TextInput
-                            size="sm"
-                            aria-label={`Название (EN) для ${type.slug}`}
-                            value={editDraft.label_en}
-                            onChange={(e) =>
-                              setEditDraft((d) => ({ ...d, label_en: e.target.value }))
-                            }
-                            maxLength={64}
-                          />
-                        </Td>
-                        <Td>
-                          <TextInput
-                            size="sm"
-                            aria-label={`Название (RU) для ${type.slug}`}
-                            value={editDraft.label_ru}
-                            onChange={(e) =>
-                              setEditDraft((d) => ({ ...d, label_ru: e.target.value }))
-                            }
-                            maxLength={64}
-                          />
+                          <div className="flex flex-col gap-1">
+                            <TextInput
+                              size="sm"
+                              aria-label={`Название (RU) для ${type.slug}`}
+                              value={editDraft.label_ru}
+                              onChange={(e) =>
+                                setEditDraft((d) => ({ ...d, label_ru: e.target.value }))
+                              }
+                              maxLength={64}
+                            />
+                            <TextInput
+                              size="sm"
+                              aria-label={`Название (EN) для ${type.slug}`}
+                              value={editDraft.label_en}
+                              onChange={(e) =>
+                                setEditDraft((d) => ({ ...d, label_en: e.target.value }))
+                              }
+                              maxLength={64}
+                            />
+                          </div>
                         </Td>
                         <Td>
                           <Select
@@ -531,8 +532,10 @@ export default function MarkTypesPage() {
                       </>
                     ) : (
                       <>
-                        <Td className="text-ink-2">{type.label_en}</Td>
-                        <Td>{type.label_ru}</Td>
+                        <Td>
+                          <div>{type.label_ru}</div>
+                          <div className="text-xs text-ink-3">{type.label_en}</div>
+                        </Td>
                         <Td className="font-mono text-xs text-ink-2">
                           <span className="inline-flex items-center gap-1.5">
                             <MarkIconGlyph icon={type.icon} className="size-3.5" />
