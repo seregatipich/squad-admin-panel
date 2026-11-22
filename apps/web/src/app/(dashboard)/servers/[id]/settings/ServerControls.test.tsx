@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const push = vi.fn();
@@ -69,6 +69,15 @@ afterEach(() => {
   latestProgressModalProps = undefined;
   latestForceStopProps = undefined;
 });
+
+/** «Обновить Squad» first warns that the shared host depot changes; confirm it. */
+async function confirmUpdate() {
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText(/общий depot Squad на этом хосте/)).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Обновить' }));
+  });
+}
 
 describe('ServerControls', () => {
   it('enables start only for a stopped server and posts the start action', async () => {
@@ -209,6 +218,7 @@ describe('ServerControls', () => {
     await renderControls();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Обновить Squad' }));
+    await confirmUpdate();
 
     await waitFor(() => expect(updateCalled).toBe(true));
     await waitFor(() => expect(latestProgressModalProps?.open).toBe(true));
@@ -238,6 +248,7 @@ describe('ServerControls', () => {
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Обновить Squad' }));
     });
+    await confirmUpdate();
 
     expect(
       await screen.findByText(
@@ -262,6 +273,7 @@ describe('ServerControls', () => {
     await act(async () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Обновить Squad' }));
     });
+    await confirmUpdate();
 
     await waitFor(() => expect(latestProgressModalProps?.open).toBe(true));
     expect(screen.queryByText('HTTP 409')).not.toBeInTheDocument();
