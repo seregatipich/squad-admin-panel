@@ -3,6 +3,7 @@
 import type { ServerListResponse } from '@squad/shared-types';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
 import {
   Button,
   ButtonLink,
@@ -249,15 +250,12 @@ function TeamkillTable({
           {rows.map((row) => (
             <TableRow key={row.player_id} interactive>
               <Td>
-                <Link
+                <PlayerIdentityCell
+                  name={row.current_name ?? row.player_id.slice(0, 8)}
                   href={`/all-players/${row.player_id}`}
-                  className="font-medium text-accent no-underline hover:brightness-110"
-                >
-                  {row.current_name ?? row.player_id.slice(0, 8)}
-                </Link>
-                <div className="font-mono text-2xs text-ink-3">
-                  {row.steam_id64 ?? row.eos_id ?? row.player_id}
-                </div>
+                  nameClassName="font-medium text-accent no-underline hover:brightness-110"
+                  playerId={row.steam_id64 ?? row.eos_id ?? row.player_id}
+                />
               </Td>
               <Td numeric>{formatTeamkillCount(row.tk_7d)}</Td>
               <Td numeric>{formatTeamkillCount(row.tk_30d)}</Td>

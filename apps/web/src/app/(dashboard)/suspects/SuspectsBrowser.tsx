@@ -1,9 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useId, useMemo, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
 import { MarkTypeIcon } from '@/components/MarkTypeIcon';
+import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import { RoleName } from '@/components/RoleIcon';
 import {
@@ -241,18 +241,19 @@ export function SuspectsBrowser() {
                 {rows.map((suspect) => (
                   <TableRow key={suspect.id} interactive>
                     <Td className="whitespace-nowrap">
-                      <Link
+                      <PlayerIdentityCell
+                        name={suspect.canonical_name}
                         href={`/all-players/${suspect.id}`}
-                        className="text-accent no-underline hover:brightness-110"
-                      >
-                        {suspect.canonical_name}
-                      </Link>
-                      {suspect.role ? (
-                        <span className="ml-2 inline-flex items-center gap-1.5 text-xs">
-                          <RoleColorDot color={suspect.role.color} size="sm" />
-                          <RoleName name={suspect.role.name} color={suspect.role.color} />
-                        </span>
-                      ) : null}
+                        playerId={suspect.steam_id64}
+                        extra={
+                          suspect.role ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs">
+                              <RoleColorDot color={suspect.role.color} size="sm" />
+                              <RoleName name={suspect.role.name} color={suspect.role.color} />
+                            </span>
+                          ) : null
+                        }
+                      />
                     </Td>
                     <Td>
                       <span className="flex flex-wrap gap-1">

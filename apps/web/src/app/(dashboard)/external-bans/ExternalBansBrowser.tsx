@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
 import {
   Badge,
   type BadgeTone,
@@ -244,24 +244,21 @@ export function ExternalBansBrowser() {
             return (
               <Card key={key} padding="sm" className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {row.player_id ? (
-                      <Link
-                        href={`/all-players/${row.player_id}`}
-                        className="font-medium text-accent no-underline hover:brightness-110"
-                      >
-                        {identityLabel(row)}
-                      </Link>
-                    ) : (
-                      <span className="font-medium text-ink">{identityLabel(row)}</span>
-                    )}
-                    {row.active_source_count > 0 ? (
-                      <Badge tone="crit">Активен в {row.active_source_count}</Badge>
-                    ) : null}
-                  </div>
+                  <PlayerIdentityCell
+                    name={identityLabel(row)}
+                    href={row.player_id ? `/all-players/${row.player_id}` : undefined}
+                    nameClassName="font-medium text-accent no-underline hover:brightness-110"
+                    playerId={row.steam_id64 ?? row.eos_id}
+                    extra={
+                      row.active_source_count > 0 ? (
+                        <Badge tone="crit">Активен в {row.active_source_count}</Badge>
+                      ) : null
+                    }
+                  />
                   <div className="flex items-center gap-2 text-xs text-ink-3">
-                    {row.steam_id64 ? <span className="font-mono">{row.steam_id64}</span> : null}
-                    {row.eos_id ? <span className="font-mono">{row.eos_id}</span> : null}
+                    {row.steam_id64 && row.eos_id ? (
+                      <span className="font-mono">{row.eos_id}</span>
+                    ) : null}
                     <Button
                       size="sm"
                       aria-expanded={expanded}
