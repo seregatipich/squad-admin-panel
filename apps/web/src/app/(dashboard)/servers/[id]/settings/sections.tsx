@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useId, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useState } from 'react';
 import { Select } from '@/components/ui';
 
 /** Разделы страницы настроек сервера (§2.B): «Опасная зона» — всегда последняя. */
@@ -210,5 +210,38 @@ export function HowItWorks({ summary, children }: { summary: ReactNode; children
         <div className="mt-1.5 space-y-1.5 text-sm text-ink-2">{children}</div>
       </details>
     </div>
+  );
+}
+
+/** Имя процесса, файла, команда, путь или право в тексте для админа — моноширинно (§1.2). */
+export function Code({ children }: { children: ReactNode }) {
+  return <code className="break-all rounded-ctl bg-raised px-1 font-mono">{children}</code>;
+}
+
+/**
+ * Технические имена внутри готовой фразы: воркеры (`worker-rcon`, `config-sync`), таймер
+ * `squad-config-push`, файлы `*.cfg` / `*.log`, `tail -F`, `AdminBan`, `authorized_keys`, пути `~/…`
+ * и права вида
+ * `config:edit`.
+ */
+const TECH_TOKEN =
+  /(worker-[a-z-]+|squad-config-push|[Cc]onfig-sync|tail -F|AdminBan|authorized_keys|~\/[\w./-]+|[\w*-]*\.(?:cfg|log)\b|\b[a-z_]+:[a-z_]+\b)/g;
+
+/**
+ * Фраза с техническими именами в `<code>` — текст тот же, меняется только оформление
+ * (как в «Источнике логов (SSH)»). Для подписей-атрибутов (`title`, `aria-label`) не годится:
+ * там остаётся строка.
+ */
+export function withCode(text: string): ReactNode {
+  const parts = text.split(TECH_TOKEN);
+  if (parts.length === 1) return text;
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: части одной неизменной строки
+      <Code key={index}>{part}</Code>
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: части одной неизменной строки
+      <Fragment key={index}>{part}</Fragment>
+    ),
   );
 }

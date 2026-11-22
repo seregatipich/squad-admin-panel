@@ -15,6 +15,7 @@ import {
 import { apiResult, describeHttpError } from '@/lib/api';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
+import { Code, withCode } from './sections';
 import { useUnsavedSection } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
@@ -51,11 +52,6 @@ function draftOf(data: LogSourceView): LogSourceDraft {
     log_path: data.log_path ?? LOG_SOURCE_DEFAULTS.log_path,
     enabled: data.enabled ?? true,
   };
-}
-
-/** Имя процесса, команда или путь в инструкции для админа — моноширинно (§1.2). */
-function Code({ children }: { children: string }) {
-  return <code className="break-all rounded-ctl bg-raised px-1 font-mono">{children}</code>;
 }
 
 /** Источник логов внешнего сервера (SSH-хвост SquadGame.log). Для контейнерного API отвечает 409, поэтому страница монтирует секцию только для `runtime === 'external'`. */
@@ -295,7 +291,9 @@ export function LogSourceSection({ serverId }: { serverId: string }) {
         body={
           logSourceConfirm === 'remove'
             ? 'Настройки SSH-источника и ключ панели будут удалены, сбор логов остановится.'
-            : 'Прежний ключ перестанет работать: доступ по уже добавленной строке в authorized_keys пропадёт, пока новый ключ не будет добавлен на хост.'
+            : withCode(
+                'Прежний ключ перестанет работать: доступ по уже добавленной строке в authorized_keys пропадёт, пока новый ключ не будет добавлен на хост.',
+              )
         }
         confirmLabel={
           logSourceConfirm === 'remove' ? 'Удалить источник' : 'Перевыпустить и сбросить доступ'
