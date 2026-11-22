@@ -208,10 +208,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Вебхуки — отдельная вкладка (§2.G); по умолчанию открыта «Бот». */
+function openWebhooksTab() {
+  fireEvent.click(screen.getByRole('tab', { name: /^Вебхуки/ }));
+}
+
 describe('Тест button', () => {
   it('renders one per webhook row and shows success after a 2xx response', async () => {
     vi.stubGlobal('fetch', mockFetch());
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
 
     const button = await screen.findByRole('button', { name: 'Тест' });
     fireEvent.click(button);
@@ -227,6 +233,7 @@ describe('Тест button', () => {
       }),
     );
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Тест' }));
 
@@ -238,6 +245,7 @@ describe('Тест button', () => {
     const fetchMock = mockFetch();
     vi.stubGlobal('fetch', fetchMock);
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
 
     fireEvent.click(await screen.findByRole('switch', { name: 'Включить вебхук «Выдан бан»' }));
 
@@ -262,6 +270,7 @@ describe('Тест button', () => {
       }),
     );
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
 
     const button = await screen.findByRole('button', { name: 'Тест' });
     fireEvent.click(button);
@@ -278,6 +287,7 @@ describe('Тест button', () => {
       }),
     );
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
 
     const button = await screen.findByRole('button', { name: 'Тест' });
     fireEvent.click(button);
@@ -412,6 +422,7 @@ describe('удаление вебхука', () => {
       }),
     );
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Удалить вебхук «Выдан бан»' }));
     const dialog = await screen.findByRole('dialog', { name: 'Удалить вебхук' });
@@ -436,6 +447,7 @@ describe('удаление вебхука', () => {
       }),
     );
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Удалить вебхук «Выдан бан»' }));
     const dialog = await screen.findByRole('dialog', { name: 'Удалить вебхук' });
@@ -473,6 +485,7 @@ describe('ошибки API на русском (#712)', () => {
       }),
     );
     render(<DiscordIntegrationPage />);
+    openWebhooksTab();
     fireEvent.click(await screen.findByRole('button', { name: 'Удалить вебхук «Выдан бан»' }));
     const dialog = await screen.findByRole('dialog', { name: 'Удалить вебхук' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить вебхук' }));
