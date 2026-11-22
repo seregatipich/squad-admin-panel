@@ -501,7 +501,7 @@ export default function AutomationPage() {
                           </span>
                           {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
                           <details className="mt-0.5 text-2xs text-ink-4">
-                            <summary className="cursor-pointer select-none pointer-coarse:py-3">
+                            <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
                               JSON
                             </summary>
                             <code className="break-all font-mono text-ink-3">

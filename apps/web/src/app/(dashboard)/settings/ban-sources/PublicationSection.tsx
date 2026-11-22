@@ -191,7 +191,7 @@ export function PublicationSection() {
             {SCOPE_OPTIONS.map((option) => (
               <label
                 key={option.value}
-                className="flex min-h-7 cursor-pointer items-center gap-2 text-[13px] text-ink"
+                className="flex min-h-7 cursor-pointer items-center gap-2 text-[13px] text-ink pointer-coarse:min-h-10"
               >
                 <input
                   type="radio"
@@ -202,7 +202,7 @@ export function PublicationSection() {
                     setScope(option.value);
                     setNotice(null);
                   }}
-                  className="size-3.5 shrink-0 accent-accent"
+                  className="size-3.5 shrink-0 accent-accent pointer-coarse:size-5"
                 />
                 <span>{option.label}</span>
               </label>
@@ -226,18 +226,18 @@ export function PublicationSection() {
         <label htmlFor={urlId} className="text-xs text-ink-2">
           Адрес списка для другого инстанса
         </label>
-        <InputGroup className="h-9 pointer-coarse:h-10">
+        <InputGroup className="h-9 pointer-coarse:h-11">
           <InputGroupInput
             id={urlId}
             readOnly
             value={banlistUrl}
-            className="font-mono text-xs"
+            className="font-mono text-xs pointer-coarse:h-10"
             onFocus={(event) => event.currentTarget.select()}
           />
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               variant="ghost"
-              className="h-7 px-2 text-xs pointer-coarse:h-9"
+              className="h-7 px-2 text-xs pointer-coarse:h-10"
               onClick={() => void copyBanlistUrl()}
             >
               {copied ? 'Скопировано' : 'Копировать'}

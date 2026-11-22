@@ -571,12 +571,12 @@ function NumberField(props: {
         </p>
       </div>
       {/* Узкое поле с единицей внутри (§1.5, ревью П5 W11): `InputGroup` + `InputGroupAddon`. */}
-      <InputGroup className="h-9 w-36 shrink-0 pointer-coarse:h-10">
+      <InputGroup className="h-9 w-36 shrink-0 pointer-coarse:h-11">
         <InputGroupInput
           id={id}
           type="number"
           min={0}
-          className="text-right tabular-nums"
+          className="text-right tabular-nums pointer-coarse:h-10"
           aria-describedby={hintId}
           disabled={props.disabled}
           value={props.value}
