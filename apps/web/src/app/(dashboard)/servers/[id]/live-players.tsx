@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { DirectMessageModal, type DirectMessageTarget } from '@/components/DirectMessageModal';
 import type { SquadMessageTarget } from '@/components/SquadMessageModal';
+import { BulkActionsBar } from '@/components/templates';
 import {
   Button,
   Card,
@@ -465,16 +466,17 @@ export const LivePlayers = memo(function LivePlayers({
       <Card padding="none" as="section">
         <CardHeader title="Игроки онлайн" />
 
-        {canBulk && bulkTargets.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raised px-4 py-2">
-            <span className="text-xs text-ink-2">Выбрано: {bulkTargets.length}</span>
+        {canBulk ? (
+          <BulkActionsBar
+            count={bulkTargets.length}
+            countLabel={`Выбрано: ${bulkTargets.length}`}
+            onClear={() => setSelected(new Set())}
+            clearLabel="Снять выделение"
+          >
             <Button size="sm" variant="primary" onClick={() => setBulkOpen(true)}>
               Массовое действие
             </Button>
-            <Button size="sm" onClick={() => setSelected(new Set())}>
-              Снять выделение
-            </Button>
-          </div>
+          </BulkActionsBar>
         ) : null}
 
         {err ? (
