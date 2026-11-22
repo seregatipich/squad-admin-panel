@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { ChartLegend } from '@/components/charts/ChartLegend';
 import { CHART_AXIS, CHART_BORDER, CHART_GRID, CHART_SURFACE } from '@/lib/chart-tokens';
 import { serverColor } from '@/lib/server-color';
 import { chartRows, type StatisticsSeries } from './helpers';
@@ -93,7 +94,7 @@ export function ModesDoughnut({ modes }: { modes: Array<{ mode: string; matches:
     <ResponsiveContainer width="100%" height={220}>
       <PieChart>
         <Pie data={slices} dataKey="matches" nameKey="mode" innerRadius={48} outerRadius={80} />
-        <Legend wrapperStyle={{ fontSize: 11 }} />
+        <Legend content={<ChartLegend />} />
         <Tooltip contentStyle={TOOLTIP_STYLE} />
       </PieChart>
     </ResponsiveContainer>
