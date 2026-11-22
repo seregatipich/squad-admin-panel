@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   CardBody,
-  CardHeader,
   CloseIcon,
   EmptyState,
   IconButton,
@@ -137,27 +136,15 @@ export function CompareOnlineView({
 
   return (
     <Card padding="none" as="section">
-      <CardHeader
-        title={
-          data
+      {/* Выбор второго игрока — в строке-шапке рядом с заголовком, а не отдельным полем в теле
+          (§2.C, P3-5): «A и [ найти второго игрока ] · Игрок B: … ✕ · ‹ › неделя». */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3">
+        <h2 className="min-w-0 truncate text-[13px] font-medium text-ink">
+          {data
             ? `${data.players[0].canonical_name} и ${data.players[1].canonical_name}`
-            : 'Второй игрок'
-        }
-        actions={
-          data && grid ? (
-            <>
-              <Button size="sm" onClick={() => setEndDay((prev) => prevWeekEndDay(prev))}>
-                Пред. неделя
-              </Button>
-              <Button size="sm" onClick={() => setEndDay((prev) => nextWeekEndDay(prev))}>
-                След. неделя
-              </Button>
-            </>
-          ) : undefined
-        }
-      />
-      <CardBody className="space-y-4">
-        <div className="max-w-sm">
+            : 'Второй игрок'}
+        </h2>
+        <div className="w-full sm:w-64">
           <PlayerSearchSelect
             placeholder="Найти второго игрока…"
             onSelect={(player) => {
@@ -169,22 +156,35 @@ export function CompareOnlineView({
               setOther(player);
             }}
           />
-          {pickError ? <p className="mt-2 text-xs text-crit">{pickError}</p> : null}
-          {other ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-2">
-              <span className="whitespace-nowrap">Игрок B:</span>
-              <Badge>{other.canonical_name}</Badge>
-              <SteamFriendCheck key={other.id} playerId={playerId} otherPlayerId={other.id} />
-              <IconButton
-                size="sm"
-                icon={<CloseIcon />}
-                label="Убрать второго игрока"
-                onClick={() => setOther(null)}
-              />
-            </div>
-          ) : null}
         </div>
-
+        {other ? (
+          <div className="flex min-w-0 items-center gap-2 text-xs text-ink-2">
+            <span className="whitespace-nowrap">Игрок B:</span>
+            <span className="min-w-0 truncate" title={other.canonical_name}>
+              <Badge>{other.canonical_name}</Badge>
+            </span>
+            <SteamFriendCheck key={other.id} playerId={playerId} otherPlayerId={other.id} />
+            <IconButton
+              size="sm"
+              icon={<CloseIcon />}
+              label="Убрать второго игрока"
+              onClick={() => setOther(null)}
+            />
+          </div>
+        ) : null}
+        {data && grid ? (
+          <div className="flex items-center gap-2 sm:ml-auto">
+            <Button size="sm" onClick={() => setEndDay((prev) => prevWeekEndDay(prev))}>
+              Пред. неделя
+            </Button>
+            <Button size="sm" onClick={() => setEndDay((prev) => nextWeekEndDay(prev))}>
+              След. неделя
+            </Button>
+          </div>
+        ) : null}
+        {pickError ? <p className="w-full text-xs text-crit">{pickError}</p> : null}
+      </div>
+      <CardBody className="space-y-4">
         {!other ? (
           <EmptyState
             title="Второй игрок не выбран"
