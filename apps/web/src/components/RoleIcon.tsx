@@ -22,14 +22,16 @@ function glyphFor(roleName: string): ComponentType<IconProps> | null {
 /**
  * Цвет роли в читаемый текст. Имя палитры (`red`, `amber`) берёт текстовый тон категориального
  * токена `--color-role-<name>-ink` (спека редизайна §1.10: та же светлота в обеих темах, AA на
- * всех поверхностях). Свой hex (`#…`) светлеет белым — тёмные сохранённые цвета («#8B008B») на
- * фоне панели остаются различимыми.
+ * всех поверхностях). Свой hex (`#…`) сохраняет оттенок и насыщенность, а светлоту получает по
+ * теме: L 0.86 в тёмной и L 0.40 в светлой (§1.10, ревью W16) — так и тёмные сохранённые цвета
+ * («#8B008B») различимы на тёмном фоне, и светлые не пропадают на белом. Тему выбирает
+ * `light-dark()` по `color-scheme`, который `globals.css` ставит каждой теме.
  */
 export function roleTextColor(color: string): { color: string } {
   if (isRoleColorPaletteName(color)) return { color: `var(--color-role-${color}-ink)` };
   const hex = roleColorToHex(color);
   return {
-    color: `color-mix(in srgb, ${hex} 65%, white)`,
+    color: `light-dark(oklch(from ${hex} 0.4 c h), oklch(from ${hex} 0.86 c h))`,
   };
 }
 
