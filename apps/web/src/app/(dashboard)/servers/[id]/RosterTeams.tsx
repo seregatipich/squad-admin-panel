@@ -44,6 +44,7 @@ import {
   type TeamColumn,
   teamLabel,
 } from './roster-format';
+import { PlayerRosterActionsMenu } from './roster-player-actions';
 import type { SquadActionRequest } from './SquadActionDialog';
 import { LeaderCrown, SquadCrown } from './squad-crown';
 
@@ -154,7 +155,9 @@ export function TeamRoster({
               ) : null}
               <TableHead>Игрок</TableHead>
               <TableHead className="w-20 text-right">На сервере</TableHead>
-              <TableHead className="w-40 text-right">Действия</TableHead>
+              <TableHead className="w-9">
+                <span className="sr-only">Действия</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -378,15 +381,12 @@ export function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
   return <>{formatTimeOnServer(firstSeenAt, now)}</>;
 }
 
+/** Рамка строки убрана: метки и нарушения читаются по бейджу и карточке. */
 export function rosterRowTint(
-  marks: readonly RosterMark[],
-  violationCount: number | null | undefined,
+  _marks: readonly RosterMark[],
+  _violationCount: number | null | undefined,
 ) {
-  return marks.length > 0
-    ? 'border-2 border-sky-400/80'
-    : (violationCount ?? 0) > 3
-      ? 'border-2 border-warn/80'
-      : '';
+  return '';
 }
 
 export function playerIdentityTitle(player: RosterPlayer): string {
@@ -470,7 +470,7 @@ export function PlayerIdentity({
   );
 }
 
-function KitBadge({ role, kit }: { role: string | null; kit: string | null }) {
+export function KitBadge({ role, kit }: { role: string | null; kit: string | null }) {
   const icon = kitIconSrc(role);
   if (icon) {
     return (
@@ -603,16 +603,24 @@ function RosterRow({
   marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }) {
   const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
-  // Рамка строки — чтение рисков с первого взгляда: синяя — уже стоит метка,
-  // жёлтая — накопилось больше трёх нарушений. При совпадении побеждает
-  // более весомый сигнал. `h-auto!` перекрывает плотную высоту таблицы, чтобы
-  // перенесённый ник не обрезался.
+  const [rowMenuOpen, setRowMenuOpen] = useState(false);
+  const hasRowMenu =
+    player.player_id !== null && (canChat || abilities.warn || abilities.kick || abilities.ban);
+  // `h-auto!` перекрывает плотную высоту таблицы, чтобы перенесённый ник не обрезался.
   const rowTint = rosterRowTint(marks, player.violation_count);
 
   return (
     <TableRow
       data-state={checked ? 'selected' : undefined}
       className={cn('group h-auto min-h-12', rowTint)}
+      onContextMenu={
+        hasRowMenu
+          ? (event) => {
+              event.preventDefault();
+              setRowMenuOpen(true);
+            }
+          : undefined
+      }
     >
       {canBulk ? (
         <TableCell>
@@ -630,15 +638,16 @@ function RosterRow({
         <TimeOnServer firstSeenAt={player.first_seen_at} />
       </TableCell>
       <TableCell className="text-right">
-        <div className="flex items-center justify-end gap-0.5 opacity-45 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-          <PlayerQuickActions
+        <div className="flex items-center justify-end gap-0.5">
+          <PlayerRosterActionsMenu
             player={player}
             serverId={serverId}
             serverName={serverName}
             canChat={canChat}
             abilities={abilities}
             onQuickAction={onQuickAction}
-            marks={marks}
+            open={rowMenuOpen}
+            onOpenChange={setRowMenuOpen}
           />
         </div>
       </TableCell>

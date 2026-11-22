@@ -1,7 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+} from 'react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDownIcon } from './icons';
@@ -55,6 +60,9 @@ export type MenuTrigger = {
   title?: string;
   onPointerEnter?: () => void;
   onFocus?: () => void;
+  /** Заменяет переключение меню по клику (ник в ростере открывает карточку). */
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onContextMenu?: (event: React.MouseEvent<HTMLButtonElement>) => void;
 };
 
 /** Разложенное дерево: у каждого выбираемого пункта — его место в порядке обхода. */
@@ -279,6 +287,7 @@ export function Menu({
     switch (event.key) {
       case 'Enter':
       case ' ':
+        if (trigger.onClick) return;
         // preventDefault гасит штатную активацию кнопки — иначе следом придёт
         // click и тут же вернёт меню в прежнее состояние.
         event.preventDefault();
@@ -460,7 +469,15 @@ export function Menu({
         style={trigger.style}
         onPointerEnter={trigger.onPointerEnter}
         onFocus={trigger.onFocus}
-        onClick={() => (open ? close(false) : openFrom('first'))}
+        onContextMenu={trigger.onContextMenu}
+        onClick={(event: ReactMouseEvent<HTMLButtonElement>) => {
+          if (trigger.onClick) {
+            trigger.onClick(event);
+            return;
+          }
+          if (open) close(false);
+          else openFrom('first');
+        }}
         onKeyDown={onTriggerKeyDown}
         className={
           isBare

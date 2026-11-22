@@ -93,7 +93,6 @@ describe('LivePlayers heavy dialogs', () => {
     expect(evaluated.card).toHaveBeenCalledTimes(1);
 
     fireEvent.click(name);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
     expect(await screen.findByText('карточка Leader')).toBeInTheDocument();
     expect(evaluated.quick).not.toHaveBeenCalled();
     expect(evaluated.bulk).not.toHaveBeenCalled();

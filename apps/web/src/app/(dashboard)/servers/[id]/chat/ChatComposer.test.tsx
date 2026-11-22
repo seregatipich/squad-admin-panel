@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BroadcastComposer } from './BroadcastComposer';
+import { ChatComposer } from './ChatComposer';
 
 const TEST_TIMEOUT_MS = 15_000;
 
@@ -59,15 +59,20 @@ function mockFetch(
     if (url.includes('/broadcast')) {
       return overrides.broadcast
         ? overrides.broadcast()
-        : Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
+        : Promise.resolve(
+            new Response(JSON.stringify({ ok: true, request_id: 'req-1' }), { status: 200 }),
+          );
     }
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
 }
 
-/** Окно подтверждения — единственный диалог на экране. */
 function confirmDialog(): HTMLElement {
   return screen.getByRole('dialog', { name: 'Отправить объявление' });
+}
+
+function sendButton(): HTMLElement {
+  return screen.getByRole('button', { name: 'Отправить объявление' });
 }
 
 beforeEach(() => {
@@ -79,66 +84,49 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('BroadcastComposer', () => {
+describe('ChatComposer', () => {
   it('renders nothing without the chat permission', () => {
     const { container } = render(
-      <BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={false} />,
+      <ChatComposer serverId="srv-1" serverName="Alpha" canChat={false} onSent={vi.fn()} />,
     );
     expect(container).toBeEmptyDOMElement();
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it(
-    'shows the plain success text when the game reply is unconfirmed, the UI reports rejections only',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({
-          broadcast: () =>
-            Promise.resolve(
-              new Response(JSON.stringify({ ok: true, outcome: 'unconfirmed' }), { status: 200 }),
-            ),
-        }),
-      );
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
-      fireEvent.change(await screen.findByPlaceholderText(/текст объявления/i), {
-        target: { value: 'Server restarting soon' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-      fireEvent.click(
-        within(confirmDialog()).getByRole('button', { name: 'Отправить объявление' }),
-      );
-
-      expect(await screen.findByText('Объявление отправлено')).toBeInTheDocument();
-      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
     'disables send while the message is shorter than 2 characters',
     async () => {
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
       const input = await screen.findByPlaceholderText(/текст объявления/i);
-      const send = screen.getByRole('button', { name: 'Отправить' });
-      expect(send).toBeDisabled();
-
+      expect(sendButton()).toBeDisabled();
       fireEvent.change(input, { target: { value: 'a' } });
-      expect(send).toBeDisabled();
-
+      expect(sendButton()).toBeDisabled();
       fireEvent.change(input, { target: { value: 'ab' } });
-      expect(send).toBeEnabled();
+      expect(sendButton()).toBeEnabled();
     },
     TEST_TIMEOUT_MS,
   );
 
   it(
-    'asks for confirmation in a dialog and posts the broadcast on confirm',
+    'caps the field at 300 characters',
     async () => {
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
+      const input = await screen.findByPlaceholderText(/текст объявления/i);
+      fireEvent.change(input, { target: { value: 'я'.repeat(301) } });
+      expect(input).toHaveValue('я'.repeat(300));
+      expect(screen.getByText('300/300')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'Enter asks for confirmation, posts the broadcast and reports the sent line',
+    async () => {
+      const onSent = vi.fn();
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={onSent} />);
       const input = await screen.findByPlaceholderText(/текст объявления/i);
       fireEvent.change(input, { target: { value: 'Server restarting soon' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.keyDown(input, { key: 'Enter' });
 
       const dialog = confirmDialog();
       expect(within(dialog).getByText(/Server restarting soon/)).toBeInTheDocument();
@@ -155,7 +143,9 @@ describe('BroadcastComposer', () => {
           }),
         );
       });
-      await screen.findByText(/отправлено/i);
+      expect(await screen.findByText('Объявление отправлено')).toBeInTheDocument();
+      expect(onSent).toHaveBeenCalledWith('Server restarting soon', 'req-1');
+      expect(input).toHaveValue('');
     },
     TEST_TIMEOUT_MS,
   );
@@ -163,14 +153,13 @@ describe('BroadcastComposer', () => {
   it(
     'does not send when the confirmation is cancelled',
     async () => {
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
       const input = await screen.findByPlaceholderText(/текст объявления/i);
       fireEvent.change(input, { target: { value: 'Server restarting soon' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-
-      const dialog = confirmDialog();
-      fireEvent.click(within(dialog).getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement);
-
+      fireEvent.click(sendButton());
+      fireEvent.click(
+        within(confirmDialog()).getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement,
+      );
       await waitFor(() => {
         expect(
           screen.queryByRole('dialog', { name: 'Отправить объявление' }),
@@ -184,12 +173,12 @@ describe('BroadcastComposer', () => {
   it(
     'lets the operator pick a template to fill the message',
     async () => {
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
       fireEvent.click(await screen.findByRole('button', { name: /шаблоны/i }));
       fireEvent.click(await screen.findByText('Разминка'));
-
-      const input = await screen.findByPlaceholderText(/текст объявления/i);
-      expect(input).toHaveValue('Всем привет, разминка через 5 минут');
+      expect(await screen.findByPlaceholderText(/текст объявления/i)).toHaveValue(
+        'Всем привет, разминка через 5 минут',
+      );
     },
     TEST_TIMEOUT_MS,
   );
@@ -197,12 +186,11 @@ describe('BroadcastComposer', () => {
   it(
     'fills the server name into a template and hides player-addressed templates',
     async () => {
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
       fireEvent.click(await screen.findByRole('button', { name: /шаблоны/i }));
       await screen.findByText('Добро пожаловать');
       expect(screen.queryByText('Личное предупреждение')).not.toBeInTheDocument();
       fireEvent.click(screen.getByText('Добро пожаловать'));
-
       expect(await screen.findByPlaceholderText(/текст объявления/i)).toHaveValue(
         'Добро пожаловать на Alpha',
       );
@@ -214,11 +202,9 @@ describe('BroadcastComposer', () => {
     'explains why no template fits when every template is player-addressed',
     async () => {
       vi.stubGlobal('fetch', mockFetch({ templates: PLAYER_ONLY_TEMPLATES }));
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
       fireEvent.click(await screen.findByRole('button', { name: /шаблоны/i }));
-
       expect(await screen.findByText(/ни один из шаблонов не подходит/i)).toBeInTheDocument();
-      expect(screen.queryByText('Нет доступных шаблонов.')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -227,7 +213,7 @@ describe('BroadcastComposer', () => {
     'shows no templates button when no template is enabled',
     async () => {
       vi.stubGlobal('fetch', mockFetch({ templates: [] }));
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
       await screen.findByPlaceholderText(/текст объявления/i);
       expect(screen.queryByRole('button', { name: /шаблоны/i })).not.toBeInTheDocument();
     },
@@ -246,15 +232,14 @@ describe('BroadcastComposer', () => {
             ),
         }),
       );
-      render(<BroadcastComposer serverId="srv-1" serverName="Alpha" canChat={true} />);
+      render(<ChatComposer serverId="srv-1" serverName="Alpha" canChat onSent={vi.fn()} />);
       fireEvent.change(await screen.findByPlaceholderText(/текст объявления/i), {
         target: { value: 'Server restarting soon' },
       });
-      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+      fireEvent.click(sendButton());
       fireEvent.click(
         within(confirmDialog()).getByRole('button', { name: 'Отправить объявление' }),
       );
-
       expect(
         await screen.findByText('Не удалось доставить объявление на сервер'),
       ).toBeInTheDocument();

@@ -33,9 +33,7 @@ test.describe('server detail live refresh', () => {
       await expect.poll(() => polls, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
       await expect(page.getByText(/обновлено \d+с назад/)).toHaveCount(0);
 
-      // Подключение RCON подписано словом рядом с точкой — на него и опираемся,
-      // а не на класс заливки.
-      await expect(page.getByText('подключён').first()).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Игроки онлайн' })).toBeVisible();
     } finally {
       await teardownOwner(seed.uid);
     }

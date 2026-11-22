@@ -5,6 +5,7 @@ import { FactionFlag } from '@/components/FactionFlag';
 import { Badge, SearchField, SegmentedControl } from '@/components/ui';
 import type { RosterMark } from '../../live-players';
 import {
+  KitBadge,
   PlayerMarks,
   type RosterRowsProps,
   type RosterTeam,
@@ -193,7 +194,7 @@ function PlayerLine({
   onOpen: () => void;
 }) {
   const tint = rosterRowTint(marks, player.violation_count);
-  const role = kitLabel(player.role);
+  const kit = kitLabel(player.role);
   return (
     <li className={`border-b border-line last:border-b-0 ${tint}`}>
       <button
@@ -208,11 +209,7 @@ function PlayerLine({
         ) : (
           <span className="w-4 shrink-0" />
         )}
-        {role ? (
-          <span className="w-9 shrink-0 truncate text-2xs text-ink-3" title={role}>
-            {role}
-          </span>
-        ) : null}
+        <KitBadge role={player.role} kit={kit} />
         <span
           className="min-w-0 flex-1 truncate text-sm font-medium text-ink"
           style={player.panel_role ? { color: player.panel_role.color } : undefined}

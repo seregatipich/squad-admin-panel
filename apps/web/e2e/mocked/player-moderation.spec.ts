@@ -31,13 +31,11 @@ const APPLIED = {
 };
 
 /**
- * Opens the player card the way a user with a clipboard does: the nickname opens
- * a menu, and its «Открыть карточку» item opens the card. Asserts the card is up
+ * Opens the player card by clicking the roster nickname. Asserts the card is up
  * so a UI drift fails here in seconds instead of as a 120 s locator timeout.
  */
 async function openPlayerCard(page: Page) {
   await page.getByRole('button', { name: PLAYER_NAME, exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Открыть карточку' }).click();
   await expect(page.getByRole('button', { name: 'Кикнуть', exact: true })).toBeVisible();
 }
 
@@ -157,61 +155,12 @@ test.describe('kick and ban from the player card (mocked API)', () => {
   });
 });
 
-test.describe('roster nickname menu (mocked API)', () => {
-  test.use({ permissions: ['clipboard-read', 'clipboard-write'] });
-
-  test('с клавиатуры: Enter открывает меню из трёх пунктов, Enter на первом копирует EOS ID и возвращает фокус', async ({
-    panel,
-  }) => {
-    const { page } = panel;
-    await openRoster(panel);
-
-    const nickname = page.getByRole('button', { name: PLAYER_NAME, exact: true });
-    await nickname.focus();
-    await page.keyboard.press('Enter');
-
-    const menu = page.getByRole('menu', { name: PLAYER_NAME });
-    await expect(menu.getByRole('menuitem')).toHaveText([
-      'Скопировать EOS ID',
-      'Скопировать Steam ID',
-      'Открыть карточку',
-    ]);
-    await expect(menu.getByRole('menuitem', { name: 'Скопировать EOS ID' })).toBeFocused();
-
-    await page.keyboard.press('Enter');
-
-    await expect(menu).toBeHidden();
-    await expect(page.getByRole('status').filter({ hasText: 'EOS ID скопирован' })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      ROSTER.players[0]?.eos_id,
-    );
-    await expect(nickname).toBeFocused();
-  });
-
-  test('Steam ID копируется вторым пунктом меню', async ({ panel }) => {
+test.describe('roster nickname (mocked API)', () => {
+  test('ник открывает карточку по клику, без выпадающего меню', async ({ panel }) => {
     const { page } = panel;
     await openRoster(panel);
 
     await page.getByRole('button', { name: PLAYER_NAME, exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Скопировать Steam ID' }).click();
-
-    await expect(page.getByRole('status').filter({ hasText: 'Steam ID скопирован' })).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      ROSTER.players[0]?.steam_id64,
-    );
-  });
-});
-
-test.describe('roster nickname without a clipboard (mocked API)', () => {
-  test('ник открывает карточку сразу, без меню', async ({ panel }) => {
-    const { page } = panel;
-    await page.addInitScript(() => {
-      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-    });
-    await openRoster(panel);
-
-    await page.getByRole('button', { name: PLAYER_NAME, exact: true }).click();
-
     await expect(page.getByRole('button', { name: 'Кикнуть', exact: true })).toBeVisible();
     await expect(page.getByRole('menu')).toHaveCount(0);
   });

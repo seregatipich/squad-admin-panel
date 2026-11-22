@@ -1,26 +1,25 @@
 'use client';
-import { use, useState } from 'react';
+import { use, useMemo, useState } from 'react';
+import { RelativeTime } from '@/app/(dashboard)/dashboard/RelativeTime';
 import {
+  ArchiveIcon,
   Badge,
   Button,
   ButtonLink,
   Card,
   CardHeader,
-  DateTime,
   EmptyState,
+  formatAbsolute,
   GroupedList,
   GroupedRow,
   InlineBanner,
   Modal,
   PageContainer,
   PageHeader,
+  SearchField,
   Skeleton,
-  Table,
-  TableBody,
-  TableHead,
-  TableRow,
-  Td,
-  Th,
+  StatTile,
+  StatusDot,
 } from '@/components/ui';
 import { apiFetch, describeHttpError } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -72,6 +71,13 @@ interface BackupContent {
   message: string | null;
 }
 
+const PORT_FIELDS: ReadonlyArray<readonly [keyof ArchiveSettings, string]> = [
+  ['game_port', 'Игровой порт'],
+  ['query_port', 'Порт запросов'],
+  ['beacon_port', 'Порт маяка'],
+  ['rcon_port', 'Порт RCON'],
+];
+
 export default function ArchiveDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const archive = useApiResource<ArchiveDetail>(`/api/v1/servers/archive/${id}`);
@@ -80,6 +86,7 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
   const [fileErr, setFileErr] = useState<string | null>(null);
   const [openFile, setOpenFile] = useState<BackupContent | null>(null);
   const [loadingFile, setLoadingFile] = useState<string | null>(null);
+  const [fileQuery, setFileQuery] = useState('');
 
   async function viewFile(filename: string) {
     setLoadingFile(filename);
@@ -99,21 +106,55 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
   const server = data?.server;
   const settings = data?.settings ?? null;
   const backups = data?.backups ?? [];
+  const hasBackupMarker = Boolean(server?.deletion_backup_marker_id);
+  const filteredBackups = useMemo(() => {
+    const needle = fileQuery.trim().toLowerCase();
+    if (!needle) return backups;
+    return backups.filter(
+      (row) =>
+        row.filename.toLowerCase().includes(needle) ||
+        (row.message ?? '').toLowerCase().includes(needle),
+    );
+  }, [backups, fileQuery]);
+
+  const fileSearch =
+    backups.length > 3 ? (
+      <SearchField
+        value={fileQuery}
+        onCommit={setFileQuery}
+        label="Поиск по файлам бэкапа"
+        placeholder="Имя файла или сообщение…"
+        clearLabel="Очистить поиск файлов"
+      />
+    ) : null;
 
   return (
     <PageContainer width="wide">
       <PageHeader
         title={server ? server.display_name : 'Сервер из архива'}
+        subtitle={
+          server
+            ? 'Снимок настроек и бэкап конфигов на момент удаления.'
+            : 'Загружается запись архива…'
+        }
         backHref="/servers/archive"
         backLabel="К архиву"
-        status={<Badge>В архиве</Badge>}
+        status={
+          server ? (
+            <Badge tone={hasBackupMarker ? 'good' : 'warn'}>
+              {hasBackupMarker ? 'есть бэкап' : 'без бэкапа'}
+            </Badge>
+          ) : undefined
+        }
         meta={
           server ? (
             <>
-              <span className="font-mono">{server.id}</span>
+              <span className="font-mono">{server.slug}</span>
               <span>
-                Удалён <DateTime value={server.deleted_at} />
-                {server.deleted_by_steam_id64 ? ` · ${server.deleted_by_steam_id64}` : ''}
+                Удалён <RelativeTime ts={server.deleted_at} />
+                {server.deleted_by_steam_id64
+                  ? ` · ${server.deleted_by_steam_id64}`
+                  : ' · системой'}
               </span>
             </>
           ) : undefined
@@ -146,72 +187,204 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
 
       {fileErr && <InlineBanner tone="crit" title={fileErr} />}
 
+      {data ? (
+        <InlineBanner
+          tone="info"
+          title="Восстановление — это новый сервер"
+          description="Мастер создаёт отдельную запись со статусом «ожидает», подставляет сохранённые порты и накладывает файлы из этого бэкапа. License.cfg и Rcon.cfg заново задаются при установке."
+        />
+      ) : null}
+
+      {data ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatTile size="sm" label="Файлов в бэкапе" value={backups.length} tone="accent" />
+          <StatTile
+            size="sm"
+            label="Игровой порт"
+            value={settings?.game_port ?? '—'}
+            tone="neutral"
+          />
+          <StatTile size="sm" label="Слотов" value={settings?.max_players ?? '—'} tone="good" />
+          <StatTile size="sm" label="Тикрейт" value={settings?.tickrate ?? '—'} tone="neutral" />
+        </div>
+      ) : null}
+
       {!data ? (
         err ? null : (
-          <Skeleton variant="card" count={2} label="Загружается запись архива" />
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Skeleton variant="card" count={1} label="Загружается запись архива" />
+            <Skeleton variant="card" count={1} />
+          </div>
         )
       ) : (
-        <>
-          <GroupedList title="Параметры">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <GroupedList title="Об архиве">
             <GroupedRow label="Идентификатор" control={<Value>{server?.slug}</Value>} />
+            <GroupedRow label="UUID" control={<Value className="break-all">{server?.id}</Value>} />
+            <GroupedRow
+              label="Удалён"
+              control={
+                server?.deleted_at ? (
+                  <Value title={formatAbsolute(server.deleted_at) ?? undefined}>
+                    <RelativeTime ts={server.deleted_at} />
+                  </Value>
+                ) : (
+                  <Value>—</Value>
+                )
+              }
+            />
+            <GroupedRow
+              label="Кто удалил"
+              control={
+                <Value>
+                  {server?.deleted_by_steam_id64 ?? 'система или запись не сохранилась'}
+                </Value>
+              }
+            />
+            <GroupedRow
+              label="Теги"
+              control={
+                server?.tags?.length ? (
+                  <span className="flex flex-wrap gap-1">
+                    {server.tags.map((tag) => (
+                      <Badge key={tag} size="sm">
+                        {tag}
+                      </Badge>
+                    ))}
+                  </span>
+                ) : (
+                  <Value>—</Value>
+                )
+              }
+            />
+            {server?.description ? (
+              <GroupedRow
+                label="Описание"
+                control={<span className="text-sm text-ink-2">{server.description}</span>}
+              />
+            ) : null}
             {settings ? (
-              <>
-                <GroupedRow label="Порт Game" control={<Value>{settings.game_port}</Value>} />
-                <GroupedRow label="Порт Query" control={<Value>{settings.query_port}</Value>} />
-                <GroupedRow label="Порт Beacon" control={<Value>{settings.beacon_port}</Value>} />
-                <GroupedRow label="Порт RCON" control={<Value>{settings.rcon_port}</Value>} />
-                <GroupedRow label="Макс. игроков" control={<Value>{settings.max_players}</Value>} />
-                <GroupedRow label="Тикрейт" control={<Value>{settings.tickrate}</Value>} />
-              </>
+              <GroupedRow label="Путь установки" control={<Value>{settings.install_path}</Value>} />
             ) : (
               <GroupedRow label="Настройки не сохранились" />
             )}
           </GroupedList>
 
-          <Card padding="none" as="section">
-            <CardHeader title="Бэкап конфигов" count={backups.length} />
-            {backups.length === 0 ? (
-              <EmptyState
-                title="Бэкап пуст"
-                description="Конфиги не сохранились перед удалением сервера."
-              />
+          <GroupedList title="Сеть и слоты">
+            {settings ? (
+              <>
+                {PORT_FIELDS.map(([key, label]) => (
+                  <GroupedRow key={key} label={label} control={<Value>{settings[key]}</Value>} />
+                ))}
+                <GroupedRow
+                  label="Максимум игроков"
+                  control={<Value>{settings.max_players}</Value>}
+                />
+                <GroupedRow label="Тикрейт" control={<Value>{settings.tickrate}</Value>} />
+                <GroupedRow
+                  label="Multihome"
+                  control={<Value>{settings.multihome ?? '—'}</Value>}
+                />
+                <GroupedRow
+                  label="Маркер бэкапа"
+                  control={
+                    <StatusDot
+                      state={hasBackupMarker ? 'good' : 'idle'}
+                      label={
+                        hasBackupMarker
+                          ? 'Бэкап конфигов сохранён перед удалением'
+                          : 'Маркер бэкапа отсутствует'
+                      }
+                      size="sm"
+                    />
+                  }
+                />
+              </>
             ) : (
-              <Table ariaLabel="Файлы конфигов из бэкапа">
-                <TableHead>
-                  <tr>
-                    <Th>Файл</Th>
-                    <Th>SHA-256</Th>
-                    <Th>Сообщение</Th>
-                    <Th>Сохранён</Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {backups.map((b) => (
-                    <TableRow key={b.id}>
-                      <Td>
-                        <Button
-                          variant="plain"
-                          size="sm"
-                          className="font-mono"
-                          loading={loadingFile === b.filename}
-                          onClick={() => viewFile(b.filename)}
-                        >
-                          {b.filename}
-                        </Button>
-                      </Td>
-                      <Td className="font-mono text-2xs text-ink-3">{b.sha256_hex.slice(0, 12)}</Td>
-                      <Td className="text-xs text-ink-2">{b.message ?? '—'}</Td>
-                      <Td className="text-xs text-ink-3">
-                        <DateTime value={b.created_at} />
-                      </Td>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <GroupedRow label="Снимок портов недоступен" />
             )}
-          </Card>
-        </>
+          </GroupedList>
+        </div>
       )}
+
+      {data ? (
+        <Card padding="none" as="section">
+          <CardHeader title="Бэкап конфигов" count={backups.length} />
+          {backups.length === 0 ? (
+            <EmptyState
+              title="Бэкап пуст"
+              description="Конфиги не сохранились перед удалением сервера. Восстановление перенесёт только метаданные и порты."
+            />
+          ) : (
+            <>
+              {fileSearch ? (
+                <div className="border-b border-line px-4 py-3">{fileSearch}</div>
+              ) : null}
+              {filteredBackups.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    variant="filtered"
+                    title="Файлов не найдено"
+                    description="По запросу нет совпадений среди файлов бэкапа."
+                    action={<Button onClick={() => setFileQuery('')}>Сбросить поиск</Button>}
+                  />
+                </div>
+              ) : (
+                <ul
+                  className="overflow-hidden rounded-b-card border-t border-line"
+                  aria-label="Файлы конфигов из бэкапа"
+                >
+                  {filteredBackups.map((row) => (
+                    <li
+                      key={row.id}
+                      className="border-b border-line transition-colors last:border-b-0 hover:bg-raised/40"
+                    >
+                      <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          <span className="grid size-10 shrink-0 place-items-center rounded-ctl bg-indigo-500/15 text-indigo-300">
+                            <ArchiveIcon className="size-4" aria-hidden />
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <Button
+                              variant="plain"
+                              size="sm"
+                              className="h-auto justify-start p-0 font-mono text-sm"
+                              loading={loadingFile === row.filename}
+                              onClick={() => viewFile(row.filename)}
+                            >
+                              {row.filename}
+                            </Button>
+                            <p className="text-2xs text-ink-3">
+                              SHA-256 {row.sha256_hex.slice(0, 12)}…
+                              {row.message ? ` · ${row.message}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center justify-between gap-3 text-xs text-ink-3 sm:flex-col sm:items-end">
+                          <time
+                            dateTime={row.created_at}
+                            title={formatAbsolute(row.created_at) ?? ''}
+                          >
+                            {formatAbsolute(row.created_at) ?? '—'}
+                          </time>
+                          <Button
+                            size="sm"
+                            variant="plain"
+                            loading={loadingFile === row.filename}
+                            onClick={() => viewFile(row.filename)}
+                          >
+                            Открыть
+                          </Button>
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </Card>
+      ) : null}
 
       <Modal
         open={openFile !== null}
@@ -228,7 +401,18 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
   );
 }
 
-/** Правая часть строки параметров: значение набирается моноширинным. */
-function Value({ children }: { children: React.ReactNode }) {
-  return <span className="font-mono text-xs text-ink-2">{children}</span>;
+function Value({
+  children,
+  className,
+  title,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <span className={`font-mono text-xs text-ink-2 ${className ?? ''}`} title={title}>
+      {children}
+    </span>
+  );
 }

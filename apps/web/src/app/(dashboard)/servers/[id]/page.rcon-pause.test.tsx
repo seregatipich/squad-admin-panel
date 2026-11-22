@@ -10,7 +10,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 vi.mock('@/components/AdminsCfgDriftBanner', () => ({ AdminsCfgDriftBanner: () => null }));
-vi.mock('@/components/BroadcastComposer', () => ({ BroadcastComposer: () => null }));
 vi.mock('@/components/LogConsole', () => ({ LogConsole: () => null }));
 vi.mock('@/components/ServerLogFiles', () => ({ ServerLogFiles: () => null }));
 vi.mock('./ChatPanel', () => ({ ChatPanel: () => <section aria-label="Чат сервера" /> }));

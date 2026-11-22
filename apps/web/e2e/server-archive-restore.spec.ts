@@ -86,10 +86,10 @@ test.describe('servers archive page (mocked)', () => {
     });
     await ownerPage.goto('/servers/archive');
     await expect(ownerPage.locator('h1')).toContainText('Архив серверов');
-    await expect(ownerPage.locator('text=Нет удалённых серверов')).toBeVisible();
+    await expect(ownerPage.locator('text=Удалённых серверов нет')).toBeVisible();
   });
 
-  test('populated list renders table with rows', async ({ ownerPage }) => {
+  test('populated list renders card rows', async ({ ownerPage }) => {
     await ownerPage.route('**/api/v1/servers/archive', async (route) => {
       await route.fulfill({
         status: 200,
@@ -98,9 +98,15 @@ test.describe('servers archive page (mocked)', () => {
       });
     });
     await ownerPage.goto('/servers/archive');
-    await expect(ownerPage.locator('table')).toContainText('Archived Squad #1');
-    await expect(ownerPage.locator('table')).toContainText('archived-1');
-    await expect(ownerPage.locator('table')).toContainText('76561199001234567');
+    await expect(ownerPage.getByRole('list', { name: 'Архив серверов' })).toContainText(
+      'Archived Squad #1',
+    );
+    await expect(ownerPage.getByRole('list', { name: 'Архив серверов' })).toContainText(
+      'archived-1',
+    );
+    await expect(ownerPage.getByRole('list', { name: 'Архив серверов' })).toContainText(
+      '76561199001234567',
+    );
   });
 
   test('detail page lists backup files and opens content on click', async ({ ownerPage }) => {
@@ -124,8 +130,9 @@ test.describe('servers archive page (mocked)', () => {
 
     await ownerPage.goto(`/servers/archive/${ARCHIVE_ID}`);
     await expect(ownerPage.locator('h1')).toContainText('Archived Squad #1');
-    await expect(ownerPage.locator('table')).toContainText('Server.cfg');
-    await expect(ownerPage.locator('table')).toContainText('Admins.cfg');
+    const backupList = ownerPage.getByRole('list', { name: 'Файлы конфигов из бэкапа' });
+    await expect(backupList).toContainText('Server.cfg');
+    await expect(backupList).toContainText('Admins.cfg');
 
     await ownerPage.getByRole('button', { name: 'Server.cfg' }).click();
     await expect(ownerPage.locator('[role="dialog"]')).toBeVisible();
