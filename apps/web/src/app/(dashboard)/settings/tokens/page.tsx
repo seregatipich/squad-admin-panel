@@ -11,6 +11,7 @@ import {
   EmptyState,
   FieldRow,
   InlineBanner,
+  KeyIcon,
   PageHeader,
   SkeletonTable,
   Table,
@@ -282,8 +283,17 @@ export default function TokensPage() {
           </div>
         ) : tokens.length === 0 ? (
           <EmptyState
+            icon={<KeyIcon />}
             title="Токенов пока нет"
             description="Создайте токен выше, чтобы скрипт или интеграция могли обращаться к API."
+            action={
+              canCreate ? (
+                // §1.6: пустое состояние ведёт к действию — к полю «Имя» формы выше (ревью W10).
+                <Button size="sm" onClick={() => document.getElementById(nameInputId)?.focus()}>
+                  Новый токен
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           <Table ariaLabel="API-токены">
