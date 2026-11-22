@@ -543,7 +543,10 @@ function Crumb({ crumb, page }: { crumb: ShellCrumb; page: boolean }) {
   return (
     <BreadcrumbItem className={page ? 'min-w-0 max-w-56 shrink-0' : 'min-w-0 max-w-56 shrink'}>
       {crumb.href ? (
-        <BreadcrumbLink className="truncate" render={<Link href={crumb.href} />}>
+        <BreadcrumbLink
+          className="truncate pointer-coarse:-my-2.5 pointer-coarse:py-2.5"
+          render={<Link href={crumb.href} />}
+        >
           {crumb.label}
         </BreadcrumbLink>
       ) : page ? (
@@ -603,7 +606,7 @@ function ShellWordmark() {
     <Link
       href="/dashboard"
       aria-label="Squad"
-      className="-mx-1 flex h-8 shrink-0 items-center gap-2 rounded-md px-1 text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      className="-mx-1 flex h-8 shrink-0 items-center gap-2 rounded-md px-1 text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-10"
     >
       <span
         aria-hidden
