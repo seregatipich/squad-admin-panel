@@ -656,6 +656,7 @@ export function UsersBrowser() {
       {canManage && phone ? (
         <Button
           variant="primary"
+          data-slot="fab"
           onClick={() => setAssign({ player: null })}
           className="fixed right-4 bottom-[calc(var(--bottom-nav-h,0px)+env(safe-area-inset-bottom)+1rem)] z-30 h-11 rounded-full px-5 shadow-lg"
         >

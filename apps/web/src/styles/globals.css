@@ -785,3 +785,10 @@ html:not(.dark) {
 body:has([data-slot="bottom-nav"]) {
   --toast-offset: calc(56px + env(safe-area-inset-bottom));
 }
+/* Плавающая кнопка действия (FAB, 44px + отступ 16px) — тост встаёт над ней, а не на неё (ревью Н2). */
+body:has([data-slot="fab"]) {
+  --toast-offset: calc(56px + env(safe-area-inset-bottom) + 60px);
+}
+body:has([data-slot="fab"]):not(:has([data-slot="bottom-nav"])) {
+  --toast-offset: calc(env(safe-area-inset-bottom) + 60px);
+}
