@@ -2,27 +2,22 @@
 
 import Link from 'next/link';
 import { useCallback, useId, useMemo, useState } from 'react';
-import { LoadMoreFooter } from '@/components/ListControls';
+import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import { LocalTime } from '@/components/LocalTime';
 import { RoleColorDot } from '@/components/RoleColorDot';
+import { FeedAvatar, FeedCard } from '@/components/templates';
 import {
+  Badge,
   Button,
-  Card,
-  Checkbox,
+  DateField,
   EmptyState,
   InlineBanner,
   PageContainer,
   PageHeader,
   SearchField,
+  SegmentedControl,
   Select,
   SkeletonTable,
-  Table,
-  TableBody,
-  TableHead,
-  TableRow,
-  Td,
-  TextInput,
-  Th,
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
@@ -117,9 +112,7 @@ export default function NotesFeedPage() {
   const [dateTo, setDateTo] = useState('');
   const [includeDeleted, setIncludeDeleted] = useState(false);
 
-  const authorId = useId();
-  const fromId = useId();
-  const toId = useId();
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const filters = useMemo(
     () => ({ q, player, author, dateFrom, dateTo, includeDeleted }),
@@ -199,6 +192,21 @@ export default function NotesFeedPage() {
     setIncludeDeleted(false);
   }
 
+  function applyFilters(partial: Partial<NotesFilters>) {
+    if (partial.player !== undefined) setPlayer(partial.player);
+    if (partial.author !== undefined) setAuthor(partial.author);
+    if (partial.dateFrom !== undefined) setDateFrom(partial.dateFrom);
+    if (partial.dateTo !== undefined) setDateTo(partial.dateTo);
+    if (partial.includeDeleted !== undefined) setIncludeDeleted(partial.includeDeleted);
+  }
+
+  const activeFilterCount = [
+    player.trim() !== '',
+    author !== '',
+    dateFrom !== '' || dateTo !== '',
+    includeDeleted,
+  ].filter(Boolean).length;
+
   const resetProps: ToolbarProps = filtersApplied
     ? { onReset: resetFilters, resetLabel: 'Сбросить фильтр' }
     : {};
@@ -207,7 +215,16 @@ export default function NotesFeedPage() {
     <PageContainer width="wide">
       <PageHeader
         title="Заметки"
-        subtitle="Кросс-игровая лента заметок админов по всем игрокам: накопленное знание о игроках и подотчётность стаффа."
+        subtitle="Заметки персонала об игроках: накопленное знание об игроках и подотчётность стаффа."
+        actions={
+          <Button
+            onClick={() => void exportCsv()}
+            loading={exporting}
+            title={`Экспорт CSV: не более ${EXPORT_MAX_ROWS.toLocaleString('ru-RU')} заметок`}
+          >
+            Экспорт CSV
+          </Button>
+        }
       />
 
       {error ? (
@@ -229,101 +246,64 @@ export default function NotesFeedPage() {
             value={q}
             onCommit={setQ}
             label="Поиск по тексту"
-            placeholder="фрагмент заметки"
+            placeholder="Фрагмент заметки"
             clearLabel="Очистить поиск"
           />
         }
         filters={
           <>
-            <span className="w-44">
-              <SearchField
-                value={player}
-                onCommit={setPlayer}
-                label="Игрок"
-                placeholder="ник (с учётом истории)"
-                clearLabel="Очистить фильтр по игроку"
+            <span className="contents max-sm:hidden">
+              <NotesFilterFields
+                player={player}
+                author={author}
+                authors={authors}
+                dateFrom={dateFrom}
+                dateTo={dateTo}
+                includeDeleted={includeDeleted}
+                canViewDeleted={canViewDeleted}
+                onChange={applyFilters}
               />
             </span>
-            <label htmlFor={authorId} className="text-xs text-ink-3">
-              Автор
-            </label>
-            <Select id={authorId} value={author} onChange={(e) => setAuthor(e.target.value)}>
-              <option value="">Все</option>
-              {authors.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </Select>
-            <label htmlFor={fromId} className="text-xs text-ink-3">
-              С даты
-            </label>
-            <TextInput
-              id={fromId}
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-36"
-            />
-            <label htmlFor={toId} className="text-xs text-ink-3">
-              По дату
-            </label>
-            <TextInput
-              id={toId}
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-36"
-            />
-            {canViewDeleted ? (
-              <Checkbox
-                label="Показывать удалённые"
-                checked={includeDeleted}
-                onChange={(e) => setIncludeDeleted(e.target.checked)}
-              />
-            ) : null}
+            <Button className="sm:hidden" onClick={() => setDrawerOpen(true)}>
+              {activeFilterCount > 0 ? `Фильтры (${activeFilterCount})` : 'Фильтры'}
+            </Button>
           </>
         }
         {...resetProps}
-        summary={`Экспорт CSV: не более ${EXPORT_MAX_ROWS.toLocaleString('ru-RU')} заметок`}
-        actions={
-          <Button onClick={() => void exportCsv()} loading={exporting}>
-            Экспорт CSV
-          </Button>
-        }
+        summary={rows.length > 0 ? `Показано ${rows.length}` : undefined}
       />
 
-      <Card padding="none">
-        {loading ? (
-          <div className="p-3">
-            <SkeletonTable rows={6} cols={4} label="Загрузка заметок" />
-          </div>
-        ) : rows.length === 0 ? (
-          error ? null : (
-            <EmptyState
-              variant={filtersApplied ? 'filtered' : 'initial'}
-              title={filtersApplied ? 'Ничего не нашлось' : 'Заметок пока нет'}
-              description={
-                filtersApplied
-                  ? 'Ни одна заметка не подходит под запрос и выбранные фильтры.'
-                  : 'Админы ещё не оставили ни одной заметки об игроках.'
-              }
-              action={
-                filtersApplied ? <Button onClick={resetFilters}>Сбросить фильтр</Button> : null
-              }
-            />
-          )
-        ) : (
-          <Table ariaLabel="Лента заметок админов">
-            <TableHead>
-              <tr>
-                <Th>Дата</Th>
-                <Th>Автор</Th>
-                <Th>Игрок</Th>
-                <Th>Заметка</Th>
-              </tr>
-            </TableHead>
-            <TableBody>
+      {loading ? (
+        <div className="rounded-card border border-line bg-surface p-3">
+          <SkeletonTable rows={6} cols={3} label="Загрузка заметок" />
+        </div>
+      ) : rows.length === 0 ? (
+        error ? null : (
+          <EmptyState
+            variant={filtersApplied ? 'filtered' : 'initial'}
+            title={filtersApplied ? 'Ничего не нашлось' : 'Заметок пока нет'}
+            description={
+              filtersApplied
+                ? 'Ни одна заметка не подходит под запрос и выбранные фильтры.'
+                : 'Админы ещё не оставили ни одной заметки об игроках.'
+            }
+            action={filtersApplied ? <Button onClick={resetFilters}>Сбросить фильтр</Button> : null}
+          />
+        )
+      ) : (
+        <div className="max-w-4xl">
+          <FeedCard
+            label="Лента заметок админов"
+            footer={
+              <LoadMoreFooter
+                bordered
+                hasMore={list.nextCursor !== null}
+                loadingMore={list.loadingMore}
+                onLoadMore={list.requestMore}
+              />
+            }
+          >
+            <ul className="divide-y divide-line">
               {rows.map((note) => {
                 const isExpanded = expanded.has(note.id);
                 // Code points, not UTF-16 units: a cut must not split an emoji in two.
@@ -334,62 +314,182 @@ export default function NotesFeedPage() {
                     ? note.body
                     : `${bodyChars.slice(0, BODY_TRUNCATE).join('')}…`;
                 return (
-                  <TableRow key={note.id}>
-                    <Td className="whitespace-nowrap align-top text-ink-3">
-                      <LocalTime value={note.created_at} />
-                      {note.edited ? <span className="ml-1 text-ink-4">(изм.)</span> : null}
-                    </Td>
-                    <Td className="whitespace-nowrap align-top">
-                      <span className="inline-flex items-center gap-2">
-                        <RoleColorDot color={note.author.role_color ?? 'neutral'} size="sm" />
-                        <span className="text-ink">{note.author.name}</span>
-                      </span>
-                    </Td>
-                    <Td className="whitespace-nowrap align-top">
-                      <Link
-                        href={`/all-players/${note.player_id}#notes`}
-                        className="text-accent no-underline hover:brightness-110"
-                      >
-                        {note.target.name}
-                      </Link>
-                    </Td>
-                    <Td className="align-top">
-                      <span
-                        className={`whitespace-pre-wrap break-words ${
+                  <li
+                    key={note.id}
+                    className={`flex gap-3 px-3 py-3 sm:px-4 ${note.deleted ? 'opacity-55' : ''}`}
+                  >
+                    <FeedAvatar name={note.author.name} />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-5">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                          {note.author.role_color ? (
+                            <RoleColorDot color={note.author.role_color} size="sm" />
+                          ) : null}
+                          {note.author.name}
+                        </span>
+                        <span aria-hidden="true" className="text-ink-4">
+                          →
+                        </span>
+                        <span className="sr-only">об игроке</span>
+                        <Link
+                          href={`/all-players/${note.player_id}#notes`}
+                          className="text-accent no-underline hover:brightness-110"
+                        >
+                          {note.target.name}
+                        </Link>
+                        <LocalTime
+                          value={note.created_at}
+                          className="font-mono text-2xs text-ink-3 tabular-nums"
+                        />
+                        {note.edited ? <span className="text-2xs text-ink-4">(изм.)</span> : null}
+                        {note.deleted ? (
+                          <Badge
+                            size="sm"
+                            title={
+                              note.deleted_by?.name ? `Удалил: ${note.deleted_by.name}` : undefined
+                            }
+                          >
+                            {`удалена${note.deleted_by?.name ? `: ${note.deleted_by.name}` : ''}`}
+                          </Badge>
+                        ) : null}
+                      </p>
+                      <p
+                        className={`whitespace-pre-wrap break-words text-[13px] leading-5 ${
                           note.deleted ? 'text-ink-3 line-through' : 'text-ink'
                         }`}
                       >
                         {shown}
-                      </span>
-                      {isLong ? (
-                        <Button
-                          variant="plain"
-                          size="sm"
-                          aria-expanded={isExpanded}
-                          onClick={() => toggleExpand(note.id)}
-                        >
-                          {isExpanded ? 'свернуть' : 'ещё'}
-                        </Button>
-                      ) : null}
-                      {note.deleted ? (
-                        <span className="mt-1 block text-xs text-crit">
-                          удалено{note.deleted_by?.name ? `: ${note.deleted_by.name}` : ''}
-                        </span>
-                      ) : null}
-                    </Td>
-                  </TableRow>
+                        {isLong ? (
+                          <Button
+                            variant="plain"
+                            size="sm"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleExpand(note.id)}
+                          >
+                            {isExpanded ? 'свернуть' : 'ещё'}
+                          </Button>
+                        ) : null}
+                      </p>
+                    </div>
+                  </li>
                 );
               })}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
-
-      <LoadMoreFooter
-        hasMore={list.nextCursor !== null}
-        loadingMore={list.loadingMore}
-        onLoadMore={list.requestMore}
-      />
+            </ul>
+          </FeedCard>
+        </div>
+      )}
+      <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+        {/* Only while open: the inline toolbar copy already owns these labels. */}
+        {drawerOpen ? (
+          <div className="flex flex-col items-stretch gap-3">
+            <NotesFilterFields
+              stacked
+              player={player}
+              author={author}
+              authors={authors}
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              includeDeleted={includeDeleted}
+              canViewDeleted={canViewDeleted}
+              onChange={applyFilters}
+            />
+          </div>
+        ) : null}
+      </FilterDrawer>
     </PageContainer>
+  );
+}
+
+interface NotesFilters {
+  player: string;
+  author: string;
+  dateFrom: string;
+  dateTo: string;
+  includeDeleted: boolean;
+}
+
+/**
+ * Фильтры ленты кроме поиска по тексту: в строке тулбара на desktop и в `FilterDrawer` на телефоне
+ * (спека §1.9). Период — русские поля дд.мм.гггг вместо нативной маски браузера (BUG-12).
+ */
+function NotesFilterFields({
+  stacked = false,
+  authors,
+  canViewDeleted,
+  onChange,
+  ...filters
+}: NotesFilters & {
+  stacked?: boolean;
+  authors: Author[];
+  canViewDeleted: boolean;
+  onChange: (partial: Partial<NotesFilters>) => void;
+}) {
+  const authorId = useId();
+  const fromId = useId();
+  const toId = useId();
+  const label = 'whitespace-nowrap text-xs text-ink-3';
+  const group = stacked ? 'flex flex-col gap-1' : 'inline-flex items-center gap-1.5';
+  return (
+    <>
+      <span className={stacked ? 'w-full' : 'w-48'}>
+        <SearchField
+          value={filters.player}
+          onCommit={(player) => onChange({ player })}
+          label="Игрок"
+          placeholder="Игрок, и по прошлым никам"
+          clearLabel="Очистить фильтр по игроку"
+        />
+      </span>
+      <span className={group}>
+        <label htmlFor={authorId} className={label}>
+          Автор
+        </label>
+        <Select
+          id={authorId}
+          value={filters.author}
+          onChange={(e) => onChange({ author: e.target.value })}
+        >
+          <option value="">все</option>
+          {authors.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </Select>
+      </span>
+      <span className={group}>
+        <label htmlFor={fromId} className={label}>
+          С даты
+        </label>
+        <span className={stacked ? '' : 'w-28'}>
+          <DateField
+            id={fromId}
+            value={filters.dateFrom}
+            onChange={(dateFrom) => onChange({ dateFrom })}
+          />
+        </span>
+      </span>
+      <span className={group}>
+        <label htmlFor={toId} className={label}>
+          По дату
+        </label>
+        <span className={stacked ? '' : 'w-28'}>
+          <DateField id={toId} value={filters.dateTo} onChange={(dateTo) => onChange({ dateTo })} />
+        </span>
+      </span>
+      {canViewDeleted ? (
+        <SegmentedControl
+          ariaLabel="Показывать удалённые"
+          size="sm"
+          fill={stacked}
+          value={filters.includeDeleted ? 'all' : 'active'}
+          onChange={(value) => onChange({ includeDeleted: value === 'all' })}
+          items={[
+            { value: 'active', label: 'Действующие' },
+            { value: 'all', label: '+ удалённые' },
+          ]}
+        />
+      ) : null}
+    </>
   );
 }
