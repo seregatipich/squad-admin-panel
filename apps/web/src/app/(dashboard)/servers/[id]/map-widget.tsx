@@ -348,7 +348,7 @@ export const MapWidget = memo(function MapWidget({
         title="Завершить матч?"
         body={
           <>
-            <p>Текущий матч на сервере будет немедленно завершён (AdminEndMatch).</p>
+            <p>Текущий матч будет завершён немедленно. Игроки увидят экран итогов.</p>
             {dialogError}
           </>
         }
