@@ -492,19 +492,19 @@ function PlayersList() {
               ))}
             </Select>
           </span>
-          {pageCount > 1 ? (
-            <Pagination
-              page={page}
-              pageCount={pageCount}
-              onChange={setPage}
-              allowJump
-              labels={{
-                previous: 'Назад',
-                next: 'Вперёд',
-                page: (current, of) => `Стр. ${current} из ${of}`,
-              }}
-            />
-          ) : null}
+          {/* Пейджер виден и при одной странице (200 по умолчанию): видно, что список листается,
+              а «На странице» рядом (ревью П6 W15). */}
+          <Pagination
+            page={page}
+            pageCount={pageCount}
+            onChange={setPage}
+            allowJump
+            labels={{
+              previous: 'Назад',
+              next: 'Вперёд',
+              page: (current, of) => `Стр. ${current} из ${of}`,
+            }}
+          />
         </div>
       ) : null}
     </PageContainer>
