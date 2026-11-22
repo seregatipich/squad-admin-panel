@@ -7,11 +7,11 @@ import {
   Badge,
   Button,
   Card,
-  CardBody,
   CardHeader,
   EmptyState,
   FieldRow,
   InlineBanner,
+  Modal,
   PageHeader,
   Select,
   SkeletonTable,
@@ -96,6 +96,8 @@ export default function RemoteListsPage() {
   const [serverId, setServerId] = useState(ALL_SERVERS);
   const [label, setLabel] = useState('');
   const [creating, setCreating] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const createFormId = useId();
   const [created, setCreated] = useState<CreatedRemoteListToken | null>(null);
   const [pendingRevoke, setPendingRevoke] = useState<RemoteListToken | null>(null);
   const [revoking, setRevoking] = useState(false);
@@ -162,13 +164,63 @@ export default function RemoteListsPage() {
     }
   }
 
+  const msgBanner = msg ? (
+    <InlineBanner
+      tone={msg.kind === 'ok' ? 'good' : 'crit'}
+      title={msg.kind === 'ok' ? msg.text : 'Не удалось выполнить запрос'}
+      description={msg.kind === 'ok' ? undefined : msg.text}
+      onDismiss={() => setMsg(null)}
+      dismissLabel="Скрыть сообщение"
+    />
+  ) : null;
+  /** Одноразовая ссылка: в диалоге, пока он открыт, иначе — над списком. */
+  const createdBanner = created ? (
+    <InlineBanner
+      tone="warn"
+      title="Скопируйте ссылку сейчас: повторно она не показывается"
+      description={
+        <div className="space-y-2">
+          <p>
+            В панели хранится только хеш токена, восстановить ссылку нельзя. Добавьте её отдельной
+            строкой в <span className="font-mono">{KIND_INFO[created.kind].configFile}</span>{' '}
+            сервера. Ссылка работает как пароль к списку: не публикуйте её. Если она утекла,
+            отзовите токен и создайте новый.
+          </p>
+          <code className="block break-all rounded-ctl bg-raised px-2.5 py-2 font-mono text-xs text-ink">
+            {created.url}
+          </code>
+          <Button size="sm" onClick={() => void copyUrl()}>
+            Скопировать ссылку
+          </Button>
+        </div>
+      }
+      onDismiss={() => setCreated(null)}
+      dismissLabel="Скрыть ссылку"
+    />
+  ) : null;
+
+  function openCreate() {
+    setMsg(null);
+    setCreateOpen(true);
+  }
+
   return (
     <>
       <PageHeader
         title="Списки для серверов"
-        subtitle="Игровой сервер сам скачивает списки админов и банов с панели по ссылке с токеном, поэтому панель не пишет Admins.cfg и Bans.cfg. Один токен открывает один список; заведите по токену на сервер, чтобы отзывать их по отдельности. Токен, привязанный к серверу, отдаёт только баны, выданные на этом сервере, а по его последнему запросу видно, что сервер действительно скачивает список (список админов общий для панели: привязка лишь запоминает, какой сервер его скачивает). Токен без привязки отдаёт баны всех серверов."
-        backHref="/settings"
-        backLabel="К настройкам"
+        subtitle={
+          <span title="Один токен открывает один список; заведите по токену на сервер, чтобы отзывать их по отдельности. Токен, привязанный к серверу, отдаёт только баны, выданные на этом сервере, а по его последнему запросу видно, что сервер действительно скачивает список (список админов общий для панели: привязка лишь запоминает, какой сервер его скачивает). Токен без привязки отдаёт баны всех серверов.">
+            Сервер сам скачивает списки админов и банов по ссылке с токеном — панель не пишет
+            Admins.cfg и Bans.cfg.
+          </span>
+        }
+        actions={
+          me !== null && canEdit ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новая ссылка
+            </Button>
+          ) : undefined
+        }
       />
 
       {me !== null && !canEdit ? (
@@ -178,97 +230,13 @@ export default function RemoteListsPage() {
         />
       ) : (
         <>
-          {msg ? (
-            <InlineBanner
-              tone={msg.kind === 'ok' ? 'good' : 'crit'}
-              title={msg.kind === 'ok' ? msg.text : 'Не удалось выполнить запрос'}
-              description={msg.kind === 'ok' ? undefined : msg.text}
-              onDismiss={() => setMsg(null)}
-              dismissLabel="Скрыть сообщение"
-            />
-          ) : null}
+          {createOpen ? null : msgBanner}
 
           {list.errorMessage ? (
             <RequestErrorBanner message={list.errorMessage} onRetry={() => void list.refresh()} />
           ) : null}
 
-          {created ? (
-            <InlineBanner
-              tone="warn"
-              title="Скопируйте ссылку сейчас: повторно она не показывается"
-              description={
-                <div className="space-y-2">
-                  <p>
-                    В панели хранится только хеш токена, восстановить ссылку нельзя. Добавьте её
-                    отдельной строкой в{' '}
-                    <span className="font-mono">{KIND_INFO[created.kind].configFile}</span> сервера.
-                    Ссылка работает как пароль к списку: не публикуйте её. Если она утекла, отзовите
-                    токен и создайте новый.
-                  </p>
-                  <code className="block break-all rounded-ctl bg-raised px-2.5 py-2 font-mono text-xs text-ink">
-                    {created.url}
-                  </code>
-                  <Button size="sm" onClick={() => void copyUrl()}>
-                    Скопировать ссылку
-                  </Button>
-                </div>
-              }
-              onDismiss={() => setCreated(null)}
-              dismissLabel="Скрыть ссылку"
-            />
-          ) : null}
-
-          <Card padding="none">
-            <CardHeader title="Создать токен" />
-            <CardBody>
-              {me === null ? (
-                <SkeletonTable rows={2} cols={2} label="Загрузка списка прав" />
-              ) : (
-                <form onSubmit={createToken} className="space-y-3">
-                  <FieldRow label="Список" htmlFor={kindId}>
-                    <Select
-                      id={kindId}
-                      value={kind}
-                      onChange={(e) => setKind(e.target.value as RemoteListKind)}
-                    >
-                      <option value="admins">Админы — RemoteAdminListHosts.cfg</option>
-                      <option value="bans">Баны — RemoteBanListHosts.cfg</option>
-                    </Select>
-                  </FieldRow>
-                  <FieldRow
-                    label="Сервер"
-                    htmlFor={serverSelectId}
-                    hint="Привязанный токен отдаёт только баны, выданные на этом сервере. Привязка нужна и для переключателей в настройках сервера: они действуют, пока сервер скачивает список."
-                  >
-                    <Select
-                      id={serverSelectId}
-                      value={serverId}
-                      onChange={(e) => setServerId(e.target.value)}
-                    >
-                      <option value={ALL_SERVERS}>Все серверы (общий список)</option>
-                      {servers.map((server) => (
-                        <option key={server.id} value={server.id}>
-                          {server.display_name ?? server.slug ?? server.id.slice(0, 8)}
-                        </option>
-                      ))}
-                    </Select>
-                  </FieldRow>
-                  <FieldRow label="Подпись" htmlFor={labelId}>
-                    <TextInput
-                      id={labelId}
-                      value={label}
-                      onChange={(e) => setLabel(e.target.value)}
-                      maxLength={80}
-                      placeholder="напр. Training server"
-                    />
-                  </FieldRow>
-                  <Button type="submit" variant="primary" loading={creating}>
-                    Создать токен
-                  </Button>
-                </form>
-              )}
-            </CardBody>
-          </Card>
+          {createOpen ? null : createdBanner}
 
           <Card padding="none">
             <CardHeader
@@ -282,7 +250,7 @@ export default function RemoteListsPage() {
             ) : tokens.length === 0 ? (
               <EmptyState
                 title="Токенов пока нет"
-                description="Создайте токен выше и вставьте ссылку в конфиг сервера."
+                description="Создайте ссылку кнопкой «Новая ссылка» и вставьте её в конфиг сервера."
               />
             ) : (
               <Table ariaLabel="Токены списков">
@@ -339,6 +307,73 @@ export default function RemoteListsPage() {
           </Card>
         </>
       )}
+
+      {me !== null && canEdit ? (
+        <Modal
+          open={createOpen}
+          onClose={() => {
+            if (!creating) setCreateOpen(false);
+          }}
+          title="Новая ссылка для сервера"
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть"
+          footer={
+            <>
+              <Button onClick={() => setCreateOpen(false)} disabled={creating}>
+                {created ? 'Готово' : 'Отмена'}
+              </Button>
+              <Button type="submit" form={createFormId} variant="primary" loading={creating}>
+                Создать токен
+              </Button>
+            </>
+          }
+        >
+          {createOpen ? (
+            <form id={createFormId} onSubmit={createToken} className="space-y-3">
+              {msgBanner}
+              {createdBanner}
+              <FieldRow label="Список" htmlFor={kindId}>
+                <Select
+                  id={kindId}
+                  value={kind}
+                  onChange={(e) => setKind(e.target.value as RemoteListKind)}
+                >
+                  <option value="admins">Админы — RemoteAdminListHosts.cfg</option>
+                  <option value="bans">Баны — RemoteBanListHosts.cfg</option>
+                </Select>
+              </FieldRow>
+              <FieldRow
+                label="Сервер"
+                htmlFor={serverSelectId}
+                hint="Привязанный токен отдаёт только баны, выданные на этом сервере. Привязка нужна и для переключателей в настройках сервера: они действуют, пока сервер скачивает список."
+              >
+                <Select
+                  id={serverSelectId}
+                  value={serverId}
+                  onChange={(e) => setServerId(e.target.value)}
+                >
+                  <option value={ALL_SERVERS}>Все серверы (общий список)</option>
+                  {servers.map((server) => (
+                    <option key={server.id} value={server.id}>
+                      {server.display_name ?? server.slug ?? server.id.slice(0, 8)}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+              <FieldRow label="Подпись" htmlFor={labelId}>
+                <TextInput
+                  id={labelId}
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  maxLength={80}
+                  placeholder="напр. Training server"
+                />
+              </FieldRow>
+            </form>
+          ) : null}
+        </Modal>
+      ) : null}
 
       {/* Отзыв необратим: ту же ссылку заново не выдать. Сервер с этой ссылкой получает 404 и загружает
           пустой список; для банов это снимает их со следующего старта матча (docs/operations/remote-lists.md). */}
