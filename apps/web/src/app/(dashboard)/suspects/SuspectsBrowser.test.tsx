@@ -121,15 +121,19 @@ describe('SuspectsBrowser', () => {
     await waitFor(() => expect(listUrls.length).toBeGreaterThan(before));
   });
 
-  it('reports mark-type filter state with aria-pressed and narrows the query', async () => {
+  it('reports mark-type filter state in the «Тип метки» menu and narrows the query', async () => {
     const listUrls = mockFetch();
     render(<SuspectsBrowser />);
 
-    const chip = await screen.findByRole('button', { name: /Читер/ });
-    expect(chip).toHaveAttribute('aria-pressed', 'false');
+    // Типы меток — в «Тип метки ▾» (§2.C): состояние пункта — aria-checked.
+    fireEvent.click(await screen.findByRole('button', { name: 'Тип метки' }));
+    const item = await screen.findByRole('menuitemcheckbox', { name: /Читер/ });
+    expect(item).toHaveAttribute('aria-checked', 'false');
 
-    fireEvent.click(chip);
-    await waitFor(() => expect(chip).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(item);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Тип метки (1)' })).toBeInTheDocument(),
+    );
     await waitFor(() => {
       expect(listUrls).toContain('/api/v1/suspects?mark_type_ids=1');
     });
@@ -168,7 +172,8 @@ describe('SuspectsBrowser', () => {
     await screen.findByText('Alphazz');
 
     fireEvent.click(await screen.findByRole('button', { name: /Показать ещё/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Читер/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Тип метки' }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Читер/ }));
     await screen.findByText('Bravozz');
 
     releaseMore(
