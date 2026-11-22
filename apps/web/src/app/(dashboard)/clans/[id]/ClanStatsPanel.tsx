@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { type PointerEvent as ReactPointerEvent, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DownloadLink } from '@/components/DownloadLink';
 import {
   Button,
@@ -139,8 +140,19 @@ function isPeakHour(hour: number, range: ClanStatsPrimetimeRange | null): boolea
   return hour >= start || hour <= end;
 }
 
-/** Fetches and renders aggregated clan stats: activity chart, totals, primetime, and combat leaders. */
-export default function ClanStatsPanel({ clanId }: { clanId: string }) {
+/**
+ * Fetches and renders aggregated clan stats: activity chart, totals, primetime, and combat leaders.
+ *
+ * @param overviewSlot Узел во вкладке «Обзор»: туда порталом рисуются KPI и график активности из
+ *   того же ответа (§2.H «Обзор: онлайн + KPI + график», ревью П6 W13) — без второго запроса.
+ */
+export default function ClanStatsPanel({
+  clanId,
+  overviewSlot,
+}: {
+  clanId: string;
+  overviewSlot?: HTMLElement | null;
+}) {
   const [range, setRange] = useState<RangePreset>(30);
   const [hoverDay, setHoverDay] = useState<string | null>(null);
 
@@ -177,211 +189,227 @@ export default function ClanStatsPanel({ clanId }: { clanId: string }) {
     ? (data?.chart.find((point) => point.day === hoverDay) ?? null)
     : null;
 
+  // KPI и график: во вкладке «Статистика» и копией из того же ответа в «Обзоре».
+  const summary = data ? (
+    <>
+      <CardGrid cols={4}>
+        <StatTile
+          size="sm"
+          label="Онлайн"
+          value={fmtDuration(data.totals.online_seconds)}
+          tone="good"
+        />
+        <StatTile
+          size="sm"
+          label="Буст"
+          value={fmtDuration(data.totals.boost_seconds)}
+          tone="warn"
+        />
+        <StatTile
+          size="sm"
+          label="Основной сервер"
+          value={
+            data.totals.primary_server?.server_name ??
+            data.totals.primary_server?.server_slug ??
+            '—'
+          }
+          tone="accent"
+        />
+        <StatTile size="sm" label="Игроков в ростере" value={String(data.roster_size)} />
+      </CardGrid>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-3 text-ink-3">
+            <Legend color={ONLINE_COLOR} label="Онлайн" />
+            <Legend color={BOOST_COLOR} label="Буст" />
+          </div>
+          <span className="text-ink-3">
+            {hoverPoint ? (
+              <span className="tabular-nums">
+                {hoverPoint.day} ·{' '}
+                <span className="text-good">{fmtDuration(hoverPoint.online_seconds)}</span>
+                {hoverPoint.boost_seconds > 0 ? (
+                  <>
+                    {' '}
+                    ·{' '}
+                    <span className="text-warn">буст {fmtDuration(hoverPoint.boost_seconds)}</span>
+                  </>
+                ) : null}
+              </span>
+            ) : (
+              `${data.from} — ${data.to}`
+            )}
+          </span>
+        </div>
+        <ActivityChart
+          chart={data.chart}
+          maxSeconds={maxDaySeconds}
+          hoverDay={hoverDay}
+          onHover={setHoverDay}
+        />
+      </div>
+    </>
+  ) : null;
+
   return (
-    <Card padding="none">
-      <CardHeader
-        title="Статистика клана"
-        actions={
-          <>
-            <SegmentedControl
-              size="sm"
-              ariaLabel="Период статистики"
-              value={String(range)}
-              onChange={(next) => setRange(Number(next) as RangePreset)}
-              items={RANGE_PRESETS.map((preset) => ({
-                value: String(preset),
-                label: RANGE_LABELS[preset],
-              }))}
+    <>
+      {overviewSlot && data
+        ? createPortal(
+            <Card padding="none">
+              <CardHeader title={`Активность клана · ${RANGE_LABELS[range]}`} />
+              <CardBody className="space-y-4">{summary}</CardBody>
+            </Card>,
+            overviewSlot,
+          )
+        : null}
+      <Card padding="none">
+        <CardHeader
+          title="Статистика клана"
+          actions={
+            <>
+              <SegmentedControl
+                size="sm"
+                ariaLabel="Период статистики"
+                value={String(range)}
+                onChange={(next) => setRange(Number(next) as RangePreset)}
+                items={RANGE_PRESETS.map((preset) => ({
+                  value: String(preset),
+                  label: RANGE_LABELS[preset],
+                }))}
+              />
+              <DownloadLink href={exportHref} size="sm">
+                Экспорт CSV
+              </DownloadLink>
+            </>
+          }
+        />
+
+        <CardBody className="space-y-4">
+          {error ? (
+            <InlineBanner
+              tone="crit"
+              title="Не удалось загрузить статистику"
+              description={error}
+              action={
+                <Button size="sm" onClick={() => void refresh()}>
+                  Повторить
+                </Button>
+              }
             />
-            <DownloadLink href={exportHref} size="sm">
-              Экспорт CSV
-            </DownloadLink>
-          </>
-        }
-      />
+          ) : loading || !data ? (
+            <>
+              <Skeleton variant="card" label="Загружаем статистику клана" />
+              <Skeleton variant="block" count={2} />
+            </>
+          ) : (
+            <>
+              {summary}
 
-      <CardBody className="space-y-4">
-        {error ? (
-          <InlineBanner
-            tone="crit"
-            title="Не удалось загрузить статистику"
-            description={error}
-            action={
-              <Button size="sm" onClick={() => void refresh()}>
-                Повторить
-              </Button>
-            }
-          />
-        ) : loading || !data ? (
-          <>
-            <Skeleton variant="card" label="Загружаем статистику клана" />
-            <Skeleton variant="block" count={2} />
-          </>
-        ) : (
-          <>
-            <CardGrid cols={4}>
-              <StatTile
-                size="sm"
-                label="Онлайн"
-                value={fmtDuration(data.totals.online_seconds)}
-                tone="good"
-              />
-              <StatTile
-                size="sm"
-                label="Буст"
-                value={fmtDuration(data.totals.boost_seconds)}
-                tone="warn"
-              />
-              <StatTile
-                size="sm"
-                label="Основной сервер"
-                value={
-                  data.totals.primary_server?.server_name ??
-                  data.totals.primary_server?.server_slug ??
-                  '—'
-                }
-                tone="accent"
-              />
-              <StatTile size="sm" label="Игроков в ростере" value={String(data.roster_size)} />
-            </CardGrid>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-3 text-ink-3">
-                  <Legend color={ONLINE_COLOR} label="Онлайн" />
-                  <Legend color={BOOST_COLOR} label="Буст" />
-                </div>
-                <span className="text-ink-3">
-                  {hoverPoint ? (
-                    <span className="tabular-nums">
-                      {hoverPoint.day} ·{' '}
-                      <span className="text-good">{fmtDuration(hoverPoint.online_seconds)}</span>
-                      {hoverPoint.boost_seconds > 0 ? (
-                        <>
-                          {' '}
-                          ·{' '}
-                          <span className="text-warn">
-                            буст {fmtDuration(hoverPoint.boost_seconds)}
-                          </span>
-                        </>
-                      ) : null}
+              <div className="space-y-2 rounded-card border border-line bg-raised/40 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[13px] font-semibold text-ink">Праймтайм клана</h3>
+                  {data.primetime.range ? (
+                    <span className="inline-flex items-center gap-2 rounded-sm border border-warn/30 bg-warn/10 px-2.5 py-1">
+                      <span
+                        aria-hidden="true"
+                        className="inline-block h-2 w-2 rounded-full"
+                        style={{ backgroundColor: PEAK_COLOR }}
+                      />
+                      <span className="font-mono text-xs text-warn">
+                        {data.primetime.range.label}
+                      </span>
                     </span>
                   ) : (
-                    `${data.from} — ${data.to}`
+                    <span className="text-xs text-ink-3">Недостаточно данных.</span>
                   )}
-                </span>
+                </div>
+                <div className="flex items-end gap-px" style={{ height: 56 }}>
+                  {HOURS.map((hour) => {
+                    const seconds = data.primetime.histogram[hour] ?? 0;
+                    const heightPct = (seconds / maxHourSeconds) * 100;
+                    const peak = isPeakHour(hour, data.primetime.range);
+                    return (
+                      <div
+                        key={hour}
+                        title={`${String(hour).padStart(2, '0')}:00 — ${fmtDuration(seconds)}`}
+                        className="flex flex-1 items-end self-stretch"
+                      >
+                        <span
+                          className="w-full rounded-sm"
+                          style={{
+                            height: `${Math.max(seconds > 0 ? 4 : 0, heightPct)}%`,
+                            backgroundColor: peak ? PEAK_COLOR : PRIMETIME_BAR_COLOR,
+                            opacity: 0.85,
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex justify-between text-2xs tabular-nums text-ink-3">
+                  {[0, 6, 12, 18, 23].map((hour) => (
+                    <span key={hour}>{String(hour).padStart(2, '0')}</span>
+                  ))}
+                </div>
               </div>
-              <ActivityChart
-                chart={data.chart}
-                maxSeconds={maxDaySeconds}
-                hoverDay={hoverDay}
-                onHover={setHoverDay}
-              />
-            </div>
 
-            <div className="space-y-2 rounded-card border border-line bg-raised/40 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13px] font-semibold text-ink">Праймтайм клана</h3>
-                {data.primetime.range ? (
-                  <span className="inline-flex items-center gap-2 rounded-sm border border-warn/30 bg-warn/10 px-2.5 py-1">
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-2 w-2 rounded-full"
-                      style={{ backgroundColor: PEAK_COLOR }}
-                    />
-                    <span className="font-mono text-xs text-warn">
-                      {data.primetime.range.label}
-                    </span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[13px] font-semibold text-ink">Топ по фрагам</h3>
+                  <span className="text-xs text-ink-3">
+                    K/D клана:{' '}
+                    <span className="tabular-nums text-ink-2">{data.combat.kd.toFixed(2)}</span>
                   </span>
+                </div>
+                {data.combat.top.length === 0 ? (
+                  <EmptyState
+                    title="Нет данных о бое"
+                    description="За выбранный период у клана нет боевой статистики."
+                  />
                 ) : (
-                  <span className="text-xs text-ink-3">Недостаточно данных.</span>
+                  <Table ariaLabel="Топ участников клана по фрагам">
+                    <TableHead sticky={false}>
+                      <TableRow>
+                        <Th>Участник</Th>
+                        <Th align="right">Фраги</Th>
+                        <Th align="right">Смерти</Th>
+                        <Th align="right">Воскрешения</Th>
+                        <Th align="right">K/D</Th>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {data.combat.top.map((member) => (
+                        <TableRow key={member.player_id} interactive>
+                          <Td>
+                            <Link
+                              href={`/all-players/${member.player_id}`}
+                              className="inline-flex items-center text-accent no-underline hover:brightness-110 pointer-coarse:min-h-10"
+                            >
+                              {member.canonical_name}
+                            </Link>
+                          </Td>
+                          <Td numeric>{member.kills}</Td>
+                          <Td numeric className="text-ink-2">
+                            {member.deaths}
+                          </Td>
+                          <Td numeric className="text-ink-2">
+                            {member.revives}
+                          </Td>
+                          <Td numeric className="text-ink-2">
+                            {member.kd.toFixed(2)}
+                          </Td>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 )}
               </div>
-              <div className="flex items-end gap-px" style={{ height: 56 }}>
-                {HOURS.map((hour) => {
-                  const seconds = data.primetime.histogram[hour] ?? 0;
-                  const heightPct = (seconds / maxHourSeconds) * 100;
-                  const peak = isPeakHour(hour, data.primetime.range);
-                  return (
-                    <div
-                      key={hour}
-                      title={`${String(hour).padStart(2, '0')}:00 — ${fmtDuration(seconds)}`}
-                      className="flex flex-1 items-end self-stretch"
-                    >
-                      <span
-                        className="w-full rounded-sm"
-                        style={{
-                          height: `${Math.max(seconds > 0 ? 4 : 0, heightPct)}%`,
-                          backgroundColor: peak ? PEAK_COLOR : PRIMETIME_BAR_COLOR,
-                          opacity: 0.85,
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="flex justify-between text-2xs tabular-nums text-ink-3">
-                {[0, 6, 12, 18, 23].map((hour) => (
-                  <span key={hour}>{String(hour).padStart(2, '0')}</span>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[13px] font-semibold text-ink">Топ по фрагам</h3>
-                <span className="text-xs text-ink-3">
-                  K/D клана:{' '}
-                  <span className="tabular-nums text-ink-2">{data.combat.kd.toFixed(2)}</span>
-                </span>
-              </div>
-              {data.combat.top.length === 0 ? (
-                <EmptyState
-                  title="Нет данных о бое"
-                  description="За выбранный период у клана нет боевой статистики."
-                />
-              ) : (
-                <Table ariaLabel="Топ участников клана по фрагам">
-                  <TableHead sticky={false}>
-                    <TableRow>
-                      <Th>Участник</Th>
-                      <Th align="right">Фраги</Th>
-                      <Th align="right">Смерти</Th>
-                      <Th align="right">Воскрешения</Th>
-                      <Th align="right">K/D</Th>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {data.combat.top.map((member) => (
-                      <TableRow key={member.player_id} interactive>
-                        <Td>
-                          <Link
-                            href={`/all-players/${member.player_id}`}
-                            className="inline-flex items-center text-accent no-underline hover:brightness-110 pointer-coarse:min-h-10"
-                          >
-                            {member.canonical_name}
-                          </Link>
-                        </Td>
-                        <Td numeric>{member.kills}</Td>
-                        <Td numeric className="text-ink-2">
-                          {member.deaths}
-                        </Td>
-                        <Td numeric className="text-ink-2">
-                          {member.revives}
-                        </Td>
-                        <Td numeric className="text-ink-2">
-                          {member.kd.toFixed(2)}
-                        </Td>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </div>
-          </>
-        )}
-      </CardBody>
-    </Card>
+            </>
+          )}
+        </CardBody>
+      </Card>
+    </>
   );
 }
 
