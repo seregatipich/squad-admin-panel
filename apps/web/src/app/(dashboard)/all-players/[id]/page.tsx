@@ -5,7 +5,6 @@ import { use } from 'react';
 import { Button, InlineBanner, PageContainer, PageHeader, Skeleton } from '@/components/ui';
 import { describeLoadError } from '@/lib/load-error';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
-import { useMediaQuery } from '@/lib/use-media-query';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
 import { isUuid } from '@/lib/uuid';
 import { ActivityCard } from './ActivityCard';
@@ -61,15 +60,11 @@ interface DossierSkill {
  * moderation buttons, a wide main column (activity, roles, co-players, notes, chat, online)
  * and a narrow sticky side column (in-game status, identification).
  */
-/** Одна колонка (та же граница, что `.mn` в `profile.module.css`): «Сейчас в игре» встаёт над вкладками. */
-const ONE_COLUMN = '(max-width: 1100px)';
-
 export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id: playerId } = use(params);
   // The route segment arrives URL-decoded and every section builds API paths from it:
   // anything but a UUID is refused before a single request.
   const validPlayerId = isUuid(playerId);
-  const oneColumn = useMediaQuery(ONE_COLUMN, false);
   const {
     data,
     error: loadError,
@@ -171,10 +166,8 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         }
         onModerationChanged={() => void actions.refresh()}
       />
-      {oneColumn ? (
-        // §2.C Mobile: шапка → сразу «Сейчас в игре» → вкладки (review-pkg4 W2).
-        <div>{nowPlaying}</div>
-      ) : null}
+      {/* §2.C: «Сейчас в игре» — полосой сразу под шапкой, до вкладок, на любой ширине (review-pkg4 W2). */}
+      <div className={s.nowTop}>{nowPlaying}</div>
       <ProfileSectionNav sections={profileSections(hasPermission(me, 'events:view'))} />
       <div id={ANCHOR.overview} className={`${s.mn} ${PROFILE_ANCHOR}`}>
         <div className={s.center}>
@@ -209,7 +202,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           </div>
         </div>
         <div className={`${s.center} ${s.side}`}>
-          {oneColumn ? null : <div className={s.nowSlot}>{nowPlaying}</div>}
           <div className={s.idSlot}>
             <IdentityCard
               steamId64={player.steam_id64}
