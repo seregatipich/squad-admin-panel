@@ -72,6 +72,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Создание — в диалоге «Новое правило» (§2.G): открыть его перед заполнением формы. */
+async function openCreateForm() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Новое правило' }));
+}
+
 describe('AutomationPage', () => {
   it('is a valid React component', () => {
     expect(AutomationPage).toBeDefined();
@@ -131,6 +136,7 @@ describe('AutomationPage', () => {
           : base(input, init),
       );
       render(<AutomationPage />);
+      await openCreateForm();
 
       fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
@@ -298,8 +304,9 @@ describe('AutomationPage', () => {
     async () => {
       const { calls } = mockFetch();
       render(<AutomationPage />);
+      await openCreateForm();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Добавить правило' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
 
       expect(await screen.findByText('Укажите имя правила.')).toBeInTheDocument();
       expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(0);
@@ -312,6 +319,7 @@ describe('AutomationPage', () => {
     async () => {
       const { calls } = mockFetch();
       render(<AutomationPage />);
+      await openCreateForm();
 
       fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
@@ -370,6 +378,7 @@ describe('AutomationPage', () => {
         },
       });
       render(<AutomationPage />);
+      await openCreateForm();
       fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
 
