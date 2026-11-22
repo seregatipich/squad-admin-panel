@@ -11,10 +11,13 @@ export type SegmentedControlItem = {
   disabled?: boolean;
 };
 
-/** Размер сегмента внутри контейнера: 2px паддинга с каждой стороны дают 32/28px по §6. */
+/**
+ * Размер сегмента внутри контейнера: 2px паддинга с каждой стороны дают 32/28px по §6. На тач-экране
+ * сегмент — цель касания не ниже 40px (§1.7, ревью W8).
+ */
 const SEGMENT_SIZE_CLASS = {
-  md: 'h-7 px-3 text-xs',
-  sm: 'h-6 px-2.5 text-2xs',
+  md: 'h-7 px-3 text-xs pointer-coarse:h-10',
+  sm: 'h-6 px-2.5 text-2xs pointer-coarse:h-10',
 } as const;
 
 /**
