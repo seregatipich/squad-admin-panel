@@ -184,8 +184,9 @@ export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> 
 /**
  * Флажок с подписью.
  *
- * Цель нажатия — вся строка `<label>`: сам флажок мельче 28px (§6). Цвет задаёт `accent-color`,
- * поэтому флажок остаётся нативным.
+ * Цель нажатия — вся строка `<label>`: сам флажок мельче 28px (§6). На тач-экране строка не ниже
+ * и не уже 40px, а флажок крупнее (§1.7) — это важно для флажка выбора в карточке, у которого
+ * подпись только для скринридера. Цвет задаёт `accent-color`, поэтому флажок остаётся нативным.
  *
  * @param label Что означает включённое состояние.
  */
@@ -193,7 +194,7 @@ export function Checkbox({ label, disabled = false, className, ...rest }: Checkb
   return (
     <label
       className={cx(
-        'flex min-h-7 items-center gap-2 text-xs text-ink',
+        'flex min-h-7 items-center gap-2 text-xs text-ink pointer-coarse:min-h-10 pointer-coarse:min-w-10',
         disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
         className,
       )}
@@ -201,7 +202,7 @@ export function Checkbox({ label, disabled = false, className, ...rest }: Checkb
       <input
         type="checkbox"
         disabled={disabled}
-        className="size-3.5 shrink-0 accent-accent"
+        className="size-3.5 shrink-0 accent-accent pointer-coarse:size-5"
         {...rest}
       />
       <span>{label}</span>

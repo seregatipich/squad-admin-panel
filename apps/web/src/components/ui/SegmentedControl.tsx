@@ -57,6 +57,8 @@ function edge(items: SegmentedControlItem[], delta: 1 | -1): SegmentedControlIte
  * @param onChange Вызывается со значением сегмента, который стал выбранным.
  * @param size Высота ряда: `md` — 32px, `sm` — 28px.
  * @param ariaLabel Название группы для скринридера; текст приходит от вызывающего кода.
+ * @param fill Растянуть ряд на всю ширину, сегменты — равными долями (сегменты страницы на
+ *   телефоне, срок в листе назначения).
  */
 export function SegmentedControl({
   items,
@@ -64,12 +66,14 @@ export function SegmentedControl({
   onChange,
   size = 'md',
   ariaLabel,
+  fill = false,
 }: {
   items: SegmentedControlItem[];
   value: string;
   onChange: (value: string) => void;
   size?: 'sm' | 'md';
   ariaLabel: string;
+  fill?: boolean;
 }) {
   const buttons = useRef(new Map<string, HTMLButtonElement>());
 
@@ -112,7 +116,7 @@ export function SegmentedControl({
       onKeyDown={handleKeyDown}
       // Wider than its container (a phone), the tabs scroll inside themselves instead of
       // widening the page.
-      className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-ctl bg-raised p-0.5"
+      className={`${fill ? 'flex w-full' : 'inline-flex max-w-full'} gap-0.5 overflow-x-auto rounded-ctl bg-raised p-0.5`}
     >
       {items.map((item) => {
         const active = item.value === value;
@@ -129,7 +133,7 @@ export function SegmentedControl({
             tabIndex={item.value === selected ? 0 : -1}
             disabled={item.disabled}
             onClick={() => onChange(item.value)}
-            className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl font-medium transition-colors disabled:cursor-not-allowed disabled:text-ink-4 ${
+            className={`${fill ? 'flex-1 ' : ''}inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl font-medium transition-colors disabled:cursor-not-allowed disabled:text-ink-4 ${
               SEGMENT_SIZE_CLASS[size]
             } ${active ? 'bg-surface text-ink shadow-[inset_2px_0_0_var(--color-accent)]' : 'text-ink-3 hover:text-ink'}`}
           >
