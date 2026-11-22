@@ -5,6 +5,7 @@ import { useCallback, useId, useMemo, useState } from 'react';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import { LocalTime } from '@/components/LocalTime';
 import { RoleColorDot } from '@/components/RoleColorDot';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/shadcn/popover';
 import { FeedAvatar, FeedCard } from '@/components/templates';
 import {
   Badge,
@@ -12,6 +13,7 @@ import {
   DateField,
   EmptyState,
   InlineBanner,
+  isoToRuDate,
   PageContainer,
   PageHeader,
   SearchField,
@@ -21,6 +23,7 @@ import {
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
+import { CalendarIcon, ChevronDownIcon } from '@/components/ui/icons';
 import { apiFetch } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { useCursorList } from '@/lib/use-cursor-list';
@@ -400,6 +403,15 @@ export default function NotesFeedPage() {
   );
 }
 
+const PERIOD_TRIGGER =
+  'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-ctl border border-line bg-surface px-2.5 text-xs text-ink-2 transition-colors duration-150 hover:border-ink-3 hover:text-ink pointer-coarse:h-10';
+
+/** «15.11.2026 – 22.11.2026», «… – 22.11.2026» или «всё время». */
+function periodSummary(from: string, to: string): string {
+  if (!from && !to) return 'всё время';
+  return `${from ? isoToRuDate(from) || from : '…'} – ${to ? isoToRuDate(to) || to : '…'}`;
+}
+
 interface NotesFilters {
   player: string;
   author: string;
@@ -457,26 +469,69 @@ function NotesFilterFields({
           ))}
         </Select>
       </span>
-      <span className={group}>
-        <label htmlFor={fromId} className={label}>
-          С даты
-        </label>
-        <span className={stacked ? '' : 'w-28'}>
-          <DateField
-            id={fromId}
-            value={filters.dateFrom}
-            onChange={(dateFrom) => onChange({ dateFrom })}
-          />
-        </span>
-      </span>
-      <span className={group}>
-        <label htmlFor={toId} className={label}>
-          По дату
-        </label>
-        <span className={stacked ? '' : 'w-28'}>
-          <DateField id={toId} value={filters.dateTo} onChange={(dateTo) => onChange({ dateTo })} />
-        </span>
-      </span>
+      {stacked ? (
+        <>
+          <span className={group}>
+            <label htmlFor={fromId} className={label}>
+              С даты
+            </label>
+            <span className={stacked ? '' : 'w-28'}>
+              <DateField
+                id={fromId}
+                value={filters.dateFrom}
+                onChange={(dateFrom) => onChange({ dateFrom })}
+              />
+            </span>
+          </span>
+          <span className={group}>
+            <label htmlFor={toId} className={label}>
+              По дату
+            </label>
+            <span className={stacked ? '' : 'w-28'}>
+              <DateField
+                id={toId}
+                value={filters.dateTo}
+                onChange={(dateTo) => onChange({ dateTo })}
+              />
+            </span>
+          </span>
+        </>
+      ) : (
+        // Период — один контрол «Период ▾» с двумя полями в поповере (§1.9, §2.C; условие ревью пакета 3).
+        <Popover>
+          <PopoverTrigger className={PERIOD_TRIGGER}>
+            <CalendarIcon aria-hidden className="size-3.5 text-ink-4" />
+            {`Период: ${periodSummary(filters.dateFrom, filters.dateTo)}`}
+            <ChevronDownIcon aria-hidden className="size-3.5 text-ink-4" />
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-64">
+            <div className="grid grid-cols-2 gap-2">
+              <span className="flex flex-col gap-1">
+                <label htmlFor={fromId} className={label}>
+                  С даты
+                </label>
+                <DateField
+                  id={fromId}
+                  size="sm"
+                  value={filters.dateFrom}
+                  onChange={(dateFrom) => onChange({ dateFrom })}
+                />
+              </span>
+              <span className="flex flex-col gap-1">
+                <label htmlFor={toId} className={label}>
+                  По дату
+                </label>
+                <DateField
+                  id={toId}
+                  size="sm"
+                  value={filters.dateTo}
+                  onChange={(dateTo) => onChange({ dateTo })}
+                />
+              </span>
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
       {canViewDeleted ? (
         <SegmentedControl
           ariaLabel="Показывать удалённые"

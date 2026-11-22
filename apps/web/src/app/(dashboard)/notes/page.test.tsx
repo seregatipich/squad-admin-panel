@@ -123,6 +123,7 @@ describe('NotesFeedPage', () => {
 
     const user = userEvent.setup();
     fetchMock.mockClear();
+    await user.click(screen.getByRole('button', { name: /^Период: всё время/ }));
     await user.type(screen.getByLabelText('С даты'), '05.01.2026{Enter}');
     await user.type(screen.getByLabelText('По дату'), '05.01.2026{Enter}');
 
