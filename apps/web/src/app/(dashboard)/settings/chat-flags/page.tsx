@@ -1,22 +1,24 @@
 'use client';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import { EntitySheet, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   Button,
   Card,
   CardBody,
-  CardFooter,
   CardHeader,
-  Checkbox,
   EmptyState,
   FieldRow,
   InlineBanner,
   PageContainer,
   PageHeader,
+  SearchField,
+  SegmentedControl,
   Select,
   SkeletonTable,
+  Switch,
   Table,
   TableBody,
   TableHead,
@@ -24,6 +26,7 @@ import {
   Td,
   TextInput,
   Th,
+  Toolbar,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import {
@@ -79,6 +82,9 @@ export default function ChatFlagsPage() {
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [reindexDaysInput, setReindexDaysInput] = useState('7');
   const [pendingDelete, setPendingDelete] = useState<ChatFlagRule | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<'all' | 'on' | 'off'>('all');
 
   const patternId = useId();
 
@@ -121,7 +127,14 @@ export default function ChatFlagsPage() {
     setEditingId(null);
   }
 
+  function startCreate() {
+    resetDraft();
+    setMsg(null);
+    setSheetOpen(true);
+  }
+
   function startEdit(rule: ChatFlagRule) {
+    setSheetOpen(true);
     setEditingId(rule.id);
     setDraft({
       pattern: rule.pattern,
@@ -132,8 +145,7 @@ export default function ChatFlagsPage() {
     setMsg(null);
   }
 
-  async function submitDraft(e: React.SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function submitDraft() {
     if (!draft.pattern.trim()) {
       setMsg({ kind: 'err', text: 'Укажите паттерн правила.' });
       return;
@@ -155,6 +167,7 @@ export default function ChatFlagsPage() {
       );
       await loadRules();
       resetDraft();
+      setSheetOpen(false);
       setMsg({ kind: 'ok', text: editingId ? 'Правило обновлено.' : 'Правило создано.' });
     } catch (e) {
       if (e instanceof ApiError) {
@@ -224,12 +237,28 @@ export default function ChatFlagsPage() {
     }
   }
 
+  const needle = query.trim().toLowerCase();
+  const shownRules = rules.filter(
+    (rule) =>
+      (status === 'all' || rule.enabled === (status === 'on')) &&
+      (!needle || rule.pattern.toLowerCase().includes(needle)),
+  );
+  const enabledCount = countEnabled(rules);
+  const sheetError = sheetOpen && msg?.kind === 'err' ? msg.text : null;
+
   return (
     <PageContainer width="wide">
       <PageHeader
         title="Флаги чата"
-        subtitle="Настраиваемые правила для серверной пометки токсичных сообщений. Новые сообщения проверяются воркером при записи; переиндексация пере-помечает историю после изменения правил."
-        meta={loading ? undefined : `Включено ${countEnabled(rules)} из ${rules.length}`}
+        subtitle="Сообщения, совпавшие с правилом, помечаются в «Чате». Новые проверяются при записи, историю пере-помечает переиндексация."
+        meta={loading ? undefined : `Включено ${enabledCount} из ${rules.length}`}
+        actions={
+          canEdit && !loading ? (
+            <Button variant="primary" onClick={startCreate}>
+              + Новое правило
+            </Button>
+          ) : undefined
+        }
       />
 
       {msg?.kind === 'ok' ? (
@@ -240,82 +269,41 @@ export default function ChatFlagsPage() {
           dismissLabel="Скрыть сообщение"
         />
       ) : null}
-      {msg?.kind === 'err' ? (
+      {msg?.kind === 'err' && !sheetOpen ? (
         <RequestErrorBanner message={msg.text} onRetry={() => void loadAll()} />
       ) : null}
 
-      {canEdit && !loading ? (
-        <Card padding="none">
-          <CardHeader title={editingId ? 'Редактировать правило' : 'Новое правило'} />
-          <form onSubmit={submitDraft}>
-            <CardBody className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                <FieldRow label="Паттерн" htmlFor={patternId} className="sm:col-span-2">
-                  <TextInput
-                    id={patternId}
-                    type="text"
-                    value={draft.pattern}
-                    onChange={(e) => setDraft((d) => ({ ...d, pattern: e.target.value }))}
-                    maxLength={200}
-                    placeholder={draft.patternType === 'regex' ? 'сволоч[ьи]' : 'мудак'}
-                  />
-                </FieldRow>
-                <FieldRow label="Тип" htmlFor={`${patternId}-type`}>
-                  <Select
-                    id={`${patternId}-type`}
-                    value={draft.patternType}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        patternType: e.target.value as ChatFlagPatternType,
-                      }))
-                    }
-                  >
-                    {CHAT_FLAG_PATTERN_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {PATTERN_TYPE_LABELS[type]}
-                      </option>
-                    ))}
-                  </Select>
-                </FieldRow>
-                <FieldRow label="Язык" htmlFor={`${patternId}-loc`}>
-                  <Select
-                    id={`${patternId}-loc`}
-                    value={draft.locale}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, locale: e.target.value as ChatFlagLocale }))
-                    }
-                  >
-                    {CHAT_FLAG_LOCALES.map((locale) => (
-                      <option key={locale} value={locale}>
-                        {LOCALE_LABELS[locale]}
-                      </option>
-                    ))}
-                  </Select>
-                </FieldRow>
-              </div>
-              <Checkbox
-                label="Включено"
-                checked={draft.enabled}
-                onChange={(e) => setDraft((d) => ({ ...d, enabled: e.target.checked }))}
-              />
-            </CardBody>
-            <CardFooter>
-              {editingId ? (
-                <Button type="button" onClick={resetDraft}>
-                  Отмена
-                </Button>
-              ) : null}
-              <Button type="submit" variant="primary" loading={busy}>
-                {editingId ? 'Сохранить' : 'Создать'}
-              </Button>
-            </CardFooter>
-          </form>
-        </Card>
+      {/* Реестр (спека §1.5, макет settings-registry-sheet-desktop.png): список сначала,
+          создание и правка — в Sheet справа (на телефоне — Drawer снизу). */}
+      {rules.length > 0 ? (
+        <Toolbar
+          search={
+            <SearchField
+              value={query}
+              onCommit={setQuery}
+              delay={0}
+              label="Поиск по паттерну"
+              placeholder="Паттерн"
+              clearLabel="Очистить поиск"
+            />
+          }
+          filters={
+            <SegmentedControl
+              ariaLabel="Статус правил"
+              size="sm"
+              value={status}
+              onChange={(value) => setStatus(value as 'all' | 'on' | 'off')}
+              items={[
+                { value: 'all', label: `Все ${rules.length}` },
+                { value: 'on', label: `Включённые ${enabledCount}` },
+                { value: 'off', label: `Выключенные ${rules.length - enabledCount}` },
+              ]}
+            />
+          }
+        />
       ) : null}
 
       <Card padding="none">
-        <CardHeader title="Правила" count={loading ? undefined : rules.length} />
         {loading ? (
           <div className="p-3">
             <SkeletonTable rows={6} cols={canEdit ? 6 : 5} label="Загрузка правил" />
@@ -324,6 +312,29 @@ export default function ChatFlagsPage() {
           <EmptyState
             title="Правил пока нет"
             description="Заведите первое правило — воркер начнёт помечать новые сообщения сразу после сохранения."
+            action={
+              canEdit ? (
+                <Button variant="primary" onClick={startCreate}>
+                  + Новое правило
+                </Button>
+              ) : null
+            }
+          />
+        ) : shownRules.length === 0 ? (
+          <EmptyState
+            variant="filtered"
+            title="Ничего не нашлось"
+            description="Ни одно правило не подходит под запрос."
+            action={
+              <Button
+                onClick={() => {
+                  setQuery('');
+                  setStatus('all');
+                }}
+              >
+                Сбросить фильтр
+              </Button>
+            }
           />
         ) : (
           <Table ariaLabel="Правила пометки чата">
@@ -342,13 +353,29 @@ export default function ChatFlagsPage() {
               </tr>
             </TableHead>
             <TableBody>
-              {rules.map((rule) => (
+              {shownRules.map((rule) => (
                 <TableRow key={rule.id}>
-                  <Td className="break-all font-mono text-xs">{rule.pattern}</Td>
-                  <Td className="text-ink-2">{PATTERN_TYPE_LABELS[rule.pattern_type]}</Td>
+                  <Td className={`break-all font-mono text-xs ${rule.enabled ? '' : 'text-ink-3'}`}>
+                    {rule.pattern}
+                  </Td>
+                  <Td>
+                    <Badge size="sm">{PATTERN_TYPE_LABELS[rule.pattern_type]}</Badge>
+                  </Td>
                   <Td className="text-ink-2">{LOCALE_LABELS[rule.locale]}</Td>
                   <Td>
-                    {rule.enabled ? (
+                    {canEdit ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Switch
+                          checked={rule.enabled}
+                          disabled={busy}
+                          label={`${rule.enabled ? 'Выключить' : 'Включить'} правило «${rule.pattern}»`}
+                          onChange={(enabled) => void setRuleEnabled(rule, enabled)}
+                        />
+                        <span className="text-xs text-ink-3">
+                          {rule.enabled ? 'включено' : 'отключено'}
+                        </span>
+                      </span>
+                    ) : rule.enabled ? (
                       <Badge tone="good">включено</Badge>
                     ) : (
                       <Badge tone="neutral">отключено</Badge>
@@ -357,21 +384,20 @@ export default function ChatFlagsPage() {
                   <Td className="text-ink-3">{rule.author_name ?? 'Система'}</Td>
                   {canEdit ? (
                     <Td align="right" className="whitespace-nowrap">
-                      <span className="inline-flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void setRuleEnabled(rule, !rule.enabled)}
-                        >
-                          {rule.enabled ? 'Выключить' : 'Включить'}
-                        </Button>
-                        <Button size="sm" disabled={busy} onClick={() => startEdit(rule)}>
-                          Изменить
-                        </Button>
-                        <Button size="sm" disabled={busy} onClick={() => setPendingDelete(rule)}>
-                          Удалить
-                        </Button>
-                      </span>
+                      <RowActions
+                        label={`Действия: ${rule.pattern}`}
+                        title={rule.pattern}
+                        cancelLabel="Отмена"
+                        actions={[
+                          { label: 'Изменить', onSelect: () => startEdit(rule), disabled: busy },
+                          {
+                            label: 'Удалить',
+                            destructive: true,
+                            onSelect: () => setPendingDelete(rule),
+                            disabled: busy,
+                          },
+                        ]}
+                      />
                     </Td>
                   ) : null}
                 </TableRow>
@@ -380,6 +406,87 @@ export default function ChatFlagsPage() {
           </Table>
         )}
       </Card>
+
+      {canEdit ? (
+        <EntitySheet
+          open={sheetOpen}
+          onOpenChange={(open) => {
+            setSheetOpen(open);
+            if (!open) {
+              resetDraft();
+              if (msg?.kind === 'err') setMsg(null);
+            }
+          }}
+          title={editingId ? 'Изменить правило' : 'Новое правило'}
+          description="Флаги чата"
+          submitLabel={editingId ? 'Сохранить' : 'Создать правило'}
+          cancelLabel="Отмена"
+          onSubmit={() => void submitDraft()}
+          submitting={busy}
+        >
+          {sheetError ? <InlineBanner tone="crit" title={sheetError} /> : null}
+          <FieldRow label="Тип">
+            <SegmentedControl
+              ariaLabel="Тип паттерна"
+              size="sm"
+              value={draft.patternType}
+              onChange={(value) =>
+                setDraft((d) => ({ ...d, patternType: value as ChatFlagPatternType }))
+              }
+              items={CHAT_FLAG_PATTERN_TYPES.map((type) => ({
+                value: type,
+                label: PATTERN_TYPE_LABELS[type],
+              }))}
+            />
+          </FieldRow>
+          <p className="text-xs text-ink-3">
+            Слово — совпадение целого слова без учёта регистра. Регэксп — для вариантов написания.
+          </p>
+          <FieldRow label="Паттерн" htmlFor={patternId}>
+            <TextInput
+              id={patternId}
+              type="text"
+              value={draft.pattern}
+              onChange={(e) => setDraft((d) => ({ ...d, pattern: e.target.value }))}
+              maxLength={200}
+              className="font-mono"
+              placeholder={draft.patternType === 'regex' ? 'сволоч[ьи]' : 'мудак'}
+            />
+          </FieldRow>
+          <FieldRow label="Язык" htmlFor={`${patternId}-loc`}>
+            <Select
+              id={`${patternId}-loc`}
+              value={draft.locale}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, locale: e.target.value as ChatFlagLocale }))
+              }
+            >
+              {CHAT_FLAG_LOCALES.map((locale) => (
+                <option key={locale} value={locale}>
+                  {LOCALE_LABELS[locale]}
+                </option>
+              ))}
+            </Select>
+          </FieldRow>
+          <div className="flex items-start justify-between gap-4 border-t border-line pt-4">
+            <div className="space-y-1">
+              <p className="text-[13px] text-ink">Включено</p>
+              <p className="text-xs text-ink-3">
+                Выключенное правило сохраняется, но не помечает сообщения.
+              </p>
+            </div>
+            <Switch
+              checked={draft.enabled}
+              label="Включено"
+              onChange={(enabled) => setDraft((d) => ({ ...d, enabled }))}
+            />
+          </div>
+          <InlineBanner
+            tone="info"
+            title="Уже сохранённые сообщения правило не пометит. Чтобы применить его к истории — «Переиндексация» после сохранения."
+          />
+        </EntitySheet>
+      ) : null}
 
       {canEdit && !loading ? (
         <Card padding="none">
