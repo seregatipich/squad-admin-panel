@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
+import { PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { triggerPermach } from '@/lib/permach';
@@ -381,33 +382,64 @@ export function ProfileHeader({
 
   return (
     <header className={s.top}>
-      <div className={s.actions} ref={actionsRef}>
-        {canBanNick ? (
-          <div className={s.pw}>
-            <button
-              className={s.b}
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={openPop === 'nick'}
-              onClick={() => togglePop('nick')}
-            >
-              Забанить ник
-            </button>
-            {openPop === 'nick' ? (
-              <ConfirmPopover
-                title={`Забанить ник «${name}»?`}
-                error={popError}
-                busy={busy}
-                confirmLabel="Забанить ник"
-                confirmClass={s.bDanger ?? ''}
-                onCancel={() => setOpenPop(null)}
-                onConfirm={confirmNickBan}
+      {avatarUrl ? (
+        // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
+        <img data-testid="player-avatar" className={s.avatar} src={avatarUrl} alt="Аватар игрока" />
+      ) : (
+        <span data-testid="player-avatar" aria-hidden="true" className={s.avatar}>
+          <AvatarPlaceholder />
+        </span>
+      )}
+      <div className={s.who}>
+        <div className={s.whor}>
+          <h1 className={s.name}>
+            {steamHref ? (
+              <a
+                className={s.steamlk}
+                href={steamHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Профиль в Steam"
               >
-                {reasonField('Причина', true)}
-              </ConfirmPopover>
-            ) : null}
-          </div>
+                {name}
+                <ExternalGlyph />
+                <span className={s.sr}> — профиль в Steam, откроется в новой вкладке</span>
+              </a>
+            ) : (
+              name
+            )}
+          </h1>
+        </div>
+        {steamId64 ? (
+          // SteamID64 второй строкой под ником: ⧉ по наведению, тап на таче, тост (§2.C, §4b.7).
+          <PlayerIdLine value={steamId64} />
         ) : null}
+        <div className={s.meta}>
+          <span>
+            Первый визит <b>{stats.firstSeenLabel}</b>
+          </span>
+          <span>
+            Матчей всего <b>{dash(stats.matches === null ? null : String(stats.matches))}</b>
+          </span>
+          <span>
+            На сервере <b>{stats.serverHoursLabel}</b>
+          </span>
+          <span>
+            К/Д <b>{dash(stats.kd === null ? null : stats.kd.toFixed(2))}</b>
+          </span>
+          <span>
+            Винрейт <b>{dash(stats.winratePercent === null ? null : `${stats.winratePercent}%`)}</b>
+          </span>
+        </div>
+        {banLine ? (
+          <output className={s.banline}>
+            <i aria-hidden="true" />
+            <span>{banLine.text}</span>
+          </output>
+        ) : null}
+      </div>
+      <div className={s.spacer} />
+      <div className={s.actions} ref={actionsRef}>
         {abilities.warn ? (
           <button className={s.b} type="button" onClick={() => void openWarn()}>
             Предупредить
@@ -482,7 +514,7 @@ export function ProfileHeader({
         ) : abilities.ban && banTerms.length > 0 ? (
           <div className={s.pw}>
             <button
-              className={`${s.b} ${s.bDanger}`}
+              className={`${s.b} ${s.bDangerOutline}`}
               type="button"
               aria-haspopup="dialog"
               aria-expanded={openPop === 'ban'}
@@ -528,7 +560,7 @@ export function ProfileHeader({
             className={s.b}
             type="button"
             aria-haspopup="menu"
-            aria-expanded={openPop === 'more'}
+            aria-expanded={openPop === 'more' || openPop === 'nick'}
             aria-label="Ещё действия"
             style={{ minWidth: 34, padding: 0 }}
             onClick={() => togglePop('more')}
@@ -537,6 +569,16 @@ export function ProfileHeader({
           </button>
           {openPop === 'more' ? (
             <div className={`${s.pop} ${s.popMenu}`} role="menu" aria-label="Ещё действия">
+              {canBanNick ? (
+                <button
+                  className={`${s.mi} ${s.miDanger}`}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => togglePop('nick')}
+                >
+                  Забанить ник…
+                </button>
+              ) : null}
               <button
                 className={s.mi}
                 type="button"
@@ -547,64 +589,24 @@ export function ProfileHeader({
               </button>
             </div>
           ) : null}
+          {openPop === 'nick' ? (
+            <ConfirmPopover
+              title={`Забанить ник «${name}»?`}
+              error={popError}
+              busy={busy}
+              confirmLabel="Забанить ник"
+              confirmClass={s.bDanger ?? ''}
+              onCancel={() => setOpenPop(null)}
+              onConfirm={confirmNickBan}
+            >
+              {reasonField('Причина', true)}
+            </ConfirmPopover>
+          ) : null}
         </div>
         {note ? (
           <output className={`${s.actionNote}${note.bad ? ` ${s.bad}` : ''}`}>{note.text}</output>
         ) : null}
       </div>
-      <div className={s.spacer} />
-      <div className={s.who}>
-        <div className={s.whor}>
-          <h1 className={s.name}>
-            {steamHref ? (
-              <a
-                className={s.steamlk}
-                href={steamHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Профиль в Steam"
-              >
-                {name}
-                <ExternalGlyph />
-                <span className={s.sr}> — профиль в Steam, откроется в новой вкладке</span>
-              </a>
-            ) : (
-              name
-            )}
-          </h1>
-        </div>
-        <div className={s.meta}>
-          <span>
-            Первый визит <b>{stats.firstSeenLabel}</b>
-          </span>
-          <span>
-            Матчей всего <b>{dash(stats.matches === null ? null : String(stats.matches))}</b>
-          </span>
-          <span>
-            На сервере <b>{stats.serverHoursLabel}</b>
-          </span>
-          <span>
-            К/Д <b>{dash(stats.kd === null ? null : stats.kd.toFixed(2))}</b>
-          </span>
-          <span>
-            Винрейт <b>{dash(stats.winratePercent === null ? null : `${stats.winratePercent}%`)}</b>
-          </span>
-        </div>
-        {banLine ? (
-          <output className={s.banline}>
-            <i aria-hidden="true" />
-            <span>{banLine.text}</span>
-          </output>
-        ) : null}
-      </div>
-      {avatarUrl ? (
-        // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
-        <img data-testid="player-avatar" className={s.avatar} src={avatarUrl} alt="Аватар игрока" />
-      ) : (
-        <span data-testid="player-avatar" aria-hidden="true" className={s.avatar}>
-          <AvatarPlaceholder />
-        </span>
-      )}
       {warnDialog ? (
         <QuickModerationDialog
           serverId={warnDialog.serverId}
