@@ -98,10 +98,10 @@ function fillForm(values: { name?: string; start?: string; end?: string }) {
     fireEvent.change(screen.getByLabelText(/Название/), { target: { value: values.name } });
   }
   if (values.start !== undefined) {
-    fireEvent.change(screen.getByLabelText(/Начало/), { target: { value: values.start } });
+    typeDate(screen.getByLabelText(/Начало/), values.start);
   }
   if (values.end !== undefined) {
-    fireEvent.change(screen.getByLabelText(/Окончание/), { target: { value: values.end } });
+    typeDate(screen.getByLabelText(/Окончание/), values.end);
   }
 }
 
@@ -116,6 +116,12 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+/** DateField (BUG-12) принимает «дд.мм.гггг» и сообщает дату при уходе фокуса. */
+function typeDate(input: HTMLElement, iso: string) {
+  fireEvent.change(input, { target: { value: iso.split('-').reverse().join('.') } });
+  fireEvent.blur(input);
+}
 
 describe('seasons settings page', () => {
   it(

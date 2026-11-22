@@ -18,6 +18,7 @@ import {
   CardBody,
   CardGrid,
   CardHeader,
+  DateField,
   EmptyState,
   InlineBanner,
   PageContainer,
@@ -26,7 +27,6 @@ import {
   Select,
   Skeleton,
   StatTile,
-  TextInput,
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
@@ -288,22 +288,20 @@ export function StatisticsBrowser({
 
             {preset === 'custom' ? (
               <>
-                <TextInput
-                  type="date"
+                <DateField
                   aria-label="Начало периода"
+                  className="w-32"
                   value={customFrom}
-                  onChange={(e) => {
-                    const from = e.target.value;
+                  onChange={(from) => {
                     setCustomFrom(from);
                     replaceAddress({ serverId, preset, from, to: customTo });
                   }}
                 />
-                <TextInput
-                  type="date"
+                <DateField
                   aria-label="Конец периода"
+                  className="w-32"
                   value={customTo}
-                  onChange={(e) => {
-                    const to = e.target.value;
+                  onChange={(to) => {
                     setCustomTo(to);
                     replaceAddress({ serverId, preset, from: customFrom, to });
                   }}

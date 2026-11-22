@@ -9,6 +9,7 @@ import {
   CardBody,
   CardFooter,
   CardHeader,
+  DateField,
   EmptyState,
   FieldRow,
   InlineBanner,
@@ -323,17 +324,15 @@ export default function SeasonsSettingsPage() {
                 </Select>
               </FieldRow>
               <FieldRow label="Начало (UTC)">
-                <TextInput
-                  type="date"
+                <DateField
                   value={form.startsAt}
-                  onChange={(event) => setForm({ ...form, startsAt: event.target.value })}
+                  onChange={(startsAt) => setForm({ ...form, startsAt })}
                 />
               </FieldRow>
               <FieldRow label="Окончание (UTC, не включительно)">
-                <TextInput
-                  type="date"
+                <DateField
                   value={form.endsAt}
-                  onChange={(event) => setForm({ ...form, endsAt: event.target.value })}
+                  onChange={(endsAt) => setForm({ ...form, endsAt })}
                 />
               </FieldRow>
             </CardBody>
