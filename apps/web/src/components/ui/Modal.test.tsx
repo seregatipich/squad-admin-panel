@@ -58,7 +58,14 @@ describe('Modal', () => {
     expect(dialog.className).toContain('max-sm:h-dvh');
     expect(dialog.className).toContain('max-sm:max-w-none');
     expect(dialog.className).toContain('max-sm:rounded-none');
-    const body = dialog.querySelector('.max-sm\\:flex.max-sm\\:flex-col');
+    // Тело формы прокручивается и на телефоне (ревью П5 B1): без `overflow-hidden`.
+    expect(dialog.querySelector('.max-sm\\:overflow-hidden')).toBeNull();
+  });
+
+  it("keeps a non-scrolling flex body for mobileFullscreen='fill'", () => {
+    renderModal({ mobileFullscreen: 'fill' });
+    const dialog = screen.getByRole('dialog');
+    const body = dialog.querySelector('.max-sm\\:flex.max-sm\\:flex-col.max-sm\\:overflow-hidden');
     expect(body).not.toBeNull();
   });
 

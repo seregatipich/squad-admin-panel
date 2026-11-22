@@ -38,7 +38,7 @@ export type ModalProps = {
   /** См. JSDoc {@link Modal}: закрытие по Escape и клику по подложке. */
   dismissible?: boolean;
   /** На узком экране (`max-sm`) окно на весь вьюпорт; только при `position="center"`. */
-  mobileFullscreen?: boolean;
+  mobileFullscreen?: boolean | 'fill';
 };
 
 /**
@@ -60,7 +60,9 @@ export type ModalProps = {
  *   данных или необратимой операции; крестик и кнопки подвала остаются.
  * @param position `end` превращает окно в drawer (прижат к правому краю на всю высоту, на телефоне — весь
  *   экран, `size` задаёт потолок ширины); меняются геометрия и анимация (`data-position` читают keyframes).
- * @param mobileFullscreen На телефоне центрированное окно занимает весь экран (командная панель, полноэкранные формы).
+ * @param mobileFullscreen На телефоне центрированное окно занимает весь экран. `true` — тело
+ *   прокручивается, подвал прилипает к низу (формы); `'fill'` — тело без своей прокрутки, его
+ *   колонку заполняет и прокручивает содержимое (командная панель со списком).
  * @param footer Ряд кнопок под содержимым; подтверждающая кнопка идёт
  *   последней, потому что HIG ставит её справа.
  * @param closeLabel Подпись крестика; текст приходит пропсами.
@@ -209,7 +211,9 @@ export function Modal({
           забирает остаток колонки и прокручивается одно. */}
       <div
         className={`min-h-0 flex-1 overflow-y-auto px-4 py-4${
-          mobileFullscreen && position === 'center'
+          // Формы прокручиваются телом (ревью П5 B1): с `overflow-hidden` поля ниже экрана были
+          // недостижимы. Без прокрутки тела — только `'fill'`, где прокручивает само содержимое.
+          mobileFullscreen === 'fill' && position === 'center'
             ? ' max-sm:flex max-sm:flex-col max-sm:overflow-hidden'
             : ''
         }`}

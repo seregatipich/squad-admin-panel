@@ -170,7 +170,7 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
       title="Командная панель"
       closeLabel="Закрыть"
       size="md"
-      mobileFullscreen
+      mobileFullscreen="fill"
     >
       <div className="space-y-3 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col">
         <TextInput
