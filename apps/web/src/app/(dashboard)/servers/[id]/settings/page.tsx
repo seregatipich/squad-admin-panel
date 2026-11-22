@@ -304,11 +304,14 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
 
   return (
     <PageContainer width="wide">
-      <div className="flex items-start gap-8">
-        <aside className="hidden w-[200px] shrink-0 lg:block">
-          <SectionNav />
-        </aside>
-        <UnsavedRegistry readOnly={readOnly}>
+      {/* The registry wraps the whole row: its bar comes after the row, not as a third column,
+          so it sticks to the bottom of the page (recheck NB1). The row stretches its children,
+          so the navigator's aside is as tall as the content and the navigator can stick. */}
+      <UnsavedRegistry readOnly={readOnly} barClassName="mt-6 max-w-3xl lg:ml-[calc(200px+2rem)]">
+        <div data-slot="settings-row" className="flex gap-8">
+          <aside className="hidden w-[200px] shrink-0 lg:block">
+            <SectionNav />
+          </aside>
           <div data-slot="settings-content" className="w-full min-w-0 max-w-3xl flex-1 space-y-6">
             <SectionPicker />
             <RegisterUnsaved
@@ -530,8 +533,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
               <div data-slot="danger-slot" ref={setDangerSlot} />
             </SettingsSection>
           </div>
-        </UnsavedRegistry>
-      </div>
+        </div>
+      </UnsavedRegistry>
     </PageContainer>
   );
 }

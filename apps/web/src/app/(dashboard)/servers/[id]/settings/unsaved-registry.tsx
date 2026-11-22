@@ -58,9 +58,12 @@ export function RegisterUnsaved({ entryKey, entry }: { entryKey: string; entry: 
 
 export function UnsavedRegistry({
   readOnly,
+  barClassName,
   children,
 }: {
   readOnly: boolean;
+  /** Ширина и отступ полосы: она идёт после всего ряда страницы, под колонкой контента. */
+  barClassName?: string;
   children: ReactNode;
 }) {
   const entries = useRef(new Map<string, UnsavedEntry>());
@@ -91,6 +94,7 @@ export function UnsavedRegistry({
       <UnsavedChangesBar
         dirty={snapshot.labels.length > 0 && !readOnly}
         message={`Несохранённые изменения · ${snapshot.labels.join(', ')}`}
+        className={barClassName}
         cancelLabel="Отменить"
         saveLabel="Сохранить"
         saving={saving || snapshot.busy}

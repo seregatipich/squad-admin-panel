@@ -110,7 +110,9 @@ export function UnsavedChangesBar({
   onCancel,
   onSave,
   saving = false,
+  className,
 }: {
+  className?: string;
   dirty: boolean;
   message: string;
   cancelLabel: string;
@@ -121,7 +123,9 @@ export function UnsavedChangesBar({
 }) {
   if (!dirty) return null;
   return (
-    <output className="sticky bottom-[calc(var(--bottom-nav-h,0px)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex items-center justify-between gap-3 rounded-card border border-line-2 bg-raised px-3 py-2 shadow-lg">
+    <output
+      className={`sticky bottom-[calc(var(--bottom-nav-h,0px)+env(safe-area-inset-bottom)+0.5rem)] z-30 flex items-center justify-between gap-3 rounded-card border border-line-2 bg-raised px-3 py-2 shadow-lg ${className ?? ''}`}
+    >
       <span className="text-xs text-ink-2">{message}</span>
       <span className="flex shrink-0 gap-2">
         <Button size="sm" variant="ghost" onClick={onCancel} disabled={saving}>
