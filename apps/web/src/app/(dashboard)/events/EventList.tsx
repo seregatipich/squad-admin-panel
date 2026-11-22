@@ -60,6 +60,7 @@ export function EventList({
   failed,
   filtersApplied,
   showServer,
+  showId = false,
   onSelect,
   onResetFilters,
 }: {
@@ -69,6 +70,8 @@ export function EventList({
   failed: boolean;
   filtersApplied: boolean;
   showServer: boolean;
+  /** Колонка «Идентификатор» (короткий ID события) из «Колонки ▾»; по умолчанию скрыта. */
+  showId?: boolean;
   onSelect: (event: EventListItem) => void;
   onResetFilters: () => void;
 }) {
@@ -153,6 +156,7 @@ export function EventList({
           <Th>Тип</Th>
           {showServer ? <Th>Сервер</Th> : null}
           {showActor ? <Th>Кто</Th> : null}
+          {showId ? <Th>Идентификатор</Th> : null}
         </TableRow>
       </TableHead>
       <TableBody>
@@ -200,6 +204,11 @@ export function EventList({
             {showActor ? (
               <Td truncate className="text-ink-2">
                 {event.actor_nickname ?? '—'}
+              </Td>
+            ) : null}
+            {showId ? (
+              <Td className="font-mono text-xs text-ink-3">
+                <span title={event.event_id}>{event.event_id.slice(0, 8)}</span>
               </Td>
             ) : null}
           </TableRow>

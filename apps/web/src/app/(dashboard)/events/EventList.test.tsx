@@ -45,6 +45,15 @@ describe('EventList', () => {
     expect(screen.getByText('Загружаем журнал событий')).toBeInTheDocument();
   });
 
+  it('hides the «Идентификатор» column until «Колонки ▾» turns it on (P2-10)', () => {
+    const { rerender, ...props } = renderList();
+    expect(screen.queryByRole('columnheader', { name: 'Идентификатор' })).toBeNull();
+
+    rerender(<EventList {...props} showId />);
+    expect(screen.getByRole('columnheader', { name: 'Идентификатор' })).toBeInTheDocument();
+    expect(screen.getByTitle('11111111-2222-3333-4444-555555555555')).toHaveTextContent('11111111');
+  });
+
   it('keeps showing the rows while a refresh is running', () => {
     renderList({ loading: true });
 
