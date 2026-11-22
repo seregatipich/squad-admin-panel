@@ -4,8 +4,7 @@ import { useCallback, useId, useMemo, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
 import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
-import { RoleColorDot } from '@/components/RoleColorDot';
-import { RoleName } from '@/components/RoleIcon';
+import { RoleBadge } from '@/components/RoleBadge';
 import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Badge,
@@ -254,10 +253,7 @@ export function SuspectsBrowser() {
                             playerId={suspect.steam_id64}
                             extra={
                               suspect.role ? (
-                                <span className="inline-flex items-center gap-1.5 text-xs">
-                                  <RoleColorDot color={suspect.role.color} size="sm" />
-                                  <RoleName name={suspect.role.name} color={suspect.role.color} />
-                                </span>
+                                <RoleBadge name={suspect.role.name} color={suspect.role.color} />
                               ) : null
                             }
                           />
