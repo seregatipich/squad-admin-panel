@@ -462,7 +462,7 @@ export function PlayerIdentity({
               : 'Новичок: часы игры неизвестны'
           }
         >
-          New
+          новичок
         </Badge>
       ) : null}
       <KitBadge role={player.role} kit={kit} />

@@ -220,7 +220,7 @@ function PlayerLine({
         <PlayerMarks marks={marks} />
         {isNewPlayer(player.played_seconds) ? (
           <Badge tone="accent" size="sm">
-            New
+            новичок
           </Badge>
         ) : null}
         <span className="shrink-0 text-xs tabular-nums text-ink-3">
