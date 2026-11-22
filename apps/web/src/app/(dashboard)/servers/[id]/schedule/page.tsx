@@ -2,6 +2,7 @@
 
 import { isValidCron5 } from '@squad/shared-types';
 import { use, useState } from 'react';
+import { EntitySheet } from '@/components/templates';
 import {
   Badge,
   Button,
@@ -12,7 +13,6 @@ import {
   FieldRow,
   IconButton,
   InlineBanner,
-  Modal,
   PageContainer,
   Select,
   Skeleton,
@@ -371,23 +371,23 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         </div>
       </Card>
       {canEdit && createOpen ? (
-        <Modal
+        <EntitySheet
           open
-          onClose={() => setCreateOpen(false)}
+          onOpenChange={(open) => {
+            if (!open) setCreateOpen(false);
+          }}
           title="Новый рестарт"
-          size="md"
-          mobileFullscreen
-          closeLabel="Закрыть окно"
-          footer={
-            <Button variant="primary" onClick={submit} disabled={!canSubmit} loading={saving}>
-              Создать задачу
-            </Button>
-          }
+          description="Планировщик"
+          submitLabel="Создать задачу"
+          cancelLabel="Отмена"
+          onSubmit={() => void submit()}
+          submitting={saving}
+          submitDisabled={!canSubmit}
         >
           <div className="space-y-3">
             {actionError ? <InlineBanner tone="crit" title={actionError} /> : null}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FieldRow label="Название задачи" className="sm:col-span-2">
+            <div className="grid grid-cols-1 gap-3">
+              <FieldRow label="Название задачи">
                 <TextInput
                   type="text"
                   value={name}
@@ -435,7 +435,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
               )}
             </div>
           </div>
-        </Modal>
+        </EntitySheet>
       ) : null}
     </PageContainer>
   );

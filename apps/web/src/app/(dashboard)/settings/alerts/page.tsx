@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { RuleRowControls } from '@/components/RuleRowControls';
+import { EntitySheet } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -13,7 +14,6 @@ import {
   FieldRow,
   GroupedRow,
   InlineBanner,
-  Modal,
   PageHeader,
   Select,
   Skeleton,
@@ -171,7 +171,6 @@ export default function AlertsPage() {
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const createFormId = useId();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AlertRule | null>(null);
 
@@ -188,8 +187,7 @@ export default function AlertsPage() {
     }));
   }
 
-  async function createRule(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createRule() {
     if (!form.name.trim()) {
       setError('Укажите имя правила.');
       return;
@@ -424,30 +422,22 @@ export default function AlertsPage() {
 
       {canManage ? (
         // §2.G: правила первыми, создание — в диалоге «Новое правило».
-        <Modal
+        <EntitySheet
           open={createOpen}
-          onClose={() => {
-            if (!creating) setCreateOpen(false);
+          onOpenChange={(open) => {
+            if (!open && !creating) setCreateOpen(false);
           }}
           title="Новое правило"
-          size="md"
-          mobileFullscreen
-          closeLabel="Закрыть"
-          footer={
-            <>
-              <Button onClick={() => setCreateOpen(false)} disabled={creating}>
-                Отмена
-              </Button>
-              <Button type="submit" form={createFormId} variant="primary" loading={creating}>
-                Добавить правило
-              </Button>
-            </>
-          }
+          description="Оповещения"
+          submitLabel="Добавить правило"
+          cancelLabel="Отмена"
+          onSubmit={() => void createRule()}
+          submitting={creating}
         >
           {createOpen ? (
-            <form id={createFormId} onSubmit={createRule} className="space-y-4">
+            <div className="space-y-4">
               {error ? <InlineBanner tone="crit" title={error} /> : null}
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4">
                 <FieldRow label="Имя">
                   <TextInput
                     value={form.name}
@@ -470,7 +460,7 @@ export default function AlertsPage() {
               </div>
 
               {form.type === 'unusual_activity' ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4">
                   <FieldRow label="Окно, мин">
                     <TextInput
                       type="number"
@@ -501,7 +491,7 @@ export default function AlertsPage() {
               ) : null}
 
               {form.type === 'custom' ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4">
                   <FieldRow label="Тип события (eventKind)">
                     <TextInput
                       value={form.eventKind}
@@ -540,9 +530,9 @@ export default function AlertsPage() {
                   ))}
                 </div>
               </fieldset>
-            </form>
+            </div>
           ) : null}
-        </Modal>
+        </EntitySheet>
       ) : null}
 
       <AlertDialog
