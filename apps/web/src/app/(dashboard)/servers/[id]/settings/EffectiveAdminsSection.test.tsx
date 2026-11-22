@@ -127,8 +127,9 @@ describe('EffectiveAdminsSection', () => {
       expect(within(known).getByText('kick, ban')).toBeInTheDocument();
       expect(within(known).getByText('by hand')).toBeInTheDocument();
       expect(within(known).getByText('Не из панели')).toBeInTheDocument();
+      // Длинный EOS ID показан с обрезкой посередине (§1.2); полный — в имени кнопки копирования.
       const unknown = within(table)
-        .getByText(/ffff0000ffff0000ffff0000ffff0001/)
+        .getByRole('button', { name: 'Скопировать ffff0000ffff0000ffff0000ffff0001' })
         .closest('tr') as HTMLElement;
       expect(within(unknown).getByText('игрок неизвестен панели')).toBeInTheDocument();
       expect(within(unknown).getByText('Nowhere')).toBeInTheDocument();
