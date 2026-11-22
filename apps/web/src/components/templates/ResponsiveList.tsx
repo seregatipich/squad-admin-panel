@@ -18,6 +18,7 @@ const TABLET_UP = '(min-width: 768px)';
  * @param getKey Ключ записи.
  * @param renderCard Карточка записи — обычно {@link ListCard}.
  * @param label Доступное имя мобильного списка (то же, что у таблицы).
+ * @param framed Своя рамка у списка; `false`, когда список уже лежит в `Card`.
  */
 export function ResponsiveList<T>({
   table,
@@ -25,19 +26,21 @@ export function ResponsiveList<T>({
   getKey,
   renderCard,
   label,
+  framed = true,
 }: {
   table: ReactNode;
   items: readonly T[];
   getKey: (item: T) => string;
   renderCard: (item: T) => ReactNode;
   label: string;
+  framed?: boolean;
 }) {
   const wide = useMediaQuery(TABLET_UP, true);
   if (wide) return <>{table}</>;
   return (
     <ul
       aria-label={label}
-      className="divide-y divide-line rounded-card border border-line bg-surface"
+      className={`divide-y divide-line ${framed ? 'rounded-card border border-line bg-surface' : ''}`}
     >
       {items.map((item) => (
         <li key={getKey(item)}>{renderCard(item)}</li>

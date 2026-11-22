@@ -1,6 +1,7 @@
 'use client';
 
-import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
+import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
+import { ListCard, ResponsiveList, RowActions } from '@/components/templates';
 import {
   Button,
   Card,
@@ -69,65 +70,117 @@ export function MembersTable({
           }
         />
       ) : (
-        // The fixed columns add up to ~37rem; without a floor the nickname column got what was
-        // left, a few pixels at a reading width (BUG-5). A narrower card scrolls the table.
-        <Table layout="fixed" ariaLabel="Участники роли" className="min-w-[40rem]">
-          <TableHead>
-            <tr>
-              {canManage ? (
-                <Th width="2.75rem">
-                  <Checkbox
-                    label={<span className="sr-only">Выбрать всех на странице</span>}
-                    checked={allOnPageSelected}
-                    onChange={() => onToggleAll(data.items)}
-                  />
-                </Th>
-              ) : null}
-              <Th>Никнейм</Th>
-              <Th>Комментарий</Th>
-              <Th width="10rem">Был(а)</Th>
-              <Th align="right" width="6rem">
-                Действие
-              </Th>
-            </tr>
-          </TableHead>
-          <TableBody>
-            {data.items.map((m) => (
-              <TableRow key={m.id} interactive selected={selected.has(m.id)}>
-                {canManage ? (
-                  <Td>
-                    <Checkbox
-                      label={<span className="sr-only">{`Выбрать ${m.canonical_name}`}</span>}
-                      checked={selected.has(m.id)}
-                      onChange={() => onToggleOne(m.id)}
-                    />
-                  </Td>
-                ) : null}
-                <Td>
-                  <PlayerIdentityCell
-                    name={m.canonical_name}
-                    href={`/all-players/${m.id}`}
-                    playerId={m.steam_id64}
-                  />
-                </Td>
-                <Td truncate className="text-xs text-ink-3">
-                  {m.role_comment ?? '—'}
-                </Td>
-                <Td className="text-xs text-ink-3">
-                  {new Date(m.last_seen_at).toLocaleString('ru-RU')}
-                </Td>
-                <Td align="right">
+        <ResponsiveList
+          label="Участники роли"
+          framed={false}
+          items={data.items}
+          getKey={(m) => m.id}
+          table={
+            // The fixed columns add up to ~37rem; without a floor the nickname column got what was
+            // left, a few pixels at a reading width (BUG-5). A narrower card scrolls the table.
+            <Table layout="fixed" ariaLabel="Участники роли" className="min-w-[40rem]">
+              <TableHead>
+                <tr>
                   {canManage ? (
-                    <Button size="sm" onClick={() => onRemove(m)}>
-                      Снять
-                    </Button>
+                    <Th width="2.75rem">
+                      <Checkbox
+                        label={<span className="sr-only">Выбрать всех на странице</span>}
+                        checked={allOnPageSelected}
+                        onChange={() => onToggleAll(data.items)}
+                      />
+                    </Th>
                   ) : null}
-                </Td>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  <Th>Никнейм</Th>
+                  <Th>Комментарий</Th>
+                  <Th width="10rem">Был(а)</Th>
+                  <Th align="right" width="3.5rem">
+                    <span className="sr-only">Действия</span>
+                  </Th>
+                </tr>
+              </TableHead>
+              <TableBody>
+                {data.items.map((m) => (
+                  <TableRow key={m.id} interactive selected={selected.has(m.id)}>
+                    {canManage ? (
+                      <Td>
+                        <Checkbox
+                          label={<span className="sr-only">{`Выбрать ${m.canonical_name}`}</span>}
+                          checked={selected.has(m.id)}
+                          onChange={() => onToggleOne(m.id)}
+                        />
+                      </Td>
+                    ) : null}
+                    <Td>
+                      <PlayerIdentityCell
+                        name={m.canonical_name}
+                        href={`/all-players/${m.id}`}
+                        playerId={m.steam_id64}
+                      />
+                    </Td>
+                    <Td truncate className="text-xs text-ink-3">
+                      {m.role_comment ?? '—'}
+                    </Td>
+                    <Td className="text-xs text-ink-3">
+                      {new Date(m.last_seen_at).toLocaleString('ru-RU')}
+                    </Td>
+                    <Td align="right">
+                      <MemberActions member={m} canManage={canManage} onRemove={onRemove} />
+                    </Td>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          }
+          renderCard={(m) => (
+            <ListCard
+              title={m.canonical_name}
+              href={`/all-players/${m.id}`}
+              leading={
+                canManage ? (
+                  <Checkbox
+                    label={<span className="sr-only">{`Выбрать ${m.canonical_name}`}</span>}
+                    checked={selected.has(m.id)}
+                    onChange={() => onToggleOne(m.id)}
+                  />
+                ) : undefined
+              }
+              meta={
+                <>
+                  {m.steam_id64 ? <PlayerIdLine value={m.steam_id64} /> : null}
+                  <span>{new Date(m.last_seen_at).toLocaleString('ru-RU')}</span>
+                  {m.role_comment ? <span className="truncate">{m.role_comment}</span> : null}
+                </>
+              }
+              actions={<MemberActions member={m} canManage={canManage} onRemove={onRemove} />}
+            />
+          )}
+        />
       )}
     </Card>
+  );
+}
+
+/** «⋯» строки: профиль игрока и, с правом управления, снятие роли (красным, последним). */
+function MemberActions({
+  member,
+  canManage,
+  onRemove,
+}: {
+  member: Member;
+  canManage: boolean;
+  onRemove: (member: Member) => void;
+}) {
+  return (
+    <RowActions
+      label={`Действия: ${member.canonical_name}`}
+      title={member.canonical_name}
+      cancelLabel="Отмена"
+      actions={[
+        { label: 'Профиль игрока', href: `/all-players/${member.id}` },
+        ...(canManage
+          ? [{ label: 'Снять роль…', destructive: true, onSelect: () => onRemove(member) }]
+          : []),
+      ]}
+    />
   );
 }

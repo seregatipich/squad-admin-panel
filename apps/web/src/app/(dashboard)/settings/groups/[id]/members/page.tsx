@@ -4,6 +4,7 @@ import type { RoleOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { use, useState } from 'react';
 import { RoleColorDot } from '@/components/RoleColorDot';
+import { BulkActionsBar } from '@/components/templates';
 import {
   AlertDialog,
   Button,
@@ -35,8 +36,20 @@ const NO_ROLES: RoleOption[] = [];
 export default function RoleMembersPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: roles = NO_ROLES } = useApiResource<RoleOption[]>('/api/v1/roles');
-  const { data, q, setQ, offset, setOffset, err, setErr, selected, load, toggleOne, toggleAll } =
-    useRoleMembers(id);
+  const {
+    data,
+    q,
+    setQ,
+    offset,
+    setOffset,
+    err,
+    setErr,
+    selected,
+    load,
+    toggleOne,
+    toggleAll,
+    clearSelection,
+  } = useRoleMembers(id);
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -212,12 +225,13 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
         summary={data ? `Найдено: ${data.total}` : undefined}
       />
 
-      {canManage && selected.size > 0 ? (
-        <div
-          data-testid="bulk-toolbar"
-          className="flex items-center gap-2 rounded-card border border-line bg-surface px-3 py-2"
+      {canManage ? (
+        <BulkActionsBar
+          count={selected.size}
+          countLabel={`Выбрано: ${selected.size}`}
+          onClear={clearSelection}
+          clearLabel="Снять выделение"
         >
-          <span className="text-xs text-ink-2">Выбрано: {selected.size}</span>
           {/* Снятие роли обратимо — её выдают заново тем же экраном, — поэтому
               кнопки вторичные, а не критические (дизайн-система, §5). */}
           <Button size="sm" onClick={() => setPendingBulkRemove(true)}>
@@ -226,7 +240,7 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
           <Button size="sm" onClick={() => setMoveOpen(true)}>
             Переместить в роль
           </Button>
-        </div>
+        </BulkActionsBar>
       ) : null}
       <MembersTable
         data={data}
