@@ -494,7 +494,9 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                           name={ban.name}
                           playerId={ban.steam_id64 ?? ban.eos_id}
                         />
-                        {ban.steam_id64 && ban.eos_id ? <PlayerIdLine value={ban.eos_id} /> : null}
+                        {ban.steam_id64 && ban.eos_id ? (
+                          <PlayerIdLine value={ban.eos_id} middle />
+                        ) : null}
                       </Td>
                       <Td>
                         <div className="flex flex-col items-start gap-1">
