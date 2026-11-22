@@ -42,6 +42,38 @@ afterEach(() => {
 });
 
 describe('BackupPage', () => {
+  it('lists snapshots as cards on a phone, each with its restore control', async () => {
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    mockFetchOnce(
+      snapshotList([
+        {
+          id: 'full-1',
+          short_id: 'a1b2c3d4',
+          time: '2026-07-24T03:00:00Z',
+          hostname: 'stand-host',
+          paths: ['/data'],
+          tags: ['cron', 'manual'],
+        },
+      ]),
+    );
+    render(<BackupPage />);
+    const list = await screen.findByRole('list', { name: 'Снимки бэкапов' });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(list).toHaveTextContent('a1b2c3d4');
+    expect(list).toHaveTextContent('stand-host');
+    expect(list).toHaveTextContent('cron, manual');
+    expect(screen.getByRole('button', { name: 'restore-a1b2c3d4' })).toBeInTheDocument();
+  });
+
   it('renders the snapshot table with a restore control per row', async () => {
     mockFetchOnce(
       snapshotList([
