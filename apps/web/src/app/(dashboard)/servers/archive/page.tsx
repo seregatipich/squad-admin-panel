@@ -160,8 +160,6 @@ export default function ArchivePage() {
         <PageHeader
           title="Архив серверов"
           subtitle="Удалённые серверы, снимки настроек и восстановление."
-          backHref="/servers"
-          backLabel="К списку серверов"
         />
         <InlineBanner
           tone="crit"
@@ -181,8 +179,7 @@ export default function ArchivePage() {
       <PageHeader
         title="Архив серверов"
         subtitle="Удалённые серверы, снимки настроек и восстановление."
-        backHref="/servers"
-        backLabel="К списку серверов"
+        // Страница первого уровня в сайдбаре («Серверы → Архив»): без стрелки назад (§2.B).
       />
 
       {data ? (
