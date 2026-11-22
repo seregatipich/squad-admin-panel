@@ -4,7 +4,8 @@ import type { BannedNameAction, BannedNameMatchType } from '@squad/shared-config
 import Link from 'next/link';
 import type { BannedNameRule } from '@/components/BannedNameRuleModal';
 import { LocalTime } from '@/components/LocalTime';
-import { Badge, Button, TableHead, TableRow, Td, Th } from '@/components/ui';
+import { type RowAction, RowActions } from '@/components/templates';
+import { Badge, TableHead, TableRow, Td, Th } from '@/components/ui';
 
 /** Labels of the match types, for the «Тип» column and the type filter of the page. */
 export const MATCH_TYPE_LABELS: Record<BannedNameMatchType, string> = {
@@ -19,8 +20,8 @@ const ACTION_LABELS: Record<BannedNameAction, string> = {
 };
 
 /**
- * The head of the nick blacklist table; it has the «Действия» column exactly when the rows have
- * their actions cell.
+ * The head of the nick blacklist table (§2.C): Паттерн · Тип · Действие · Причина · Срабатываний ·
+ * Статус · «⋯». Автор и дата — мелкой строкой под паттерном, журнал — ссылкой на числе срабатываний.
  *
  * @param showActions - The caller may edit or delete (`can_mutate || can_delete`).
  */
@@ -32,12 +33,13 @@ export function BannedNameRulesHead({ showActions }: { showActions: boolean }) {
         <Th>Тип</Th>
         <Th>Действие</Th>
         <Th>Причина</Th>
-        <Th>Автор</Th>
-        <Th>Добавлен</Th>
         <Th align="right">Срабатываний</Th>
-        <Th>Журнал</Th>
         <Th>Статус</Th>
-        {showActions ? <Th>Действия</Th> : null}
+        {showActions ? (
+          <Th align="right" width="3rem">
+            <span className="sr-only">Действия</span>
+          </Th>
+        ) : null}
       </tr>
     </TableHead>
   );
@@ -60,24 +62,77 @@ export interface BannedNameRuleRowProps {
   onDelete: (rule: BannedNameRule) => void;
 }
 
-/**
- * One rule of the nick blacklist table. The «Действия» cell, when shown, holds only the buttons of
- * what the caller may do.
- */
-export function BannedNameRuleRow({
+/** Ссылка на журнал срабатываний правила (`/events`), если оно хоть раз сработало. */
+export function bannedNameJournalHref(rule: BannedNameRule): string | null {
+  return rule.hit_count > 0 ? `/events?kinds=banname.matched&rule=${rule.id}` : null;
+}
+
+/** Пункты «⋯» правила: только то, что вызывающему можно; удаление — последним и красным. */
+export function bannedNameRuleActions({
   rule,
-  highlighted,
-  showActions,
   canMutate,
   canDelete,
   deleting,
   onEdit,
   onDelete,
-}: BannedNameRuleRowProps) {
+}: Omit<BannedNameRuleRowProps, 'highlighted' | 'showActions'>): RowAction[] {
+  const journal = bannedNameJournalHref(rule);
+  return [
+    ...(canMutate ? [{ label: 'Изменить', onSelect: () => onEdit(rule) }] : []),
+    ...(journal ? [{ label: 'Журнал срабатываний', href: journal }] : []),
+    ...(canDelete
+      ? [
+          {
+            label: 'Удалить',
+            destructive: true,
+            disabled: deleting,
+            onSelect: () => onDelete(rule),
+          },
+        ]
+      : []),
+  ];
+}
+
+/** «Автор · дата» под паттерном; без автора и даты — прочерк. */
+export function BannedNameRuleMeta({ rule }: { rule: BannedNameRule }) {
+  if (!rule.author_name && !rule.created_at) return <span>—</span>;
+  return (
+    <span>
+      {rule.author_name ?? '—'}
+      {rule.created_at ? (
+        <>
+          {' · '}
+          <LocalTime value={rule.created_at} />
+        </>
+      ) : null}
+    </span>
+  );
+}
+
+/** Бейдж статуса правила. */
+export function BannedNameRuleStatus({ rule }: { rule: BannedNameRule }) {
+  return rule.is_active ? (
+    <Badge tone="good">активно</Badge>
+  ) : (
+    <Badge tone="neutral">отключено</Badge>
+  );
+}
+
+export { ACTION_LABELS as BANNED_NAME_ACTION_LABELS };
+
+/**
+ * One rule of the nick blacklist table. Действия строки — в «⋯» (шаблон 1.3), а не кнопками.
+ */
+export function BannedNameRuleRow(props: BannedNameRuleRowProps) {
+  const { rule, highlighted, showActions } = props;
+  const journal = bannedNameJournalHref(rule);
   return (
     <TableRow selected={highlighted}>
-      <Td className="break-all font-mono text-xs">
-        {rule.pattern}
+      <Td>
+        <span className="block break-all font-mono text-xs text-ink">{rule.pattern}</span>
+        <span className="block text-2xs text-ink-4">
+          <BannedNameRuleMeta rule={rule} />
+        </span>
         {/* Подсветка строки, на которую привела ссылка, дублируется
             словами: цвет один смысла не несёт (§5). */}
         {highlighted ? <span className="sr-only">Выбранное правило</span> : null}
@@ -85,46 +140,31 @@ export function BannedNameRuleRow({
       <Td className="text-ink-2">{MATCH_TYPE_LABELS[rule.match_type]}</Td>
       <Td className="text-ink-2">{ACTION_LABELS[rule.action]}</Td>
       <Td className="text-ink-2">{rule.reason ?? '—'}</Td>
-      <Td className="text-ink-2">{rule.author_name ?? '—'}</Td>
-      <Td className="whitespace-nowrap text-ink-3">
-        {rule.created_at ? <LocalTime value={rule.created_at} /> : '—'}
-      </Td>
       <Td numeric className="text-ink-2">
-        {rule.hit_count}
-      </Td>
-      <Td>
-        {rule.hit_count > 0 ? (
+        {journal ? (
           <Link
-            href={`/events?kinds=banname.matched&rule=${rule.id}`}
+            href={journal}
+            aria-label={`Срабатывания: ${rule.hit_count} — открыть журнал`}
+            title="Журнал срабатываний"
             className="text-accent no-underline hover:brightness-110"
           >
-            Срабатывания
+            {rule.hit_count}
           </Link>
         ) : (
-          <span className="text-ink-3">—</span>
+          rule.hit_count
         )}
       </Td>
       <Td>
-        {rule.is_active ? (
-          <Badge tone="good">активно</Badge>
-        ) : (
-          <Badge tone="neutral">отключено</Badge>
-        )}
+        <BannedNameRuleStatus rule={rule} />
       </Td>
       {showActions ? (
-        <Td align="right" className="whitespace-nowrap">
-          <span className="inline-flex items-center gap-2">
-            {canMutate ? (
-              <Button size="sm" onClick={() => onEdit(rule)}>
-                Изменить
-              </Button>
-            ) : null}
-            {canDelete ? (
-              <Button size="sm" disabled={deleting} onClick={() => onDelete(rule)}>
-                Удалить
-              </Button>
-            ) : null}
-          </span>
+        <Td align="right">
+          <RowActions
+            actions={bannedNameRuleActions(props)}
+            label={`Действия: ${rule.pattern}`}
+            title={rule.pattern}
+            cancelLabel="Отмена"
+          />
         </Td>
       ) : null}
     </TableRow>

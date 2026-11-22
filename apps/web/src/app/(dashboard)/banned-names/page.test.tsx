@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { matchBannedName, validateBannedNamePattern } from '@squad/shared-config/banned-names';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setPathname, setSearchParams } from '@/test-navigation';
@@ -18,6 +18,28 @@ const RULE = {
   hit_count: 3,
   last_hit_at: new Date().toISOString(),
 };
+
+/** Действия строки живут в «⋯» (шаблон 1.3): открыть меню первой строки и вернуть пункт. */
+async function rowAction(name: string): Promise<HTMLElement> {
+  const [trigger] = await screen.findAllByRole('button', { name: /^Действия: / });
+  await act(async () => {
+    fireEvent.click(trigger as HTMLElement);
+  });
+  return screen.findByRole('menuitem', { name });
+}
+
+/** Пункт «⋯» первой строки или `null`, если его (или самого меню) нет. */
+async function queryRowAction(name: string): Promise<HTMLElement | null> {
+  const [trigger] = screen.queryAllByRole('button', { name: /^Действия: / });
+  if (!trigger) return null;
+  await act(async () => {
+    fireEvent.click(trigger);
+  });
+  await screen.findAllByRole('menuitem');
+  const item = screen.queryByRole('menuitem', { name });
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+  return item;
+}
 
 function mockListFetch() {
   return vi.fn(() =>
@@ -122,7 +144,7 @@ describe('BannedNamesPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<BannedNamesPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
+    fireEvent.click(await rowAction('Удалить'));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/AdolfHitler/)).toBeInTheDocument();
@@ -146,7 +168,7 @@ describe('BannedNamesPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<BannedNamesPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
+    fireEvent.click(await rowAction('Удалить'));
     const dialog = await screen.findByRole('dialog');
     // «Отмена» носят и кнопка подвала, и крестик окна: нужен именно подвал.
     const cancels = within(dialog).getAllByRole('button', { name: 'Отмена' });
@@ -253,7 +275,7 @@ describe('BannedNamesPage paging', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Вперёд' }));
     await screen.findByText('Pattern51');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    fireEvent.click(await rowAction('Удалить'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить правило' }));
 
@@ -322,8 +344,8 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     await screen.findByText('AdolfHitler');
 
     expect(screen.queryByRole('button', { name: 'Добавить правило' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Изменить' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
+    expect(await queryRowAction('Изменить')).toBeNull();
+    expect(await queryRowAction('Удалить')).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Действия' })).toBeNull();
   });
 
@@ -332,9 +354,9 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument();
+    expect(await queryRowAction('Удалить')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Добавить правило' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Изменить' })).toBeNull();
+    expect(await queryRowAction('Изменить')).toBeNull();
   });
 
   it('shows «Добавить» and «Изменить» but not «Удалить» to a role with mod:ban_perm only', async () => {
@@ -343,8 +365,8 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     await screen.findByText('AdolfHitler');
 
     expect(screen.getByRole('button', { name: 'Добавить правило' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
+    expect(await queryRowAction('Изменить')).not.toBeNull();
+    expect(await queryRowAction('Удалить')).toBeNull();
   });
 
   it('makes the lifting controls of the edit dialog read-only without mod:unban', async () => {
@@ -352,7 +374,7 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    fireEvent.click(await rowAction('Изменить'));
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByLabelText('Паттерн')).toBeDisabled();
@@ -368,7 +390,7 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    fireEvent.click(await rowAction('Изменить'));
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByLabelText('Паттерн')).toBeEnabled();
@@ -400,7 +422,7 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    fireEvent.click(await rowAction('Изменить'));
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByLabelText('Действие')).toBeEnabled();

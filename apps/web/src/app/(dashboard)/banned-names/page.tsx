@@ -12,6 +12,7 @@ import {
   BannedNameRuleModal,
 } from '@/components/BannedNameRuleModal';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import { ListCard, ResponsiveList, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Button,
@@ -31,7 +32,14 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { BannedNameRuleRow, BannedNameRulesHead, MATCH_TYPE_LABELS } from './BannedNameRuleRow';
+import {
+  BANNED_NAME_ACTION_LABELS,
+  BannedNameRuleRow,
+  BannedNameRuleStatus,
+  BannedNameRulesHead,
+  bannedNameRuleActions,
+  MATCH_TYPE_LABELS,
+} from './BannedNameRuleRow';
 
 interface ListResponse {
   items: BannedNameRule[];
@@ -182,8 +190,12 @@ export default function BannedNamesPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Забаненные ники"
-        subtitle="Чёрный список ников: правила проверяются при подключении игрока. Тип матчинга — точное совпадение, вхождение подстроки или регулярное выражение (регистр игнорируется для точного совпадения и вхождения)."
+        title="Баны ников"
+        subtitle={
+          <span title="Тип матчинга — точное совпадение, вхождение подстроки или регулярное выражение; регистр игнорируется для точного совпадения и вхождения.">
+            Ники, которые проверяются при подключении игрока.
+          </span>
+        }
       />
 
       {msg?.kind === 'ok' ? (
@@ -278,30 +290,62 @@ export default function BannedNamesPage() {
             />
           )
         ) : (
-          <Table ariaLabel="Правила чёрного списка ников">
-            <BannedNameRulesHead showActions={showActions} />
-            <TableBody>
-              {rows.map((rule) => (
-                <BannedNameRuleRow
-                  key={rule.id}
-                  rule={rule}
-                  highlighted={highlightedRuleId === rule.id}
-                  showActions={showActions}
-                  canMutate={canMutate}
-                  canDelete={canDelete}
-                  deleting={deletingId === rule.id}
-                  onEdit={openEdit}
-                  onDelete={setPendingDelete}
-                />
-              ))}
-            </TableBody>
-          </Table>
+          <ResponsiveList
+            label="Правила чёрного списка ников"
+            items={rows}
+            getKey={(rule) => rule.id}
+            framed={false}
+            renderCard={(rule) => (
+              // §2.C mobile: «`advert` · Вхождение → Кик · 4 срабатывания».
+              <ListCard
+                title={<span className="break-all font-mono text-xs">{rule.pattern}</span>}
+                status={<BannedNameRuleStatus rule={rule} />}
+                subtitle={`${MATCH_TYPE_LABELS[rule.match_type]} → ${BANNED_NAME_ACTION_LABELS[rule.action]} · срабатываний: ${rule.hit_count}`}
+                meta={rule.reason ?? undefined}
+                actions={
+                  <RowActions
+                    actions={bannedNameRuleActions({
+                      rule,
+                      canMutate,
+                      canDelete,
+                      deleting: deletingId === rule.id,
+                      onEdit: openEdit,
+                      onDelete: setPendingDelete,
+                    })}
+                    label={`Действия: ${rule.pattern}`}
+                    title={rule.pattern}
+                    cancelLabel="Отмена"
+                  />
+                }
+              />
+            )}
+            table={
+              <Table ariaLabel="Правила чёрного списка ников">
+                <BannedNameRulesHead showActions={showActions} />
+                <TableBody>
+                  {rows.map((rule) => (
+                    <BannedNameRuleRow
+                      key={rule.id}
+                      rule={rule}
+                      highlighted={highlightedRuleId === rule.id}
+                      showActions={showActions}
+                      canMutate={canMutate}
+                      canDelete={canDelete}
+                      deleting={deletingId === rule.id}
+                      onEdit={openEdit}
+                      onDelete={setPendingDelete}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            }
+          />
         )}
       </Card>
 
       {/* Пустая страница за пределами выдачи — не повод отнимать навигацию:
           иначе с page=2, опустевшей после удаления, некуда вернуться. */}
-      {!loading && total > 0 ? (
+      {!loading && total > 0 && (totalPages > 1 || page > 1) ? (
         <div className="flex justify-end">
           <Pagination
             page={page}
