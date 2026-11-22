@@ -29,10 +29,14 @@ type ButtonSize = 'sm' | 'md' | 'lg';
 const BASE =
   'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-ctl font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40';
 
+/**
+ * На тач-экране (`pointer: coarse`) цель нажатия не меньше 40px (решение 4a спеки редизайна):
+ * палец промахивается по 28–32px, а мышь — нет, поэтому плотность desktop не трогаем.
+ */
 const SIZE: Record<ButtonSize, string> = {
   lg: 'h-11 px-4 text-sm',
-  md: 'h-8 px-3 text-xs',
-  sm: 'h-7 px-2.5 text-2xs',
+  md: 'h-8 px-3 text-xs pointer-coarse:h-10',
+  sm: 'h-7 px-2.5 text-2xs pointer-coarse:h-10',
 };
 
 /**
@@ -42,12 +46,14 @@ const SIZE: Record<ButtonSize, string> = {
  */
 const PLAIN_SIZE: Record<ButtonSize, string> = {
   lg: 'h-11 px-2 text-sm',
-  md: 'h-8 px-1.5 text-xs',
-  sm: 'h-7 px-1 text-2xs',
+  md: 'h-8 px-1.5 text-xs pointer-coarse:h-10',
+  sm: 'h-7 px-1 text-2xs pointer-coarse:h-10',
 };
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-bg hover:brightness-110',
+  // Disabled primary is a neutral plate, not a dimmed green one that reads as active (spec §1.5).
+  primary:
+    'bg-accent text-bg hover:brightness-110 disabled:bg-raised disabled:text-ink-4 disabled:opacity-100',
   secondary: 'border border-line-2 bg-transparent text-ink hover:bg-raised',
   ghost: 'text-ink-2 hover:bg-raised hover:text-ink',
   // Danger is a red outline and red text; the fill appears only on hover /
@@ -175,7 +181,7 @@ export function ButtonLink({
 export type IconButtonSize = 'sm' | 'md';
 
 const ICON_SIZE: Record<IconButtonSize, string> = {
-  md: 'h-7 w-7',
+  md: 'h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10',
   sm: 'h-6 w-6',
 };
 

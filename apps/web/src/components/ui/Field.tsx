@@ -26,8 +26,9 @@ const CONTROL_BASE =
   'w-full rounded-ctl border bg-bg text-ink transition-colors duration-150 hover:border-ink-3 focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
 const CONTROL_SIZE: Record<FieldSize, string> = {
-  md: 'h-8 px-2.5 text-xs',
-  sm: 'h-7 px-2 text-2xs',
+  // 40px on touch screens (spec 4a), like buttons.
+  md: 'h-8 px-2.5 text-xs pointer-coarse:h-10',
+  sm: 'h-7 px-2 text-2xs pointer-coarse:h-10',
 };
 
 /** Многострочное поле растёт вниз, поэтому высота задаётся минимумом, а не `h-*`. */
