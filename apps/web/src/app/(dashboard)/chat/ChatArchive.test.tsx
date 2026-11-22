@@ -88,6 +88,13 @@ afterEach(() => {
   currentSearchParams = stableSearchParams;
 });
 
+/** «⋯» строки ленты: «Забанить ник…» — пункт меню, а не кнопка в строке (спека §1.9). */
+async function openRowMenu(nick: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: `Действия: ${nick}` }));
+  });
+}
+
 describe('ChatArchive — BANNAME-3 ban button gating + prefill', () => {
   it('hides the «Забанить ник» button without the ban squad permission', async () => {
     const meRead = deferred<void>();
@@ -95,7 +102,8 @@ describe('ChatArchive — BANNAME-3 ban button gating + prefill', () => {
     render(<ChatArchive />);
     await screen.findByText('Alpha');
     await waitForMe(meRead.promise);
-    expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
+    await openRowMenu('Alpha');
+    expect(screen.queryByRole('menuitem', { name: /забанить ник/i })).not.toBeInTheDocument();
   });
 
   it('hides the «Забанить ник» button with Squad ban but only mod:ban_temp', async () => {
@@ -104,14 +112,16 @@ describe('ChatArchive — BANNAME-3 ban button gating + prefill', () => {
     render(<ChatArchive />);
     await screen.findByText('Alpha');
     await waitForMe(meRead.promise);
-    expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
+    await openRowMenu('Alpha');
+    expect(screen.queryByRole('menuitem', { name: /забанить ник/i })).not.toBeInTheDocument();
   });
 
   it('shows a «Забанить ник» button with the ban squad permission, prefilling the modal with the row nickname', async () => {
     vi.stubGlobal('fetch', mockFetch({ canBan: true }));
     render(<ChatArchive />);
-    const button = await screen.findByRole('button', { name: /забанить ник/i });
-    fireEvent.click(button);
+    await screen.findByText('Alpha');
+    await openRowMenu('Alpha');
+    fireEvent.click(await screen.findByRole('menuitem', { name: /забанить ник/i }));
     const patternInput = (await screen.findByLabelText(/паттерн/i)) as HTMLInputElement;
     expect(patternInput.value).toBe('Alpha');
   });

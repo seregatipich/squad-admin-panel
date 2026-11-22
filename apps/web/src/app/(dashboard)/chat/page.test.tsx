@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -94,7 +94,7 @@ describe('ChatPage', () => {
     stubFetch();
     render(<ChatPage />);
 
-    const table = await screen.findByRole('table', { name: 'Сообщения чата' });
+    const table = await screen.findByRole('region', { name: 'Сообщения чата' });
     expect(within(table).getByText('привет всем')).toBeInTheDocument();
     expect(within(table).getByRole('link', { name: 'Игрок1' })).toHaveAttribute(
       'href',
@@ -155,6 +155,7 @@ describe('ChatPage', () => {
     stubFetch({ canBan: true });
     render(<ChatPage />);
 
-    expect(await screen.findByRole('button', { name: /забанить ник/i })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Действия:/ }));
+    expect(await screen.findByRole('menuitem', { name: /забанить ник/i })).toBeInTheDocument();
   });
 });
