@@ -146,7 +146,7 @@ describe('UsersBrowser role removal', () => {
     const confirm = await screen.findByRole('button', { name: 'Снять роль' });
     expect(
       screen.getByText(
-        'Пользователь «Связанный» потеряет доступ к панели. Роль можно выдать заново в любой момент.',
+        'Игрок «Связанный» потеряет роль «Admin» и всё, что она даёт. Роль можно выдать заново в любой момент.',
       ),
     ).toBeInTheDocument();
     expect(roleDeletes).toHaveLength(0);

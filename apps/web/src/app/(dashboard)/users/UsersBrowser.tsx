@@ -55,6 +55,7 @@ import {
 interface PendingUnassign {
   id: string;
   name: string;
+  roleName: string;
 }
 
 const SEGMENT_LABEL: Record<Segment, string> = {
@@ -352,7 +353,8 @@ export function UsersBrowser() {
             {
               label: 'Снять роль…',
               destructive: true,
-              onSelect: () => setPendingUnassign({ id: u.id, name: u.canonical_name }),
+              onSelect: () =>
+                setPendingUnassign({ id: u.id, name: u.canonical_name, roleName: u.role.name }),
             },
           ]
         : []),
@@ -533,7 +535,7 @@ export function UsersBrowser() {
             description={
               filtersApplied
                 ? 'Ни один пользователь не подходит под запрос и выбранные фильтры.'
-                : 'Назначьте роль игроку, чтобы он получил доступ к панели.'
+                : 'Назначьте роль игроку: персоналу — доступ к панели, VIP — слот и тег.'
             }
           />
         ) : (
@@ -673,7 +675,7 @@ export function UsersBrowser() {
         title="Снять роль"
         body={
           pendingUnassign
-            ? `Пользователь «${pendingUnassign.name}» потеряет доступ к панели. Роль можно выдать заново в любой момент.`
+            ? `Игрок «${pendingUnassign.name}» потеряет роль «${pendingUnassign.roleName}» и всё, что она даёт. Роль можно выдать заново в любой момент.`
             : ''
         }
         confirmLabel="Снять роль"
