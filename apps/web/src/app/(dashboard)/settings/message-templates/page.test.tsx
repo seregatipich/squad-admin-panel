@@ -52,6 +52,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Создание — в диалоге «Новый шаблон» (§2.G): открыть его перед заполнением формы. */
+async function openCreateForm() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Новый шаблон' }));
+}
+
 describe('MessageTemplatesPage', () => {
   it('is a valid React component', () => {
     expect(MessageTemplatesPage).toBeDefined();
@@ -165,6 +170,7 @@ describe('MessageTemplatesPage', () => {
     async () => {
       mockFetch();
       render(<MessageTemplatesPage />);
+      await openCreateForm();
       const body = await screen.findByLabelText(/^Текст/);
       expect(screen.queryByText(/шаблон подойдёт и для объявления всем/)).not.toBeInTheDocument();
 
@@ -182,8 +188,9 @@ describe('MessageTemplatesPage', () => {
     async () => {
       const { calls } = mockFetch();
       render(<MessageTemplatesPage />);
+      await openCreateForm();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Создать' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
 
       expect(await screen.findByText('Укажите название шаблона.')).toBeInTheDocument();
       expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(0);
@@ -196,6 +203,7 @@ describe('MessageTemplatesPage', () => {
     async () => {
       const { calls } = mockFetch();
       render(<MessageTemplatesPage />);
+      await openCreateForm();
       fireEvent.change(await screen.findByLabelText('Название'), { target: { value: 'Тест' } });
       fireEvent.change(screen.getByLabelText(/^Текст/), { target: { value: 'Текст {player}' } });
 
@@ -224,7 +232,10 @@ describe('MessageTemplatesPage', () => {
       expect(screen.getByRole('button', { name: 'Сохранить' })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
-      await waitFor(() => expect(screen.getByLabelText('Название')).toHaveValue(''));
+      // Отмена закрывает диалог; новый шаблон открывается с пустым черновиком.
+      await waitFor(() => expect(screen.queryByLabelText('Название')).toBeNull());
+      await openCreateForm();
+      expect(screen.getByLabelText('Название')).toHaveValue('');
     },
     TEST_TIMEOUT_MS,
   );
@@ -234,6 +245,7 @@ describe('MessageTemplatesPage', () => {
     async () => {
       const { calls } = mockFetch();
       render(<MessageTemplatesPage />);
+      await openCreateForm();
 
       fireEvent.change(await screen.findByLabelText('Название'), {
         target: { value: 'Новый шаблон' },
@@ -275,13 +287,15 @@ describe('MessageTemplatesPage', () => {
     async () => {
       const { calls } = mockFetch({ failReload: true });
       render(<MessageTemplatesPage />);
+      await openCreateForm();
 
       fireEvent.change(await screen.findByLabelText('Название'), { target: { value: 'Новый' } });
       fireEvent.change(screen.getByLabelText(/^Текст/), { target: { value: 'Привет {player}' } });
       fireEvent.click(screen.getByRole('button', { name: 'Создать' }));
 
       expect(await screen.findByText(/Шаблон создан, но список не обновился/)).toBeInTheDocument();
-      expect(screen.getByLabelText('Название')).toHaveValue('');
+      // Черновик сброшен: диалог закрыт, повторно отправить заполненную форму нельзя.
+      expect(screen.queryByLabelText('Название')).toBeNull();
       expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(1);
     },
     TEST_TIMEOUT_MS,
@@ -303,6 +317,7 @@ describe('MessageTemplatesPage', () => {
           : base(input, init),
       );
       render(<MessageTemplatesPage />);
+      await openCreateForm();
 
       fireEvent.change(await screen.findByLabelText('Название'), { target: { value: 'Новый' } });
       fireEvent.change(screen.getByLabelText(/^Текст/), { target: { value: 'Привет' } });
