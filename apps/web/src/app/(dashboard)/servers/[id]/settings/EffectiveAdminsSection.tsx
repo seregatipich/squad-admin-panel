@@ -24,7 +24,7 @@ import {
 import { formatDateOrDash } from '@/lib/format';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { HowItWorks } from './sections';
+import { HowItWorks, withCode } from './sections';
 
 const POLL_MS = 60_000;
 
@@ -142,7 +142,9 @@ function OutsideBlockNotice({ data }: { data: EffectiveAdminsResponse }) {
   if (data.file_observation === 'none') {
     return (
       <p className="text-sm text-ink-2">
-        Admins.cfg внешнего сервера панель не читает: записи вне блока панели неизвестны.
+        {withCode(
+          'Admins.cfg внешнего сервера панель не читает: записи вне блока панели неизвестны.',
+        )}
       </p>
     );
   }
@@ -150,17 +152,19 @@ function OutsideBlockNotice({ data }: { data: EffectiveAdminsResponse }) {
     return (
       <InlineBanner
         tone="warn"
-        title="Не удалось прочитать Admins.cfg"
+        title={withCode('Не удалось прочитать Admins.cfg')}
         description="Записи вне блока панели неизвестны: панель не смогла получить файл у хоста. Повторите позже."
       />
     );
   }
   if (data.file_state === 'missing') {
-    return <p className="text-sm text-ink-2">Файла Admins.cfg у сервера ещё нет.</p>;
+    return <p className="text-sm text-ink-2">{withCode('Файла Admins.cfg у сервера ещё нет.')}</p>;
   }
   const listed = (data.unmanaged_groups?.length ?? 0) + (data.unmanaged_admins?.length ?? 0);
   if (listed > 0) return null;
-  return <p className="text-sm text-ink-2">Вне блока панели в Admins.cfg записей нет.</p>;
+  return (
+    <p className="text-sm text-ink-2">{withCode('Вне блока панели в Admins.cfg записей нет.')}</p>
+  );
 }
 
 /** Предупреждение, что файл длиннее показанного: сколько записей в нём и сколько показано. */
@@ -171,7 +175,7 @@ function TruncatedNotice({ data }: { data: EffectiveAdminsResponse }) {
   return (
     <InlineBanner
       tone="warn"
-      title="Показана только часть записей Admins.cfg"
+      title={withCode('Показана только часть записей Admins.cfg')}
       description={`В файле вне блока панели записей больше, чем показывает список (первые по порядку в файле). ${admins}; ${groups}.`}
     />
   );
@@ -220,10 +224,9 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
         <CardBody>
           <HowItWorks summary="Кого сервер получает админом из списка панели и чего нет в нём.">
             <p>
-              Список панели собран из ролей и админов панели и времени запросов токена списка,
-              привязанного к серверу, а не из чтения Admins.cfg. Записи Admins.cfg вне блока панели
-              (добавлены вручную или другим инструментом) показаны отдельно ниже у серверов панели.
-              Админы чужих списков и файл внешнего сервера здесь не видны.
+              {withCode(
+                'Список панели собран из ролей и админов панели и времени запросов токена списка, привязанного к серверу, а не из чтения Admins.cfg. Записи Admins.cfg вне блока панели (добавлены вручную или другим инструментом) показаны отдельно ниже у серверов панели. Админы чужих списков и файл внешнего сервера здесь не видны.',
+              )}
             </p>
           </HowItWorks>
         </CardBody>
@@ -253,7 +256,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                       В списке панели: {data.admins_count} админов в {data.groups_count} группах
                     </span>
                   </div>
-                  <p className="text-xs text-ink-3">{deliveryText(data)}</p>
+                  <p className="text-xs text-ink-3">{withCode(deliveryText(data))}</p>
                   <p className="text-xs text-ink-3">
                     Это число строк Admin= в списке панели; после загрузки списка игра пишет в лог
                     «Loaded N Unique Admins», и N должно совпасть (игра может посчитать меньше, если
@@ -266,7 +269,9 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                     title="Переключатель включён, но сервер не скачивает список"
                     description={
                       data.runtime === 'container'
-                        ? 'Пока сервер не скачивает список, панель по-прежнему пишет блок в Admins.cfg.'
+                        ? withCode(
+                            'Пока сервер не скачивает список, панель по-прежнему пишет блок в Admins.cfg.',
+                          )
                         : 'Это внешний сервер, поэтому сейчас эти записи не доставляются никак.'
                     }
                   />
@@ -275,7 +280,9 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                   <InlineBanner
                     tone="info"
                     title="Админы идут только через список панели"
-                    description="Переключатель «Не писать Admins.cfg» включают вручную, по умолчанию он выключен. Что делает игра с админами, если список не скачался, не проверено; для банов измерено: при старте матча с неудачной загрузкой список банов загружается пустым."
+                    description={withCode(
+                      'Переключатель «Не писать Admins.cfg» включают вручную, по умолчанию он выключен. Что делает игра с админами, если список не скачался, не проверено; для банов измерено: при старте матча с неудачной загрузкой список банов загружается пустым.',
+                    )}
                   />
                 ) : null}
                 {excludedGroups.length > 0 ? (
@@ -320,7 +327,9 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                           <p className="text-xs text-ink-3">{admin.comment}</p>
                         ) : null}
                         {admin.skip_reason ? (
-                          <p className="text-xs text-ink-3">{SKIP_TEXT[admin.skip_reason]}</p>
+                          <p className="text-xs text-ink-3">
+                            {withCode(SKIP_TEXT[admin.skip_reason])}
+                          </p>
                         ) : null}
                       </div>
                     )}
@@ -363,7 +372,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                                 <InListBadge admin={admin} />
                                 {admin.skip_reason ? (
                                   <div className="mt-1 text-xs text-ink-3">
-                                    {SKIP_TEXT[admin.skip_reason]}
+                                    {withCode(SKIP_TEXT[admin.skip_reason])}
                                   </div>
                                 ) : null}
                               </Td>
@@ -382,7 +391,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                 {data.file_observation === undefined ? null : (
                   <div className="space-y-2 pt-2" data-testid="admins-outside-block">
                     <h3 className="text-sm font-medium text-ink">
-                      Записи Admins.cfg вне блока панели
+                      {withCode('Записи Admins.cfg вне блока панели')}
                     </h3>
                     <OutsideBlockNotice data={data} />
                     <TruncatedNotice data={data} />

@@ -4,6 +4,7 @@ import { SettingRow, SettingsCard } from '@/components/templates';
 import { AlertDialog, Badge, Button, InlineBanner, TextInput } from '@/components/ui';
 import { apiSend } from '@/lib/api';
 import { describeSettingsError, licenseRestartRequired } from './helpers';
+import { withCode } from './sections';
 import { useSavedFlag } from './useSavedFlag';
 
 interface LicenseSectionProps {
@@ -67,7 +68,7 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
             ? 'Лицензия сохранена и применится после перезапуска сервера.'
             : license?.configured
               ? 'Лицензия привязана и применена.'
-              : 'License.cfg записывается панелью; применяется после перезапуска сервера.'
+              : withCode('License.cfg записывается панелью; применяется после перезапуска сервера.')
         }
       >
         {restartRequired ? (
@@ -104,7 +105,9 @@ export function LicenseSection({ serverId, license, container, onChanged }: Lice
         open={detachOpen}
         onClose={() => setDetachOpen(false)}
         title="Отвязать лицензию"
-        body="Сохранённые ID и ключ лицензии будут стёрты из панели, License.cfg перестанет записываться. Чтобы привязать лицензию снова, ключ придётся ввести заново — панель его не покажет."
+        body={withCode(
+          'Сохранённые ID и ключ лицензии будут стёрты из панели, License.cfg перестанет записываться. Чтобы привязать лицензию снова, ключ придётся ввести заново — панель его не покажет.',
+        )}
         confirmLabel="Отвязать"
         busy={licenseBusy}
         onConfirm={async () => {

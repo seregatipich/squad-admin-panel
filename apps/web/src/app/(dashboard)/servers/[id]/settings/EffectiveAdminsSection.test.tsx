@@ -2,6 +2,7 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EffectiveAdminsSection } from './EffectiveAdminsSection';
+import { byTextContent } from './textContent';
 
 const URL_PATH = '/api/v1/servers/srv-1/admins/effective';
 
@@ -78,7 +79,9 @@ describe('EffectiveAdminsSection', () => {
 
   it('says that the view is not a read of Admins.cfg and names the log line to compare with', async () => {
     await renderSection();
-    expect(await screen.findByText(/а не из чтения Admins\.cfg/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(byTextContent(/а не из чтения Admins\.cfg/)),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Loaded N Unique Admins/)).toBeInTheDocument();
   });
 
@@ -136,15 +139,21 @@ describe('EffectiveAdminsSection', () => {
       expect(
         screen.getByText(/Группы вне блока панели: HandMods \(kick, ban\)/),
       ).toBeInTheDocument();
-      expect(screen.queryByText('Вне блока панели в Admins.cfg записей нет.')).toBeNull();
-      expect(screen.queryByText('Показана только часть записей Admins.cfg')).toBeNull();
+      expect(
+        screen.queryByText(byTextContent('Вне блока панели в Admins.cfg записей нет.')),
+      ).toBeNull();
+      expect(
+        screen.queryByText(byTextContent('Показана только часть записей Admins.cfg')),
+      ).toBeNull();
     });
 
     it('does not say nothing is outside the block when only groups are', async () => {
       body = { ...(body as object), unmanaged_admins: [] };
       await renderSection();
       expect(await screen.findByText(/Группы вне блока панели: HandMods/)).toBeInTheDocument();
-      expect(screen.queryByText('Вне блока панели в Admins.cfg записей нет.')).toBeNull();
+      expect(
+        screen.queryByText(byTextContent('Вне блока панели в Admins.cfg записей нет.')),
+      ).toBeNull();
     });
 
     it('warns that only part of a long file is listed, with the counts', async () => {
@@ -156,7 +165,7 @@ describe('EffectiveAdminsSection', () => {
       };
       await renderSection();
       expect(
-        await screen.findByText('Показана только часть записей Admins.cfg'),
+        await screen.findByText(byTextContent('Показана только часть записей Admins.cfg')),
       ).toBeInTheDocument();
       expect(
         screen.getByText(/Admin=: показано 2 из 70002; Group=: показано 1 из 1/),
@@ -167,7 +176,7 @@ describe('EffectiveAdminsSection', () => {
       body = { ...(body as object), unmanaged_groups: [], unmanaged_admins: [] };
       await renderSection();
       expect(
-        await screen.findByText('Вне блока панели в Admins.cfg записей нет.'),
+        await screen.findByText(byTextContent('Вне блока панели в Admins.cfg записей нет.')),
       ).toBeInTheDocument();
       expect(screen.queryByRole('table', { name: 'Записи вне блока панели' })).toBeNull();
     });
@@ -180,7 +189,9 @@ describe('EffectiveAdminsSection', () => {
         unmanaged_admins: [],
       };
       await renderSection();
-      expect(await screen.findByText('Файла Admins.cfg у сервера ещё нет.')).toBeInTheDocument();
+      expect(
+        await screen.findByText(byTextContent('Файла Admins.cfg у сервера ещё нет.')),
+      ).toBeInTheDocument();
     });
 
     it('warns that the entries are unknown when the file could not be read', async () => {
@@ -191,7 +202,9 @@ describe('EffectiveAdminsSection', () => {
         unmanaged_admins: [],
       };
       await renderSection();
-      expect(await screen.findByText('Не удалось прочитать Admins.cfg')).toBeInTheDocument();
+      expect(
+        await screen.findByText(byTextContent('Не удалось прочитать Admins.cfg')),
+      ).toBeInTheDocument();
     });
 
     it('says an external server file is not read', async () => {
@@ -206,7 +219,7 @@ describe('EffectiveAdminsSection', () => {
       };
       await renderSection();
       expect(
-        await screen.findByText(/Admins\.cfg внешнего сервера панель не читает/),
+        await screen.findByText(byTextContent(/Admins\.cfg внешнего сервера панель не читает/)),
       ).toBeInTheDocument();
     });
 
@@ -218,14 +231,16 @@ describe('EffectiveAdminsSection', () => {
       );
       await renderSection();
       await screen.findByRole('table', { name: 'Действующие админы' });
-      expect(screen.queryByText('Записи Admins.cfg вне блока панели')).toBeNull();
+      expect(screen.queryByText(byTextContent('Записи Admins.cfg вне блока панели'))).toBeNull();
     });
   });
 
   it('shows the file path for a default container server', async () => {
     await renderSection();
     expect(await screen.findByText('Блок в Admins.cfg')).toBeInTheDocument();
-    expect(screen.getByText(/Config-sync записывает в Admins\.cfg/)).toBeInTheDocument();
+    expect(
+      screen.getByText(byTextContent(/Config-sync записывает в Admins\.cfg/)),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Админы идут только через список панели')).toBeNull();
   });
 
@@ -238,7 +253,7 @@ describe('EffectiveAdminsSection', () => {
     };
     await renderSection();
     expect(await screen.findByText('Из списка панели')).toBeInTheDocument();
-    expect(screen.getByText(/config-sync не пишет Admins\.cfg/)).toBeInTheDocument();
+    expect(screen.getByText(byTextContent(/config-sync не пишет Admins\.cfg/))).toBeInTheDocument();
     expect(screen.getByText('Админы идут только через список панели')).toBeInTheDocument();
     expect(screen.getByText(/по умолчанию он выключен/)).toBeInTheDocument();
     expect(screen.getByText(/список банов загружается пустым/)).toBeInTheDocument();
@@ -257,7 +272,9 @@ describe('EffectiveAdminsSection', () => {
     expect(
       await screen.findByText('Переключатель включён, но сервер не скачивает список'),
     ).toBeInTheDocument();
-    expect(screen.getByText(/по-прежнему пишет блок в Admins\.cfg/)).toBeInTheDocument();
+    expect(
+      screen.getByText(byTextContent(/по-прежнему пишет блок в Admins\.cfg/)),
+    ).toBeInTheDocument();
   });
 
   it('gives the reason for an entry and a role the list leaves out', async () => {
@@ -303,7 +320,9 @@ describe('EffectiveAdminsSection', () => {
     };
     await renderSection();
     expect(
-      await screen.findByText(/ClanPriority: имя роли нельзя записать в Admins\.cfg/),
+      await screen.findByText(
+        byTextContent(/ClanPriority: имя роли нельзя записать в Admins\.cfg/),
+      ),
     ).toHaveTextContent('зарезервировано (ClanPriority)');
   });
 

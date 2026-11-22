@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EffectiveBansSection } from './EffectiveBansSection';
+import { byTextContent } from './textContent';
 
 /** Кнопки действий строки; копирование идентификатора под ником (PlayerIdentityCell) не в счёт. */
 const NOT_COPY = /^(?!Скопировать )/;
@@ -210,7 +211,9 @@ describe('EffectiveBansSection', () => {
         bans: [FILE_LINE_BAN],
       };
       await renderSection();
-      expect(await screen.findByText('Показана только часть строк Bans.cfg')).toBeInTheDocument();
+      expect(
+        await screen.findByText(byTextContent('Показана только часть строк Bans.cfg')),
+      ).toBeInTheDocument();
       expect(screen.getByText(/В файле 66001 строк.*в списке самые новые: 1/)).toBeInTheDocument();
     });
 
@@ -224,7 +227,7 @@ describe('EffectiveBansSection', () => {
       };
       await renderSection();
       await screen.findByRole('table', { name: 'Действующие баны' });
-      expect(screen.queryByText('Показана только часть строк Bans.cfg')).toBeNull();
+      expect(screen.queryByText(byTextContent('Показана только часть строк Bans.cfg'))).toBeNull();
     });
 
     it('shows when such a line was removed from the file', async () => {
@@ -524,7 +527,7 @@ describe('EffectiveBansSection', () => {
           fireEvent.click(within(row).getByRole('button', { name: 'Принять в журнал' }));
         });
         const dialog = await screen.findByRole('dialog');
-        expect(within(dialog).getByText(/по строке Bans\.cfg/)).toBeInTheDocument();
+        expect(within(dialog).getByText(byTextContent(/по строке Bans\.cfg/))).toBeInTheDocument();
         expect(posts).toEqual([]);
 
         await act(async () => {

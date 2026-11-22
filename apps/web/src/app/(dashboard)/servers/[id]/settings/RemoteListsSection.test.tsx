@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RemoteListsSection, type ServerRemoteLists } from './RemoteListsSection';
+import { byTextContent } from './textContent';
 
 const URL_PATH = '/api/v1/servers/srv-1/remote-lists';
 
@@ -151,7 +152,7 @@ describe('RemoteListsSection', () => {
       await screen.findByText('Переключатель включён, но сервер не скачивает список'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/по-прежнему использует AdminBan и пишет Bans\.cfg/),
+      screen.getByText(byTextContent(/по-прежнему использует AdminBan и пишет Bans\.cfg/)),
     ).toBeInTheDocument();
     expect(screen.getByText(/не запрашивался/)).toBeInTheDocument();
   });

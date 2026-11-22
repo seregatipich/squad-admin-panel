@@ -18,7 +18,7 @@ import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { HowItWorks } from './sections';
+import { HowItWorks, withCode } from './sections';
 
 const POLL_MS = 30_000;
 
@@ -93,12 +93,12 @@ function SwitchRow({
     <div className="space-y-2 border-t border-line px-4 py-3 first:border-t-0">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
-          <div className="text-sm text-ink">{switchLabel}</div>
+          <div className="text-sm text-ink">{withCode(switchLabel)}</div>
           <details className="text-xs text-ink-3">
             <summary className="cursor-pointer text-accent pointer-coarse:py-3">
               Как это работает
             </summary>
-            <p className="mt-1">{description}</p>
+            <p className="mt-1">{withCode(description)}</p>
           </details>
         </div>
         <Switch checked={enabled} onChange={onChange} label={switchLabel} disabled={disabled} />
@@ -114,7 +114,7 @@ function SwitchRow({
         <InlineBanner
           tone="warn"
           title="Переключатель включён, но сервер не скачивает список"
-          description={`Пока сервер не скачивает список, панель по-прежнему ${fallback}.`}
+          description={withCode(`Пока сервер не скачивает список, панель по-прежнему ${fallback}.`)}
         />
       ) : null}
     </div>
@@ -171,10 +171,9 @@ export function RemoteListsSection({ serverId }: { serverId: string }) {
         <CardBody>
           <HowItWorks summary="Может ли сервер сам скачивать списки админов и банов с панели. По умолчанию выключено.">
             <p>
-              Игровой сервер может сам скачивать списки админов и банов с панели
-              (RemoteAdminListHosts.cfg и RemoteBanListHosts.cfg). Переключатели ниже по умолчанию
-              выключены: панель продолжает писать Admins.cfg и банить командой AdminBan. Каждый
-              действует только пока сервер скачивает список по токену, привязанному к нему.
+              {withCode(
+                'Игровой сервер может сам скачивать списки админов и банов с панели (RemoteAdminListHosts.cfg и RemoteBanListHosts.cfg). Переключатели ниже по умолчанию выключены: панель продолжает писать Admins.cfg и банить командой AdminBan. Каждый действует только пока сервер скачивает список по токену, привязанному к нему.',
+              )}
             </p>
           </HowItWorks>
         </CardBody>
