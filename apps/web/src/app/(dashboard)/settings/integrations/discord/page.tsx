@@ -1,7 +1,8 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertDialog,
+  Badge,
   Button,
   Card,
   CardBody,
@@ -12,7 +13,9 @@ import {
   FieldRow,
   IconButton,
   InlineBanner,
+  Modal,
   PageHeader,
+  SegmentedControl,
   Select,
   Skeleton,
   Switch,
@@ -82,7 +85,12 @@ async function discordJson<T>(path: string, options?: Parameters<typeof apiFetch
   }
 }
 
+type DiscordTab = 'bot' | 'webhooks' | 'templates' | 'roles' | 'status';
+
 export default function DiscordIntegrationPage() {
+  const [tab, setTab] = useState<DiscordTab>('bot');
+  const [createOpen, setCreateOpen] = useState(false);
+  const createFormId = useId();
   // A 403 stops the poll and replaces the page with a notice. Background
   // polls keep the last answer when one fails, so only a failure of the first
   // load reaches the banner.
@@ -189,6 +197,7 @@ export default function DiscordIntegrationPage() {
       setNewUrl('');
       setNewLabel('');
       setNewMention(false);
+      setCreateOpen(false);
       setBanner({ kind: 'ok', text: 'Вебхук добавлен.' });
     } catch (err) {
       setBanner({ kind: 'err', text: (err as Error).message });
@@ -282,10 +291,42 @@ export default function DiscordIntegrationPage() {
     <>
       <PageHeader
         title="Discord-интеграция"
-        subtitle="Настройте бота и вебхуки для уведомлений о событиях серверов. Токен бота и URL вебхуков хранятся в зашифрованном виде и никогда не показываются целиком — только маска."
+        status={
+          integration ? (
+            !integration.bot_token_configured || !integration.guild_id ? (
+              <Badge tone="warn">Бот не настроен</Badge>
+            ) : integration.enabled ? (
+              <Badge tone="good">Бот подключён</Badge>
+            ) : (
+              <Badge tone="neutral">Интеграция выключена</Badge>
+            )
+          ) : null
+        }
+        subtitle={
+          <span title="Токен бота и URL вебхуков хранятся в зашифрованном виде и никогда не показываются целиком — только маска.">
+            Бот, вебхуки уведомлений, шаблоны, синхронизация ролей и статус-каналы.
+          </span>
+        }
       />
 
-      {banner ? (
+      {/* §2.G: вкладки вместо шести карточек подряд; панели смонтированы, неактивные скрыты. */}
+      <SegmentedControl
+        ariaLabel="Разделы Discord"
+        value={tab}
+        onChange={(value) => setTab(value as DiscordTab)}
+        items={[
+          { value: 'bot', label: 'Бот' },
+          {
+            value: 'webhooks',
+            label: webhooks.length > 0 ? `Вебхуки ${webhooks.length}` : 'Вебхуки',
+          },
+          { value: 'templates', label: 'Шаблоны' },
+          { value: 'roles', label: 'Роли' },
+          { value: 'status', label: 'Статус-каналы' },
+        ]}
+      />
+
+      {banner && !createOpen ? (
         <InlineBanner tone={banner.kind === 'ok' ? 'good' : 'crit'} title={banner.text} />
       ) : null}
 
@@ -295,200 +336,227 @@ export default function DiscordIntegrationPage() {
         </Card>
       ) : (
         <>
-          <Card padding="none" as="section">
-            <CardHeader title="Бот и сервер Discord" />
-            <form onSubmit={saveIntegration}>
-              <CardBody className="space-y-4">
-                <FieldRow label="Guild ID">
-                  <TextInput
-                    value={guildId}
-                    onChange={(e) => {
-                      formDirtyRef.current = true;
-                      setGuildId(e.target.value);
-                    }}
-                    inputMode="numeric"
-                    placeholder="напр. 123456789012345678"
-                  />
-                </FieldRow>
-                <FieldRow
-                  label="Токен бота"
-                  hint={
-                    integration.bot_token_configured ? (
-                      <>
-                        Задан: <span className="font-mono">{integration.bot_token_mask}</span>.
-                        Оставьте поле пустым, чтобы не менять.
-                      </>
-                    ) : (
-                      'Токен ещё не задан.'
-                    )
-                  }
-                >
-                  <TextInput
-                    type="password"
-                    value={botToken}
-                    onChange={(e) => setBotToken(e.target.value)}
-                    autoComplete="new-password"
-                    placeholder={
-                      integration.bot_token_configured
-                        ? 'Оставьте пустым, чтобы не менять'
-                        : 'Вставьте токен бота'
-                    }
-                  />
-                </FieldRow>
-                <Checkbox
-                  label="Интеграция включена"
-                  checked={enabled}
-                  onChange={(e) => {
-                    formDirtyRef.current = true;
-                    setEnabled(e.target.checked);
-                  }}
-                />
-              </CardBody>
-              <CardFooter>
-                <Button type="submit" variant="primary" loading={savingIntegration}>
-                  Сохранить
-                </Button>
-              </CardFooter>
-            </form>
-          </Card>
-
-          <Card padding="none" as="section">
-            <CardHeader title="Добавить вебхук" />
-            <form onSubmit={createWebhook}>
-              <CardBody className="space-y-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FieldRow label="Тип события">
-                    <Select
-                      value={newEventType}
-                      onChange={(e) => setNewEventType(e.target.value as DiscordEventType)}
-                    >
-                      {DISCORD_EVENT_TYPES.map((type) => (
-                        <option key={type} value={type}>
-                          {eventLabel(type)}
-                        </option>
-                      ))}
-                    </Select>
-                  </FieldRow>
-                  <FieldRow label="Метка канала">
+          <div hidden={tab !== 'bot'}>
+            <Card padding="none" as="section">
+              <CardHeader title="Бот и сервер Discord" />
+              <form onSubmit={saveIntegration}>
+                <CardBody className="space-y-4">
+                  <FieldRow label="Guild ID">
                     <TextInput
-                      value={newLabel}
-                      onChange={(e) => setNewLabel(e.target.value)}
-                      maxLength={100}
-                      placeholder="напр. #bans"
+                      value={guildId}
+                      onChange={(e) => {
+                        formDirtyRef.current = true;
+                        setGuildId(e.target.value);
+                      }}
+                      inputMode="numeric"
+                      placeholder="напр. 123456789012345678"
                     />
                   </FieldRow>
-                </div>
-                <FieldRow
-                  label="Webhook URL"
-                  hint="Записывается, но никогда не показывается целиком."
-                >
-                  <TextInput
-                    type="password"
-                    className="font-mono"
-                    value={newUrl}
-                    onChange={(e) => setNewUrl(e.target.value)}
-                    autoComplete="off"
-                    placeholder="https://discord.com/api/webhooks/…"
+                  <FieldRow
+                    label="Токен бота"
+                    hint={
+                      integration.bot_token_configured ? (
+                        <>
+                          Задан: <span className="font-mono">{integration.bot_token_mask}</span>.
+                          Оставьте поле пустым, чтобы не менять.
+                        </>
+                      ) : (
+                        'Токен ещё не задан.'
+                      )
+                    }
+                  >
+                    <TextInput
+                      type="password"
+                      value={botToken}
+                      onChange={(e) => setBotToken(e.target.value)}
+                      autoComplete="new-password"
+                      placeholder={
+                        integration.bot_token_configured
+                          ? 'Оставьте пустым, чтобы не менять'
+                          : 'Вставьте токен бота'
+                      }
+                    />
+                  </FieldRow>
+                  <Checkbox
+                    label="Интеграция включена"
+                    checked={enabled}
+                    onChange={(e) => {
+                      formDirtyRef.current = true;
+                      setEnabled(e.target.checked);
+                    }}
                   />
-                </FieldRow>
-                <Checkbox
-                  label="Упоминать @everyone"
-                  checked={newMention}
-                  onChange={(e) => setNewMention(e.target.checked)}
-                />
-              </CardBody>
-              <CardFooter>
-                <Button type="submit" variant="primary" loading={creating}>
-                  Добавить вебхук
-                </Button>
-              </CardFooter>
-            </form>
-          </Card>
+                </CardBody>
+                <CardFooter>
+                  <Button type="submit" variant="primary" loading={savingIntegration}>
+                    Сохранить
+                  </Button>
+                </CardFooter>
+              </form>
+            </Card>
+          </div>
 
-          <Card padding="none" as="section">
-            <CardHeader title="Вебхуки" count={webhooks.length > 0 ? webhooks.length : undefined} />
-            {webhooks.length === 0 ? (
-              <EmptyState
-                title="Вебхуков пока нет"
-                description="Добавьте первый вебхук формой выше — до этого события никуда не уходят."
+          <div hidden={tab !== 'webhooks'}>
+            <Card padding="none" as="section">
+              <CardHeader
+                title="Вебхуки"
+                count={webhooks.length > 0 ? webhooks.length : undefined}
+                actions={
+                  <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+                    Добавить вебхук
+                  </Button>
+                }
               />
-            ) : (
-              <Table ariaLabel="Вебхуки Discord">
-                <TableHead>
-                  <tr>
-                    <Th>Событие</Th>
-                    <Th>Канал</Th>
-                    <Th>URL</Th>
-                    <Th>@everyone</Th>
-                    <Th>Состояние</Th>
-                    <Th>Проверка</Th>
-                    <Th align="right">Действия</Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {webhooks.map((row) => (
-                    <TableRow key={row.id}>
-                      <Td>{eventLabel(row.event_type)}</Td>
-                      <Td className="text-ink-2">{row.channel_label ?? '—'}</Td>
-                      <Td className="font-mono text-2xs text-ink-3">
-                        {row.url_mask ?? 'не расшифровывается'}
-                      </Td>
-                      <Td className="text-ink-2">{row.mention_everyone ? 'да' : '—'}</Td>
-                      <Td>
-                        <span className="flex items-center gap-2">
-                          <span className="text-xs text-ink-3">{row.enabled ? 'Вкл' : 'Выкл'}</span>
-                          <Switch
-                            label={`Включить вебхук «${eventLabel(row.event_type)}»`}
-                            checked={row.enabled}
-                            disabled={busyId === row.id}
-                            onChange={(next) => void setWebhookEnabled(row, next)}
-                          />
-                        </span>
-                      </Td>
-                      <Td>
-                        <div className="flex flex-col items-start gap-1">
-                          <Button
-                            size="sm"
-                            loading={testingId === row.id}
-                            onClick={() => void testWebhook(row.id)}
-                          >
-                            Тест
-                          </Button>
-                          {testResults[row.id] ? (
-                            <span
-                              className={
-                                testResults[row.id]?.kind === 'ok'
-                                  ? 'text-2xs text-good'
-                                  : 'text-2xs text-crit'
-                              }
-                            >
-                              {testResults[row.id]?.text}
+              {webhooks.length === 0 ? (
+                <EmptyState
+                  title="Вебхуков пока нет"
+                  description="Добавьте первый вебхук кнопкой «Добавить вебхук» — до этого события никуда не уходят."
+                />
+              ) : (
+                <Table ariaLabel="Вебхуки Discord">
+                  <TableHead>
+                    <tr>
+                      <Th>Событие</Th>
+                      <Th>Канал</Th>
+                      <Th>URL</Th>
+                      <Th>@everyone</Th>
+                      <Th>Состояние</Th>
+                      <Th>Проверка</Th>
+                      <Th align="right">Действия</Th>
+                    </tr>
+                  </TableHead>
+                  <TableBody>
+                    {webhooks.map((row) => (
+                      <TableRow key={row.id}>
+                        <Td>{eventLabel(row.event_type)}</Td>
+                        <Td className="text-ink-2">{row.channel_label ?? '—'}</Td>
+                        <Td className="font-mono text-2xs text-ink-3">
+                          {row.url_mask ?? 'не расшифровывается'}
+                        </Td>
+                        <Td className="text-ink-2">{row.mention_everyone ? 'да' : '—'}</Td>
+                        <Td>
+                          <span className="flex items-center gap-2">
+                            <span className="text-xs text-ink-3">
+                              {row.enabled ? 'Вкл' : 'Выкл'}
                             </span>
-                          ) : null}
-                        </div>
-                      </Td>
-                      <Td align="right">
-                        <IconButton
-                          icon={<TrashIcon />}
-                          label={`Удалить вебхук «${eventLabel(row.event_type)}»`}
-                          size="sm"
-                          tone="destructive"
-                          disabled={busyId === row.id}
-                          onClick={() => setPendingDelete(row)}
-                        />
-                      </Td>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </Card>
+                            <Switch
+                              label={`Включить вебхук «${eventLabel(row.event_type)}»`}
+                              checked={row.enabled}
+                              disabled={busyId === row.id}
+                              onChange={(next) => void setWebhookEnabled(row, next)}
+                            />
+                          </span>
+                        </Td>
+                        <Td>
+                          <div className="flex flex-col items-start gap-1">
+                            <Button
+                              size="sm"
+                              loading={testingId === row.id}
+                              onClick={() => void testWebhook(row.id)}
+                            >
+                              Тест
+                            </Button>
+                            {testResults[row.id] ? (
+                              <span
+                                className={
+                                  testResults[row.id]?.kind === 'ok'
+                                    ? 'text-2xs text-good'
+                                    : 'text-2xs text-crit'
+                                }
+                              >
+                                {testResults[row.id]?.text}
+                              </span>
+                            ) : null}
+                          </div>
+                        </Td>
+                        <Td align="right">
+                          <IconButton
+                            icon={<TrashIcon />}
+                            label={`Удалить вебхук «${eventLabel(row.event_type)}»`}
+                            size="sm"
+                            tone="destructive"
+                            disabled={busyId === row.id}
+                            onClick={() => setPendingDelete(row)}
+                          />
+                        </Td>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </Card>
+          </div>
         </>
       )}
 
-      <DiscordTemplatesSection />
-      <DiscordRoleMappingsSection />
-      <DiscordStatusChannelsSection />
+      <div hidden={tab !== 'templates'}>
+        <DiscordTemplatesSection />
+      </div>
+      <div hidden={tab !== 'roles'}>
+        <DiscordRoleMappingsSection />
+      </div>
+      <div hidden={tab !== 'status'}>
+        <DiscordStatusChannelsSection />
+      </div>
+
+      {integration && createOpen ? (
+        <Modal
+          open
+          onClose={() => {
+            setCreateOpen(false);
+            setBanner(null);
+          }}
+          title="Новый вебхук"
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть окно"
+          footer={
+            <Button type="submit" form={createFormId} variant="primary" loading={creating}>
+              Добавить вебхук
+            </Button>
+          }
+        >
+          <form id={createFormId} onSubmit={createWebhook} className="space-y-4">
+            {banner?.kind === 'err' ? <InlineBanner tone="crit" title={banner.text} /> : null}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FieldRow label="Тип события">
+                <Select
+                  value={newEventType}
+                  onChange={(e) => setNewEventType(e.target.value as DiscordEventType)}
+                >
+                  {DISCORD_EVENT_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {eventLabel(type)}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+              <FieldRow label="Метка канала">
+                <TextInput
+                  value={newLabel}
+                  onChange={(e) => setNewLabel(e.target.value)}
+                  maxLength={100}
+                  placeholder="напр. #bans"
+                />
+              </FieldRow>
+            </div>
+            <FieldRow label="Webhook URL" hint="Записывается, но никогда не показывается целиком.">
+              <TextInput
+                type="password"
+                className="font-mono"
+                value={newUrl}
+                onChange={(e) => setNewUrl(e.target.value)}
+                autoComplete="off"
+                placeholder="https://discord.com/api/webhooks/…"
+              />
+            </FieldRow>
+            <Checkbox
+              label="Упоминать @everyone"
+              checked={newMention}
+              onChange={(e) => setNewMention(e.target.checked)}
+            />
+          </form>
+        </Modal>
+      ) : null}
 
       <AlertDialog
         open={pendingDelete !== null}
