@@ -570,12 +570,11 @@ export function ProfileHeader({
         ) : null}
         <div className={s.pw}>
           <button
-            className={s.b}
+            className={`${s.b} ${s.bIcon}`}
             type="button"
             aria-haspopup="menu"
             aria-expanded={openPop === 'more' || openPop === 'nick'}
             aria-label="Ещё действия"
-            style={{ minWidth: 34, padding: 0 }}
             onClick={() => togglePop('more')}
           >
             <DotsGlyph />
