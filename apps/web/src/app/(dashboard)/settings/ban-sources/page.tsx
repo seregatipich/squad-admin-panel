@@ -110,6 +110,13 @@ function allowsMassRevoke(source: BanSource): boolean {
 }
 
 /** Показатель источника: служебный ярлык над значением (§1). */
+/** Полное объяснение защиты от массового снятия банов для подсказки и описания переключателя. */
+function massRevokeText(source: BanSource): string {
+  return allowsMassRevoke(source)
+    ? 'Разрешено массовое снятие банов: синхронизация применит даже сильно сократившийся или пустой список.'
+    : 'Синхронизация, которая сняла бы не менее 50 банов и больше половины активных (или пустой список), отклоняется как сбой источника.';
+}
+
 function SourceStat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
@@ -417,13 +424,14 @@ export default function BanSourcesPage() {
               />
             </CardFooter>
             <CardFooter>
-              <span
-                id={`${formId}-mass-revoke-${source.id}`}
-                className="mr-auto text-xs text-ink-3"
-              >
+              {/* Коротко в строке, полное объяснение — в подсказке и описании переключателя (§2.G). */}
+              <span className="mr-auto text-xs text-ink-3" title={massRevokeText(source)}>
                 {allowsMassRevoke(source)
-                  ? 'Разрешено массовое снятие банов: синхронизация применит даже сильно сократившийся или пустой список.'
-                  : 'Синхронизация, которая сняла бы не менее 50 банов и больше половины активных (или пустой список), отклоняется как сбой источника.'}
+                  ? 'Массовое снятие банов разрешено'
+                  : 'Защита от массового снятия банов'}
+              </span>
+              <span id={`${formId}-mass-revoke-${source.id}`} className="sr-only">
+                {massRevokeText(source)}
               </span>
               <Switch
                 label={`Разрешить массовое снятие банов для источника ${source.name}`}
