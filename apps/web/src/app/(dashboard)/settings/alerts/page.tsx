@@ -1,20 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { RuleRowControls } from '@/components/RuleRowControls';
 import {
   AlertDialog,
   Badge,
   Button,
   Card,
-  CardBody,
-  CardFooter,
   CardHeader,
   Checkbox,
   EmptyState,
   FieldRow,
   GroupedRow,
   InlineBanner,
+  Modal,
   PageHeader,
   Select,
   Skeleton,
@@ -171,6 +170,8 @@ export default function AlertsPage() {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [creating, setCreating] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const createFormId = useId();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AlertRule | null>(null);
 
@@ -216,6 +217,7 @@ export default function AlertsPage() {
         },
       });
       setForm({ ...EMPTY_FORM });
+      setCreateOpen(false);
       await refresh();
     } catch (err) {
       setError(`Не удалось создать правило: ${describeKnownError(err, ALERT_ERROR_TEXT)}`);
@@ -258,11 +260,27 @@ export default function AlertsPage() {
 
   const selectedType = TYPE_OPTIONS.find((option) => option.value === form.type);
 
+  function openCreate() {
+    setError(null);
+    setCreateOpen(true);
+  }
+
   return (
     <>
       <PageHeader
         title="Оповещения"
-        subtitle="Правила оповещений о падении сервера, аномальной активности и входе админов с нового IP. Доставка по Email и Web Push включается ключами окружения; без них срабатывания записываются в историю без отправки."
+        subtitle={
+          <span title="Доставка по Email и Web Push включается ключами окружения; без них срабатывания записываются в историю без отправки.">
+            Падение сервера, аномальная активность и вход админов с нового IP.
+          </span>
+        }
+        actions={
+          canManage && !loading ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новое правило
+            </Button>
+          ) : undefined
+        }
       />
 
       {!loading && !canManage ? (
@@ -286,7 +304,7 @@ export default function AlertsPage() {
         />
       ) : null}
 
-      {error ? <InlineBanner tone="crit" title={error} /> : null}
+      {error && !createOpen ? <InlineBanner tone="crit" title={error} /> : null}
 
       {loading ? (
         <>
@@ -299,118 +317,6 @@ export default function AlertsPage() {
         </>
       ) : (
         <>
-          {canManage ? (
-            <Card padding="none" as="section">
-              <CardHeader title="Добавить правило" />
-              <form onSubmit={createRule}>
-                <CardBody className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <FieldRow label="Имя">
-                      <TextInput
-                        value={form.name}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, name: event.target.value }))
-                        }
-                        placeholder="Падение боевого сервера"
-                      />
-                    </FieldRow>
-                    <FieldRow label="Тип" hint={selectedType?.hint}>
-                      <Select
-                        value={form.type}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, type: event.target.value }))
-                        }
-                      >
-                        {TYPE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                  </div>
-
-                  {form.type === 'unusual_activity' ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <FieldRow label="Окно, мин">
-                        <TextInput
-                          type="number"
-                          min={1}
-                          value={form.windowMinutes}
-                          onChange={(event) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              windowMinutes: event.target.value,
-                            }))
-                          }
-                        />
-                      </FieldRow>
-                      <FieldRow label="Порог подключений">
-                        <TextInput
-                          type="number"
-                          min={1}
-                          value={form.connectThreshold}
-                          onChange={(event) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              connectThreshold: event.target.value,
-                            }))
-                          }
-                        />
-                      </FieldRow>
-                    </div>
-                  ) : null}
-
-                  {form.type === 'custom' ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <FieldRow label="Тип события (eventKind)">
-                        <TextInput
-                          value={form.eventKind}
-                          onChange={(event) =>
-                            setForm((prev) => ({ ...prev, eventKind: event.target.value }))
-                          }
-                          placeholder="rcon.disconnected"
-                        />
-                      </FieldRow>
-                      <FieldRow label="Порог" hint="0 — без порога.">
-                        <TextInput
-                          type="number"
-                          min={0}
-                          value={form.threshold}
-                          onChange={(event) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              threshold: event.target.value,
-                            }))
-                          }
-                        />
-                      </FieldRow>
-                    </div>
-                  ) : null}
-
-                  <fieldset className="space-y-1">
-                    <legend className="text-xs font-medium text-ink-2">Каналы доставки</legend>
-                    <div className="flex flex-wrap gap-4">
-                      {CHANNEL_OPTIONS.map((option) => (
-                        <Checkbox
-                          key={option.value}
-                          label={option.label}
-                          checked={form.channels.includes(option.value)}
-                          onChange={() => toggleChannel(option.value)}
-                        />
-                      ))}
-                    </div>
-                  </fieldset>
-                </CardBody>
-                <CardFooter>
-                  <Button type="submit" variant="primary" loading={creating}>
-                    Добавить правило
-                  </Button>
-                </CardFooter>
-              </form>
-            </Card>
-          ) : null}
-
           <Card padding="none" as="section">
             <CardHeader title="Правила" count={rules.length > 0 ? rules.length : undefined} />
             {rules.length === 0 ? (
@@ -418,7 +324,7 @@ export default function AlertsPage() {
                 title="Правил пока нет"
                 description={
                   canManage
-                    ? 'Добавьте первое правило формой выше — до этого срабатывания не записываются.'
+                    ? 'Добавьте первое правило кнопкой «Новое правило» — до этого срабатывания не записываются.'
                     : 'Правила добавляет администратор с правом изменения ролей.'
                 }
               />
@@ -515,6 +421,129 @@ export default function AlertsPage() {
           </Card>
         </>
       )}
+
+      {canManage ? (
+        // §2.G: правила первыми, создание — в диалоге «Новое правило».
+        <Modal
+          open={createOpen}
+          onClose={() => {
+            if (!creating) setCreateOpen(false);
+          }}
+          title="Новое правило"
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть"
+          footer={
+            <>
+              <Button onClick={() => setCreateOpen(false)} disabled={creating}>
+                Отмена
+              </Button>
+              <Button type="submit" form={createFormId} variant="primary" loading={creating}>
+                Добавить правило
+              </Button>
+            </>
+          }
+        >
+          {createOpen ? (
+            <form id={createFormId} onSubmit={createRule} className="space-y-4">
+              {error ? <InlineBanner tone="crit" title={error} /> : null}
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <FieldRow label="Имя">
+                  <TextInput
+                    value={form.name}
+                    onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+                    placeholder="Падение боевого сервера"
+                  />
+                </FieldRow>
+                <FieldRow label="Тип" hint={selectedType?.hint}>
+                  <Select
+                    value={form.type}
+                    onChange={(event) => setForm((prev) => ({ ...prev, type: event.target.value }))}
+                  >
+                    {TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+              </div>
+
+              {form.type === 'unusual_activity' ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <FieldRow label="Окно, мин">
+                    <TextInput
+                      type="number"
+                      min={1}
+                      value={form.windowMinutes}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          windowMinutes: event.target.value,
+                        }))
+                      }
+                    />
+                  </FieldRow>
+                  <FieldRow label="Порог подключений">
+                    <TextInput
+                      type="number"
+                      min={1}
+                      value={form.connectThreshold}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          connectThreshold: event.target.value,
+                        }))
+                      }
+                    />
+                  </FieldRow>
+                </div>
+              ) : null}
+
+              {form.type === 'custom' ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <FieldRow label="Тип события (eventKind)">
+                    <TextInput
+                      value={form.eventKind}
+                      onChange={(event) =>
+                        setForm((prev) => ({ ...prev, eventKind: event.target.value }))
+                      }
+                      placeholder="rcon.disconnected"
+                    />
+                  </FieldRow>
+                  <FieldRow label="Порог" hint="0 — без порога.">
+                    <TextInput
+                      type="number"
+                      min={0}
+                      value={form.threshold}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          threshold: event.target.value,
+                        }))
+                      }
+                    />
+                  </FieldRow>
+                </div>
+              ) : null}
+
+              <fieldset className="space-y-1">
+                <legend className="text-xs font-medium text-ink-2">Каналы доставки</legend>
+                <div className="flex flex-wrap gap-4">
+                  {CHANNEL_OPTIONS.map((option) => (
+                    <Checkbox
+                      key={option.value}
+                      label={option.label}
+                      checked={form.channels.includes(option.value)}
+                      onChange={() => toggleChannel(option.value)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            </form>
+          ) : null}
+        </Modal>
+      ) : null}
 
       <AlertDialog
         open={pendingDelete !== null}
