@@ -64,54 +64,68 @@ function atPageBottom(): boolean {
   return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
 }
 
+/** Высота шапки (`--chrome-h`), под которой начинается видимая часть страницы. */
+function chromeHeight(): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--chrome-h');
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) && value > 0 ? value : 48;
+}
+
 /**
- * Раздел, который сейчас у верхнего края окна, — для подсветки навигатора. После клика по
- * разделу подсвечен он, пока пользователь сам не начнёт прокручивать: короткая «Опасная зона»
- * в конце не доезжает до верхней трети окна, и наблюдатель отдал бы подсветку предыдущему (Н1).
+ * Раздел под «линией чтения» — для подсветки навигатора. Линия — на трети видимой части окна под
+ * шапкой: текущий раздел — последний, чей верх уже поднялся до неё, у самого низа страницы — последний
+ * раздел. Считается по прокрутке, а не IntersectionObserver: наблюдатель брал первый раздел,
+ * задевающий полосу, и высокий «Подключение» держал подсветку, когда на экране уже «Логи и конфиги»
+ * (как вкладки профиля, ревью П6 W1). После клика по разделу подсвечен он, пока пользователь сам не
+ * начнёт прокручивать: короткая «Опасная зона» в конце до линии не доезжает (Н1).
  */
 function useCurrentSection(): SectionKey {
   const [current, setCurrent] = useState<SectionKey>('connection');
   useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const visible = new Map<SectionKey, boolean>();
     let pinned: SectionKey | null = null;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const key = (entry.target as HTMLElement).dataset.settingsSection as SectionKey;
-          visible.set(key, entry.isIntersecting);
-        }
-        if (pinned) return;
-        const last = KEYS[KEYS.length - 1];
-        if (last && atPageBottom() && document.getElementById(anchor(last))) {
-          setCurrent(last);
-          return;
-        }
-        const first = KEYS.find((key) => visible.get(key));
-        if (first) setCurrent(first);
-      },
-      // Верхняя треть окна под шапкой: раздел становится текущим, когда доходит до неё.
-      { rootMargin: '-15% 0px -60% 0px' },
-    );
-    for (const key of KEYS) {
-      const element = document.getElementById(anchor(key));
-      if (element) observer.observe(element);
-    }
+    let frame = 0;
+    const recompute = () => {
+      frame = 0;
+      if (pinned) return;
+      const present = KEYS.filter((key) => document.getElementById(anchor(key)));
+      const last = present[present.length - 1];
+      if (!last) return;
+      if (atPageBottom() && window.scrollY > 0) {
+        setCurrent(last);
+        return;
+      }
+      const chrome = chromeHeight();
+      const line = chrome + (window.innerHeight - chrome) / 3;
+      let next: SectionKey = present[0] ?? 'connection';
+      for (const key of present) {
+        const top = document.getElementById(anchor(key))?.getBoundingClientRect().top ?? 0;
+        if (top <= line) next = key;
+      }
+      setCurrent(next);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(recompute);
+    };
     const onJump = (event: Event) => {
       pinned = (event as CustomEvent<SectionKey>).detail;
       setCurrent(pinned);
     };
-    // Своя прокрутка снимает закрепление: дальше раздел снова определяет наблюдатель.
+    // Своя прокрутка снимает закрепление: дальше раздел снова считается по прокрутке.
     const unpin = () => {
       pinned = null;
     };
     window.addEventListener(JUMP_EVENT, onJump);
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
     window.addEventListener('wheel', unpin, { passive: true });
     window.addEventListener('touchmove', unpin, { passive: true });
     window.addEventListener('keydown', unpin);
+    schedule();
     return () => {
-      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
       window.removeEventListener(JUMP_EVENT, onJump);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
       window.removeEventListener('wheel', unpin);
       window.removeEventListener('touchmove', unpin);
       window.removeEventListener('keydown', unpin);

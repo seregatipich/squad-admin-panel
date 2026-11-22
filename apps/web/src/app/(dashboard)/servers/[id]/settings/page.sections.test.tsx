@@ -120,6 +120,24 @@ describe('SettingsPage — разделы и одна полоса сохран�
     await waitFor(() => expect(danger.getAttribute('aria-current')).toBe('location'));
   });
 
+  it('highlights the section under the reading line, not the tall one above it (W1-style scroll-spy)', async () => {
+    vi.stubGlobal('fetch', mockFetch());
+    await renderPage();
+    // Окно 900px: «Подключение» уехало вверх, «Логи и конфиги» начинается на 200px — выше линии чтения.
+    const tops: Record<string, number> = { connection: -1200, logs: 200, game: 1400 };
+    for (const section of document.querySelectorAll<HTMLElement>('[data-settings-section]')) {
+      const top = tops[section.dataset.settingsSection ?? ''] ?? 3000;
+      section.getBoundingClientRect = () => ({ top, bottom: top + 600 }) as DOMRect;
+    }
+    vi.stubGlobal('innerHeight', 900);
+    window.dispatchEvent(new Event('scroll'));
+    const nav = screen.getByRole('navigation', { name: 'Разделы настроек сервера' });
+    const logs = Array.from(nav.querySelectorAll('a')).find(
+      (link) => link.textContent === 'Логи и конфиги',
+    ) as HTMLAnchorElement;
+    await waitFor(() => expect(logs.getAttribute('aria-current')).toBe('location'));
+  });
+
   it('collects edits of several cards into one bar and saves them with the same requests', async () => {
     const fetchMock = mockFetch();
     vi.stubGlobal('fetch', fetchMock);
