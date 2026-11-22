@@ -4,6 +4,12 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { PlayerMarkBadge } from '@/components/PlayerMarkBadge';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/shadcn/dropdown-menu';
 import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Button,
@@ -30,6 +36,7 @@ import {
   Th,
   Toolbar,
 } from '@/components/ui';
+import { ChevronDownIcon } from '@/components/ui/icons';
 import { describeLoadError } from '@/lib/load-error';
 import { highestSeverityTone, type MarkTone, type MarkTypeMini } from '@/lib/marks';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -114,6 +121,8 @@ function PlayersList() {
   const [sortState, setSortState] = useState<PlayerSortState>(initialView.sort);
   const [onlyNew, setOnlyNew] = useState(initialView.onlyNew);
   const [page, setPage] = useState(initialView.page);
+  // EOS ID — в «Колонки ▾», по умолчанию скрыт: он есть в подсказке у строки SteamID (§1.3, W8).
+  const [showEos, setShowEos] = useState(false);
 
   useEffect(() => {
     const viewQuery = buildPlayersViewQuery({ sort: sortState, onlyNew, onlyOnline, page, q });
@@ -256,6 +265,20 @@ function PlayersList() {
                 setPage(1);
               }}
             />
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="sm" variant="secondary" />}>
+                Колонки
+                <ChevronDownIcon aria-hidden className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-44">
+                <DropdownMenuCheckboxItem
+                  checked={showEos}
+                  onCheckedChange={(checked) => setShowEos(checked === true)}
+                >
+                  EOS ID
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         }
         summary={
@@ -310,7 +333,7 @@ function PlayersList() {
                       label="Ник"
                       directionText={SORT_DIRECTION_TEXT}
                     />
-                    <Th>EOS ID</Th>
+                    {showEos ? <Th>EOS ID</Th> : null}
                     <SortableTh
                       sortKey="total_time"
                       activeKey={sortState.key}
@@ -369,8 +392,19 @@ function PlayersList() {
                             }
                             extra={<PlayerMarkBadge marks={playerMarks} />}
                           />
+                          {p.steam_id64 ? null : (
+                            // Нет SteamID64 — строка ID всё равно на месте, с прочерком.
+                            <span
+                              className="block font-mono text-[11px] text-ink-4"
+                              title="SteamID64 неизвестен"
+                            >
+                              —
+                            </span>
+                          )}
                         </Td>
-                        <Td className="font-mono text-2xs text-ink-3">{p.eos_id ?? '—'}</Td>
+                        {showEos ? (
+                          <Td className="font-mono text-2xs text-ink-3">{p.eos_id ?? '—'}</Td>
+                        ) : null}
                         <Td numeric className="font-mono text-xs">
                           {fmtDuration(p.total_time_played_seconds)}
                         </Td>

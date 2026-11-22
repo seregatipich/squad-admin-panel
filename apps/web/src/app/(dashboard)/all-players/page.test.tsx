@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAbsolute } from '@/components/ui';
@@ -262,6 +262,14 @@ describe('PlayersPage', () => {
     expect(screen.getByText('6м')).toBeInTheDocument();
     expect(screen.getByText('0м')).toBeInTheDocument();
     expect(screen.getByText('2ч 2м')).toBeInTheDocument();
+  });
+
+  it('hides the EOS ID column until it is ticked in «Колонки» (§1.3, W8)', async () => {
+    await renderPage();
+    expect(screen.queryByRole('columnheader', { name: 'EOS ID' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Колонки/ }));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'EOS ID' }));
+    expect(await screen.findByRole('columnheader', { name: 'EOS ID' })).toBeInTheDocument();
   });
 
   it('renders a dash for a player without a SteamID64', async () => {
