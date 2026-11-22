@@ -69,7 +69,6 @@ const SYSTEM_ROLE: Record<string, string> = {
   migrator: 'миграция',
   'ban-sync': 'синхронизация банов',
   'sync-worker': 'синхронизация',
-  'local-mock': 'локальный стенд',
   'mint-owner-session': 'восстановление входа',
 };
 
