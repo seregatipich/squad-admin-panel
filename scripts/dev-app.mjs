@@ -161,13 +161,17 @@ function main(argv) {
   // --parallel: the two dev scripts are independent watchers, and pnpm prefixes
   // each line with the package that printed it.
   const pnpmBin = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
-  const child = spawn(pnpmBin, ['--parallel', '--filter', '@squad/api', '--filter', '@squad/web', 'dev'], {
-    cwd: ROOT_DIR,
-    env: { ...process.env, ...resolved.overrides, PORT: resolved.webPort },
-    stdio: 'inherit',
-    // Windows needs a shell to spawn .cmd batch files (otherwise spawn EINVAL).
-    shell: process.platform === 'win32',
-  });
+  const child = spawn(
+    pnpmBin,
+    ['--parallel', '--filter', '@squad/api', '--filter', '@squad/web', 'dev'],
+    {
+      cwd: ROOT_DIR,
+      env: { ...process.env, ...resolved.overrides, PORT: resolved.webPort },
+      stdio: 'inherit',
+      // Windows needs a shell to spawn .cmd batch files (otherwise spawn EINVAL).
+      shell: process.platform === 'win32',
+    },
+  );
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
   child.on('exit', (code) => process.exit(code ?? 1));
   return null;
