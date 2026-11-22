@@ -99,7 +99,7 @@ export const FileList = memo(function FileList({
                 aria-current={selected === f.name || undefined}
                 onClick={() => onSelect(f.name)}
                 title={f.name}
-                className={`flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-raised/40 ${
+                className={`flex min-h-9 w-full items-center pointer-coarse:min-h-10 justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-raised/40 ${
                   selected === f.name ? 'bg-raised' : ''
                 } ${f.exists ? '' : 'text-ink-3'}`}
               >
