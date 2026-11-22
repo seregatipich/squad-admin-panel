@@ -6,15 +6,17 @@ import {
   Badge,
   Button,
   Card,
-  CardBody,
   CardHeader,
   DateTime,
   EmptyState,
   FieldRow,
+  IconButton,
   InlineBanner,
+  Modal,
   PageContainer,
   Select,
   Skeleton,
+  Switch,
   Table,
   TableBody,
   TableHead,
@@ -22,6 +24,7 @@ import {
   Td,
   TextInput,
   Th,
+  TrashIcon,
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { usePolledResource } from '@/lib/use-polled-resource';
@@ -113,6 +116,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('one_off');
   const [scheduledAt, setScheduledAt] = useState('');
   const [recurrence, setRecurrence] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
 
   const cronInvalid =
     scheduleMode === 'cron' && recurrence.trim() !== '' && !isValidCron5(recurrence);
@@ -142,6 +146,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       setScheduledAt('');
       setRecurrence('');
       setMsg('Задача создана');
+      setCreateOpen(false);
       await refresh();
     } catch (e) {
       setErr(describeServerApiError(e));
@@ -213,7 +218,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         депота выполнение откладывается.
       </p>
 
-      {err ? (
+      {err && !createOpen ? (
         <InlineBanner
           tone="crit"
           title={err}
@@ -234,13 +239,30 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
       ) : null}
 
       <Card padding="none">
-        <CardHeader title="Задачи" count={tasks.length} />
+        <CardHeader
+          title="Задачи"
+          count={tasks.length}
+          actions={
+            canEdit ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => {
+                  setErr(null);
+                  setCreateOpen(true);
+                }}
+              >
+                Новая задача
+              </Button>
+            ) : undefined
+          }
+        />
         <ul className="divide-y divide-line" data-testid="scheduled-tasks-list">
           {tasks.length === 0 ? (
             <li>
               <EmptyState
                 title="Задач нет"
-                description="Создайте задачу ниже — панель выполнит её разово или по расписанию."
+                description="Создайте задачу кнопкой «Новая задача» — панель выполнит её разово или по расписанию."
               />
             </li>
           ) : null}
@@ -255,30 +277,53 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                   <Badge>Рестарт</Badge>
                   {!task.enabled ? <Badge tone="warn">Выключена</Badge> : null}
                 </div>
-                <div className="mt-0.5 font-mono text-xs text-ink-3">
-                  {task.recurrence
-                    ? `cron: ${task.recurrence}`
-                    : `разово: ${task.scheduled_at ?? '—'}`}
+                {/* §2.B: расписание по-человечески, cron — моноширинно рядом. */}
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-2">
+                  {task.recurrence ? (
+                    <>
+                      {describeCron(task.recurrence) ? (
+                        <span>{describeCron(task.recurrence)}</span>
+                      ) : null}
+                      <span className="font-mono text-ink-4">{task.recurrence}</span>
+                    </>
+                  ) : (
+                    <span>
+                      Разово:{' '}
+                      {task.scheduled_at ? (
+                        <span title={utcTitle(task.scheduled_at)}>
+                          <DateTime value={task.scheduled_at} fallback={task.scheduled_at} />
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </span>
+                  )}
+                  {task.last_executed_at ? (
+                    <span className="text-ink-3">
+                      · последний запуск{' '}
+                      <span title={utcTitle(task.last_executed_at)}>
+                        <DateTime value={task.last_executed_at} fallback={task.last_executed_at} />
+                      </span>
+                    </span>
+                  ) : null}
                 </div>
               </div>
               {canEdit ? (
-                <div className="flex shrink-0 items-center gap-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
+                <div className="flex shrink-0 items-center gap-2">
+                  <Switch
+                    checked={task.enabled}
                     disabled={busyTaskId === task.id}
-                    onClick={() => toggle(task)}
-                  >
-                    {task.enabled ? 'выключить' : 'включить'}
-                  </Button>
-                  <Button
-                    variant="ghost"
+                    onChange={() => void toggle(task)}
+                    label={`Задача «${task.name}» включена`}
+                  />
+                  <IconButton
+                    icon={<TrashIcon />}
+                    label={`Удалить задачу «${task.name}»`}
                     size="sm"
+                    tone="destructive"
                     disabled={busyTaskId === task.id}
                     onClick={() => void remove(task)}
-                  >
-                    удалить
-                  </Button>
+                  />
                 </div>
               ) : null}
             </li>
@@ -286,10 +331,61 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         </ul>
       </Card>
 
-      {canEdit ? (
-        <Card padding="none">
-          <CardHeader title="Новый рестарт" />
-          <CardBody className="space-y-3">
+      <Card padding="none">
+        <CardHeader title="История выполнений" count={runs.length} />
+        <div data-testid="scheduled-tasks-history">
+          {runs.length === 0 ? (
+            <EmptyState
+              title="Выполнений пока нет"
+              description="Как только планировщик выполнит задачу, запись появится здесь."
+            />
+          ) : (
+            <Table ariaLabel="История выполнения задач планировщика" dense>
+              <TableHead sticky={false}>
+                <TableRow>
+                  <Th>Когда</Th>
+                  <Th>Задача</Th>
+                  <Th>Результат</Th>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {runs.map((run) => (
+                  <TableRow key={run.id}>
+                    <Td className="font-mono text-xs">
+                      {/* Panel-locale time, not the raw ISO string (BUG-7); an unparsable
+                          value is still shown as received. The UTC instant — what cron
+                          schedules in — is in the tooltip, so the header does not say UTC. */}
+                      <span title={utcTitle(run.executed_at)}>
+                        <DateTime value={run.executed_at} fallback={run.executed_at} />
+                      </span>
+                    </Td>
+                    <Td>{run.task_name}</Td>
+                    <Td>
+                      <Badge tone={STATUS_TONE[run.status]}>{STATUS_LABELS[run.status]}</Badge>
+                    </Td>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+      </Card>
+      {canEdit && createOpen ? (
+        <Modal
+          open
+          onClose={() => setCreateOpen(false)}
+          title="Новый рестарт"
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть окно"
+          footer={
+            <Button variant="primary" onClick={submit} disabled={!canSubmit} loading={saving}>
+              Создать задачу
+            </Button>
+          }
+        >
+          <div className="space-y-3">
+            {actionError ? <InlineBanner tone="crit" title={actionError} /> : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <FieldRow label="Название задачи" className="sm:col-span-2">
                 <TextInput
@@ -338,54 +434,9 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                 </FieldRow>
               )}
             </div>
-            <div className="flex justify-end">
-              <Button variant="primary" onClick={submit} disabled={!canSubmit}>
-                Создать задачу
-              </Button>
-            </div>
-          </CardBody>
-        </Card>
+          </div>
+        </Modal>
       ) : null}
-
-      <Card padding="none">
-        <CardHeader title="История выполнений" count={runs.length} />
-        <div data-testid="scheduled-tasks-history">
-          {runs.length === 0 ? (
-            <EmptyState
-              title="Выполнений пока нет"
-              description="Как только планировщик выполнит задачу, запись появится здесь."
-            />
-          ) : (
-            <Table ariaLabel="История выполнения задач планировщика" dense>
-              <TableHead sticky={false}>
-                <TableRow>
-                  <Th>Когда</Th>
-                  <Th>Задача</Th>
-                  <Th>Результат</Th>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {runs.map((run) => (
-                  <TableRow key={run.id}>
-                    <Td className="font-mono text-xs">
-                      {/* Panel-locale time, not the raw ISO string (BUG-7); an unparsable
-                          value is still shown as received. The UTC instant — what cron
-                          schedules in — is in the tooltip, so the header does not say UTC. */}
-                      <span title={utcTitle(run.executed_at)}>
-                        <DateTime value={run.executed_at} fallback={run.executed_at} />
-                      </span>
-                    </Td>
-                    <Td>{run.task_name}</Td>
-                    <Td>
-                      <Badge tone={STATUS_TONE[run.status]}>{STATUS_LABELS[run.status]}</Badge>
-                    </Td>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-      </Card>
     </PageContainer>
   );
 }
@@ -395,4 +446,31 @@ function utcTitle(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return `${date.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+}
+
+const WEEKDAYS_RU = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+/**
+ * Человеческое описание частых 5-полевых cron (UTC): «Ежедневно в 04:15 UTC», «Каждый час в :30»,
+ * «Каждые 15 мин», «пн, ср в 06:00 UTC», «Ежемесячно, 1-го в 03:00 UTC». Прочее — `null`, тогда
+ * остаётся только само выражение.
+ */
+function describeCron(expr: string): string | null {
+  const parts = expr.trim().split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [min, hour, dom, mon, dow] = parts as [string, string, string, string, string];
+  const num = (v: string) => /^\d{1,2}$/.test(v);
+  const at = () => `${hour.padStart(2, '0')}:${min.padStart(2, '0')} UTC`;
+  if (/^\*\/\d+$/.test(min) && hour === '*' && dom === '*' && mon === '*' && dow === '*')
+    return `Каждые ${min.slice(2)} мин`;
+  if (num(min) && hour === '*' && dom === '*' && mon === '*' && dow === '*')
+    return `Каждый час в :${min.padStart(2, '0')}`;
+  if (!num(min) || !num(hour) || mon !== '*') return null;
+  if (dom === '*' && dow === '*') return `Ежедневно в ${at()}`;
+  if (dom === '*' && /^[0-7](,[0-7])*$/.test(dow)) {
+    const days = dow.split(',').map((d) => WEEKDAYS_RU[Number(d) % 7]);
+    return `${days.join(', ')} в ${at()}`;
+  }
+  if (num(dom) && dow === '*') return `Ежемесячно, ${dom}-го в ${at()}`;
+  return null;
 }
