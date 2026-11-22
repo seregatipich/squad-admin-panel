@@ -229,7 +229,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
               />
             ) : null}
             {me === null || resource.loading ? (
-              <SkeletonTable rows={3} cols={6} label="Загрузка действующих админов" />
+              <SkeletonTable rows={3} cols={5} label="Загрузка действующих админов" />
             ) : data ? (
               <>
                 <div className="space-y-1">
@@ -284,11 +284,12 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                   <Table ariaLabel="Действующие админы">
                     <TableHead>
                       <tr>
+                        {/* Источник — второй строкой под группой, EOS ID обрезан посередине:
+                            таблица помещается в колонку настроек (ревью B4, W5). */}
                         <Th>Игрок</Th>
                         <Th>Группа</Th>
                         <Th>Права</Th>
                         <Th>Комментарий</Th>
-                        <Th>Источник</Th>
                         <Th>В списке</Th>
                       </tr>
                     </TableHead>
@@ -301,17 +302,19 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                               playerId={admin.steam_id64 ?? admin.eos_id}
                             />
                             {admin.steam_id64 && admin.eos_id ? (
-                              <PlayerIdLine value={admin.eos_id} />
+                              <PlayerIdLine value={admin.eos_id} middle />
                             ) : null}
                           </Td>
-                          <Td className="text-xs text-ink-2">{admin.role}</Td>
+                          <Td className="text-xs text-ink-2">
+                            <div>{admin.role}</div>
+                            <div className="text-ink-3">
+                              {admin.source === 'clan_priority' ? 'Клан (приоритет)' : 'Роль'}
+                            </div>
+                          </Td>
                           <Td className="text-xs text-ink-3">
                             {admin.permissions.join(', ') || '—'}
                           </Td>
                           <Td className="text-xs text-ink-3">{admin.comment ?? '—'}</Td>
-                          <Td className="text-xs text-ink-3">
-                            {admin.source === 'clan_priority' ? 'Клан (приоритет)' : 'Роль'}
-                          </Td>
                           <Td>
                             {admin.in_list ? (
                               <Badge tone="good" size="sm">
@@ -372,7 +375,7 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
                                   playerId={admin.steam_id64 ?? admin.eos_id ?? admin.id}
                                 />
                                 {admin.steam_id64 && admin.eos_id ? (
-                                  <PlayerIdLine value={admin.eos_id} />
+                                  <PlayerIdLine value={admin.eos_id} middle />
                                 ) : null}
                                 {admin.player_id ? null : (
                                   <div className="text-xs text-ink-3">игрок неизвестен панели</div>
