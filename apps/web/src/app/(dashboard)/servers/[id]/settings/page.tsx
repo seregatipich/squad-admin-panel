@@ -11,6 +11,7 @@ import {
 } from '@squad/shared-types';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { TagInput } from '@/components/TagInput';
+import { SettingRow, SettingsCard, UnsavedChangesBar } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
@@ -349,70 +350,60 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
           <ConfigSnapshotSection serverId={id} />
         </>
       ) : (
-        <GroupedList
+        <SettingsCard
           title="Сеть"
-          footnote={
+          description={
             isRunning
               ? 'Порты меняются только на остановленном сервере — остановите его, чтобы поля стали доступны.'
               : 'Порты применяются при следующем запуске сервера.'
           }
         >
           {PORT_FIELDS.map(([key, label]) => (
-            <GroupedRow
-              key={key}
-              label={label}
-              control={
-                <div className="w-28">
-                  <TextInput
-                    type="number"
-                    aria-label={label}
-                    value={numberValue(key)}
-                    onChange={(e) => setNumberField(key, e.target.value)}
-                    disabled={!!isRunning || readOnly}
-                    min={1024}
-                    max={65535}
-                  />
-                </div>
-              }
-            />
+            <SettingRow key={key} label={label}>
+              <div className="w-28">
+                <TextInput
+                  type="number"
+                  aria-label={label}
+                  value={numberValue(key)}
+                  onChange={(e) => setNumberField(key, e.target.value)}
+                  disabled={!!isRunning || readOnly}
+                  min={1024}
+                  max={65535}
+                />
+              </div>
+            </SettingRow>
           ))}
-        </GroupedList>
+        </SettingsCard>
       )}
 
-      <GroupedList title="Игра">
-        <GroupedRow
-          label="Максимум игроков"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Максимум игроков"
-                value={numberValue('max_players')}
-                onChange={(e) => setNumberField('max_players', e.target.value)}
-                disabled={readOnly}
-                min={1}
-                max={100}
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Тикрейт"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Тикрейт"
-                value={numberValue('tickrate')}
-                onChange={(e) => setNumberField('tickrate', e.target.value)}
-                disabled={readOnly}
-                min={10}
-                max={60}
-              />
-            </div>
-          }
-        />
-      </GroupedList>
+      <SettingsCard title="Игра">
+        <SettingRow label="Максимум игроков">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Максимум игроков"
+              value={numberValue('max_players')}
+              onChange={(e) => setNumberField('max_players', e.target.value)}
+              disabled={readOnly}
+              min={1}
+              max={100}
+            />
+          </div>
+        </SettingRow>
+        <SettingRow label="Тикрейт">
+          <div className="w-28">
+            <TextInput
+              type="number"
+              aria-label="Тикрейт"
+              value={numberValue('tickrate')}
+              onChange={(e) => setNumberField('tickrate', e.target.value)}
+              disabled={readOnly}
+              min={10}
+              max={60}
+            />
+          </div>
+        </SettingRow>
+      </SettingsCard>
 
       {external ? null : (
         <ResourcesSection serverId={id} limits={settings} onSaved={applyResources} />
@@ -458,22 +449,19 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
       ) : null}
 
       {external ? null : (
-        <GroupedList
+        <SettingsCard
           title="Архив логов"
-          footnote="Перед удалением по 10-дневному retention ротированный SquadGame*.log копируется в restic-бэкап (хранение 7д/4н/6м). По умолчанию отключено."
+          description="Перед удалением по 10-дневному retention ротированный SquadGame*.log копируется в restic-бэкап (хранение 7д/4н/6м). По умолчанию отключено."
         >
-          <GroupedRow
-            label="Архивировать в backup перед удалением"
-            control={
-              <Switch
-                checked={val('archive_logs_to_backup')}
-                onChange={(next) => setField('archive_logs_to_backup', next)}
-                disabled={readOnly}
-                label="Архивировать в backup перед удалением"
-              />
-            }
-          />
-        </GroupedList>
+          <SettingRow label="Архивировать в backup перед удалением">
+            <Switch
+              checked={val('archive_logs_to_backup')}
+              onChange={(next) => setField('archive_logs_to_backup', next)}
+              disabled={readOnly}
+              label="Архивировать в backup перед удалением"
+            />
+          </SettingRow>
+        </SettingsCard>
       )}
 
       <RemoteListsSection serverId={id} />
@@ -498,16 +486,20 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
         />
       )}
 
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          disabled={!dirty || readOnly}
-          loading={busy}
-          onClick={saveSettings}
-        >
-          Сохранить
-        </Button>
-      </div>
+      {/* Сеть, «Игра» и «Архив логов» сохраняются вместе: полоса появляется, как только что-то
+          изменено, и висит у низа экрана, пока изменения не сохранены или не отменены. */}
+      <UnsavedChangesBar
+        dirty={dirty && !readOnly}
+        message="Есть несохранённые изменения: сеть, игра, архив логов."
+        cancelLabel="Отменить"
+        saveLabel="Сохранить"
+        saving={busy}
+        onCancel={() => {
+          setDraft({});
+          setNumberDraft({});
+        }}
+        onSave={saveSettings}
+      />
     </PageContainer>
   );
 }
