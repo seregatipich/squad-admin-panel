@@ -64,6 +64,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** «⋯» строки реестра: «Изменить» и «Удалить» — пункты меню (спека §1.5). */
+async function openRowMenu(pattern: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: `Действия: ${pattern}` }));
+  });
+}
+
 describe('ChatFlagsPage', () => {
   it('is a valid React component', () => {
     expect(ChatFlagsPage).toBeDefined();
@@ -90,7 +97,8 @@ describe('ChatFlagsPage', () => {
       render(<ChatFlagsPage />);
       await screen.findByText('мудак');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+      await openRowMenu('мудак');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Удалить' }));
 
       const dialog = await screen.findByRole('dialog', { name: 'Удалить правило' });
       expect(dialog).toHaveTextContent('мудак');
@@ -128,7 +136,7 @@ describe('ChatFlagsPage', () => {
       vi.stubGlobal('fetch', fn);
       render(<ChatFlagsPage />);
       await screen.findByText('мудак');
-      expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Действия:/ })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Переиндексировать' })).toBeNull();
     },
     TEST_TIMEOUT_MS,
@@ -187,7 +195,7 @@ describe('ChatFlagsPage', () => {
       render(<ChatFlagsPage />);
       await screen.findByText('мудак');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Выключить' }));
+      fireEvent.click(screen.getByRole('switch', { name: 'Выключить правило «мудак»' }));
 
       await waitFor(() => {
         const patch = calls.find((c) => c.init?.method === 'PATCH');
@@ -205,7 +213,7 @@ describe('ChatFlagsPage', () => {
       render(<ChatFlagsPage />);
       await screen.findByText('мудак');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Выключить' }));
+      fireEvent.click(screen.getByRole('switch', { name: 'Выключить правило «мудак»' }));
 
       expect(await screen.findByText(/Сервер вернул ошибку \(код 500\)/)).toBeInTheDocument();
       expect(screen.queryByText(/HTTP 500/)).toBeNull();
@@ -223,8 +231,9 @@ describe('ChatFlagsPage', () => {
       render(<ChatFlagsPage />);
       await screen.findByText('мудак');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
+      await openRowMenu('мудак');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Изменить' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Сохранить' }));
 
       expect(await screen.findByText(/Правило не найдено/)).toBeInTheDocument();
       expect(screen.queryByText(/rule_not_found|HTTP 404/)).toBeNull();
