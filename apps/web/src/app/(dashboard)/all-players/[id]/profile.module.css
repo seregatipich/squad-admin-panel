@@ -855,6 +855,13 @@ table.chat {
 .miDanger {
   color: #ef8a86;
 }
+/* Разделитель перед карающим пунктом меню (W-R2-1). */
+.miSep {
+  border: 0;
+  height: 1px;
+  margin: 4px 6px;
+  background: #2a2e2a;
+}
 .acts {
   display: flex;
   justify-content: flex-end;

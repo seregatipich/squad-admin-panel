@@ -655,6 +655,7 @@ export function ProfileHeader({
                 {linkCopied ? 'Ссылка скопирована' : 'Копировать ссылку на профиль'}
               </button>
               {/* Карающее — последним (§1.2), как в мобильном Drawer. */}
+              {canBanNick ? <hr className={s.miSep} /> : null}
               {canBanNick ? (
                 <button
                   className={`${s.mi} ${s.miDanger}`}
