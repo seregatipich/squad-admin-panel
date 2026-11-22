@@ -150,7 +150,8 @@ export function MobilePlayersTab({
                 </span>
                 <button
                   type="button"
-                  className="rounded-ctl px-2 py-1 text-ink-2"
+                  // 40×40 на касании; отрицательный отступ держит высоту липкой шапки отряда.
+                  className="rounded-ctl px-2 py-1 text-ink-2 pointer-coarse:-my-2 pointer-coarse:min-h-10 pointer-coarse:min-w-10"
                   aria-label={`Действия отряда: ${group.name ?? squadLabel(group.squad_id)}`}
                   onClick={() => setSquad(group)}
                 >
