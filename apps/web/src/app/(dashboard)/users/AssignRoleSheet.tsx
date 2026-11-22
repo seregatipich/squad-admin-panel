@@ -157,9 +157,14 @@ export function AssignRoleSheet({
         ? pickedDate
         : quickExpiryDate(Number(duration));
   let expirySummary = 'Без срока: роль останется, пока её не снимут.';
+  let expiryTitle: string | undefined;
   if (expiryDate) {
     try {
-      expirySummary = formatRoleExpiryLabel(buildRoleAssignPayload('x', expiryDate, '').expires_at);
+      // Дата — через точки, как везде в панели (§1.2); что роль действует до конца дня по UTC —
+      // в подсказке (W3 ревью пакета 2). Сам срок считается как раньше.
+      expiryTitle = formatRoleExpiryLabel(buildRoleAssignPayload('x', expiryDate, '').expires_at);
+      const [year, month, day] = expiryDate.split('-');
+      expirySummary = `До ${day}.${month}.${year} включительно`;
     } catch {
       expirySummary = 'Некорректная дата';
     }
@@ -327,7 +332,7 @@ export function AssignRoleSheet({
         {duration === 'date' ? (
           <RoleExpiryDateField id={expiresInputId} value={pickedDate} onChange={setPickedDate} />
         ) : null}
-        <p className="text-xs text-ink-3" aria-live="polite">
+        <p className="text-xs text-ink-3" aria-live="polite" title={expiryTitle}>
           {expirySummary}
         </p>
       </div>

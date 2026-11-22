@@ -215,7 +215,10 @@ describe('«Назначить роль» (§2.F, §4b.6)', () => {
       expect(await within(dialog).findByRole('radio', { name: /Owner/ })).toBeDisabled();
       fireEvent.click(within(dialog).getByRole('radio', { name: /VIP/ }));
       fireEvent.click(within(dialog).getByRole('tab', { name: '7 дн.' }));
-      expect(within(dialog).getByText('До 29/11/2026 включительно (UTC)')).toBeInTheDocument();
+      expect(within(dialog).getByText('До 29.11.2026 включительно')).toHaveAttribute(
+        'title',
+        'До 29/11/2026 включительно (UTC)',
+      );
 
       await act(async () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Назначить VIP' }));
