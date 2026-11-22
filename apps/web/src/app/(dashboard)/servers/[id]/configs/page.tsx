@@ -51,6 +51,8 @@ const NO_DRIFT: DriftItem[] = [];
 
 /** Ширина, на которой список файлов и редактор стоят друг под другом (ниже `lg`). */
 const STACKED_LAYOUT = '(max-width: 1023px)';
+/** Действия пользователя, после которых автодокрутка к редактору прекращается. */
+const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown'] as const;
 export default function ConfigsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [selected, setSelected] = useState<string | null>(null);
@@ -480,7 +482,25 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     scrollToEditorRef.current = false;
     if (typeof window.matchMedia !== 'function') return;
     if (!window.matchMedia(STACKED_LAYOUT).matches) return;
-    editorTopRef.current?.scrollIntoView?.({ block: 'start' });
+    const target = editorTopRef.current;
+    if (!target) return;
+    const scroll = () => target.scrollIntoView?.({ block: 'start' });
+    scroll();
+    // Редактор дорастает до полной высоты уже после первого кадра (Monaco монтируется позже),
+    // и у низа страницы прокрутка не доходила до него: докручиваем при каждом росте блока
+    // редактора, пока пользователь сам не тронул страницу, но не дольше 2 с (Recheck П5 W19).
+    const container = target.parentElement;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(scroll);
+    observer.observe(container);
+    const stop = () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      for (const name of USER_SCROLL_EVENTS) window.removeEventListener(name, stop);
+    };
+    const timer = window.setTimeout(stop, 2000);
+    for (const name of USER_SCROLL_EVENTS) window.addEventListener(name, stop, { passive: true });
+    return stop;
   }, [selected]);
 
   const selectFile = useCallback(
