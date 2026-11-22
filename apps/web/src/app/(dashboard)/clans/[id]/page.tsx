@@ -26,6 +26,7 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
+import { useDetailCrumb } from '@/lib/detail-crumb';
 import { formatDateTimeRu, formatMatchDuration } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
@@ -283,6 +284,8 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
         : null,
     [clan],
   );
+  // Имя клана — последней крошкой в шапке: «Сообщество / Кланы / ВДВ Север» (review-pkg4 W9).
+  useDetailCrumb(`/clans/${clanId}`, clan?.name);
   const expiryBadge = useMemo(
     () => (clan ? priorityBadge(clan.priority_expires_at) : null),
     [clan],
