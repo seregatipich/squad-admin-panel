@@ -2,7 +2,7 @@
 
 import { MonitorOff } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { use, useState } from 'react';
 import {
   Badge,
@@ -17,6 +17,7 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { isSegmentActive } from '@/components/ui/SegmentedNav';
+import { overviewTabLabel } from '@/lib/shell-trail';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 /**
@@ -70,6 +71,7 @@ export default function ServerSectionLayout({
 }) {
   const { id } = use(params);
   const pathname = usePathname();
+  const search = useSearchParams()?.toString() ?? '';
   const [sectionsOpen, setSectionsOpen] = useState(false);
   // Имя — украшение шапки: при ошибке запроса остаётся запасной заголовок, а
   // содержимое подраздела грузится независимо и само сообщит об ошибке.
@@ -118,6 +120,10 @@ export default function ServerSectionLayout({
     if (!best || item.href.length > best.href.length) return item;
     return best;
   }, null);
+  // Кнопка видна только ниже lg, где обзор разбит на вкладки: «Обзор · Чат», а не просто «Обзор».
+  const overviewTab = isOverview ? overviewTabLabel(search) : null;
+  const sectionLabel = current?.label ?? 'Обзор';
+  const sectionButtonLabel = overviewTab ? `${sectionLabel} · ${overviewTab}` : sectionLabel;
   return (
     <PageContainer width={isOverview ? 'full' : 'wide'}>
       <div className="space-y-2">
@@ -133,7 +139,7 @@ export default function ServerSectionLayout({
         />
         <div className="lg:hidden">
           <Button variant="secondary" onClick={() => setSectionsOpen(true)}>
-            {`Раздел: ${current?.label ?? 'Обзор'}`}
+            {`Раздел: ${sectionButtonLabel}`}
           </Button>
           <BottomSheet open={sectionsOpen} onOpenChange={setSectionsOpen} title="Разделы сервера">
             {sectionsOpen ? (

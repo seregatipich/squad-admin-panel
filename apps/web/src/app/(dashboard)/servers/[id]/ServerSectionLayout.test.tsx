@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setPathname } from '@/test-navigation';
+import { setPathname, setSearchParams } from '@/test-navigation';
 import ServerSectionLayout from './ServerSectionLayout';
 
 const SERVER_ID = 'srv-1';
@@ -45,6 +45,21 @@ afterEach(() => {
 });
 
 describe('ServerSectionLayout', () => {
+  it('names the open phone overview tab on the section button', async () => {
+    setSearchParams('tab=chat');
+    stubServerFetch();
+    await renderLayout();
+
+    expect(screen.getByRole('button', { name: 'Раздел: Обзор · Чат' })).toBeInTheDocument();
+  });
+
+  it('keeps «Раздел: Обзор» on the default players tab', async () => {
+    stubServerFetch();
+    await renderLayout();
+
+    expect(screen.getByRole('button', { name: 'Раздел: Обзор' })).toBeInTheDocument();
+  });
+
   it('holds the section width itself, so the header and the page share one left edge', async () => {
     setPathname(`/servers/${SERVER_ID}/settings`);
     stubServerFetch();

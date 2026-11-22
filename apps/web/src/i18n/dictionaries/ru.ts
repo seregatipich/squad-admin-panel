@@ -132,6 +132,10 @@ export const ru = {
   'nav.server.combatLog': 'Боевой лог',
   'nav.server.monitoring': 'Мониторинг',
   'nav.server.settings': 'Настройки',
+  'nav.server.tab.players': 'Игроки',
+  'nav.server.tab.chat': 'Чат',
+  'nav.server.tab.map': 'Карта',
+  'nav.server.tab.logs': 'Логи',
 
   'login.heading': 'Squad — панель администратора',
   'login.lead': 'Вход только для персонала серверов.',

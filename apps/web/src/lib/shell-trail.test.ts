@@ -65,6 +65,27 @@ describe('shellTrail', () => {
     expect(shellTrail('/servers/abc', NAV_ALL).trailing).toEqual([{ label: 'Обзор' }]);
   });
 
+  it('names the open phone overview tab instead of «Обзор» in the narrow header', () => {
+    expect(shellTrail('/servers/abc', NAV_ALL, 'tab=chat', true).trailing).toEqual([
+      { label: 'Чат' },
+    ]);
+    expect(shellTrail('/servers/abc', NAV_ALL, 'tab=map', true).trailing).toEqual([
+      { label: 'Карта' },
+    ]);
+    // Default tab, an unknown tab and the wide header keep «Обзор».
+    expect(shellTrail('/servers/abc', NAV_ALL, '', true).trailing).toEqual([{ label: 'Обзор' }]);
+    expect(shellTrail('/servers/abc', NAV_ALL, 'tab=zzz', true).trailing).toEqual([
+      { label: 'Обзор' },
+    ]);
+    expect(shellTrail('/servers/abc', NAV_ALL, 'tab=chat', false).trailing).toEqual([
+      { label: 'Обзор' },
+    ]);
+    // A section page ignores a stray `tab`.
+    expect(shellTrail('/servers/abc/events', NAV_ALL, 'tab=chat', true).trailing).toEqual([
+      { label: 'События' },
+    ]);
+  });
+
   it('does not treat the create form or the archive as a server', () => {
     expect(serverIdFromPath('/servers/new')).toBeNull();
     expect(serverIdFromPath('/servers/archive')).toBeNull();

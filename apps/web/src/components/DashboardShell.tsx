@@ -671,7 +671,13 @@ function useCompactTrail(): boolean {
 function ShellHeader({ groups, displayName }: { groups: NavGroup[]; displayName: string }) {
   const pathname = usePathname() ?? '';
   // Pages that left the sidebar (settings, VIP, creating a server) still get a named trail.
-  const baseTrail = shellTrail(pathname, [...groups, ...NAV_EXTRA], useSearchParams().toString());
+  const search = useSearchParams().toString();
+  const { isMobile, state } = useSidebar();
+  const collapsedRail = !isMobile && state === 'collapsed';
+  const compactViewport = useCompactTrail();
+  const compactTrail = isMobile || compactViewport;
+  // Узкая шапка совпадает с телефонным обзором (<1024px): крошка называет открытую вкладку.
+  const baseTrail = shellTrail(pathname, [...groups, ...NAV_EXTRA], search, compactTrail);
   // Детальная страница (клан…) дописывает своё имя последней крошкой, когда
   // крошка раздела уже ссылка — то есть открыт не сам список.
   const detailLabel = useDetailCrumbLabel(pathname);
@@ -680,10 +686,6 @@ function ShellHeader({ groups, displayName }: { groups: NavGroup[]; displayName:
     detailLabel && !baseTrail.serverId && lastLeading?.href
       ? { ...baseTrail, leading: [...baseTrail.leading, { label: detailLabel }] }
       : baseTrail;
-  const { isMobile, state } = useSidebar();
-  const collapsedRail = !isMobile && state === 'collapsed';
-  const compactViewport = useCompactTrail();
-  const compactTrail = isMobile || compactViewport;
 
   return (
     <header className="sticky top-0 z-30 flex h-(--sidebar-top) w-full shrink-0 items-center border-b border-border bg-background">
