@@ -13,6 +13,7 @@ import { EvidenceSection } from './EvidenceSection';
 import { CoplayCard, NotesCard, RolesCard } from './MainCards';
 import { OnlineCard } from './OnlineCard';
 import { ProfileHeader } from './ProfileHeader';
+import { PROFILE_ANCHOR, type ProfileSection, ProfileSectionNav } from './ProfileSectionNav';
 import {
   PLAYER_ROLE_TTL_MS,
   type PlayerResponse,
@@ -22,6 +23,28 @@ import {
 import s from './profile.module.css';
 import { type ActivityAction, activeBanLine, fmtHours, fmtShortDate } from './profile-format';
 import { IdentityCard, NowPlayingCard } from './SideCards';
+
+/** Якоря блоков профиля: `#notes` уже ведут сюда из ленты заметок. */
+const ANCHOR = {
+  overview: 'overview',
+  punishments: 'punishments',
+  notes: 'notes',
+  evidence: 'evidence',
+  chat: 'chat',
+  online: 'online',
+} as const;
+
+/** Ряд «вкладок» профиля (§2.C); «Чат» — только с правом читать события, как и сам блок. */
+function profileSections(canViewChat: boolean): ProfileSection[] {
+  return [
+    { id: ANCHOR.overview, label: 'Обзор' },
+    { id: ANCHOR.punishments, label: 'Наказания' },
+    { id: ANCHOR.notes, label: 'Заметки' },
+    { id: ANCHOR.evidence, label: 'Доказательства' },
+    ...(canViewChat ? [{ id: ANCHOR.chat, label: 'Чат' }] : []),
+    { id: ANCHOR.online, label: 'Онлайн' },
+  ];
+}
 
 const BACK_TO_LIST = { backHref: '/all-players', backLabel: 'К списку игроков' } as const;
 
@@ -136,25 +159,38 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         }
         onModerationChanged={() => void actions.refresh()}
       />
-      <div className={s.mn}>
+      <ProfileSectionNav sections={profileSections(hasPermission(me, 'events:view'))} />
+      <div id={ANCHOR.overview} className={`${s.mn} ${PROFILE_ANCHOR}`}>
         <div className={s.center}>
-          <ActivityCard
-            playerId={playerId}
-            playerName={player.canonical_name}
-            actions={actionRows}
-            actionsError={actions.errorMessage}
-            isStaff={Boolean(role.data?.role)}
-            canViewEvents={hasPermission(me, 'events:view')}
-            canViewCombat={me?.combat_view === true}
-          />
+          <div id={ANCHOR.punishments} className={PROFILE_ANCHOR}>
+            <ActivityCard
+              playerId={playerId}
+              playerName={player.canonical_name}
+              actions={actionRows}
+              actionsError={actions.errorMessage}
+              isStaff={Boolean(role.data?.role)}
+              canViewEvents={hasPermission(me, 'events:view')}
+              canViewCombat={me?.combat_view === true}
+            />
+          </div>
           <div className={s.duo}>
             <RolesCard playerId={playerId} />
             <CoplayCard playerId={playerId} />
           </div>
-          <NotesCard playerId={playerId} />
-          <EvidenceSection playerId={playerId} />
-          {hasPermission(me, 'events:view') ? <ChatCard playerId={playerId} /> : null}
-          <OnlineCard playerId={playerId} />
+          <div id={ANCHOR.notes} className={PROFILE_ANCHOR}>
+            <NotesCard playerId={playerId} />
+          </div>
+          <div id={ANCHOR.evidence} className={PROFILE_ANCHOR}>
+            <EvidenceSection playerId={playerId} />
+          </div>
+          {hasPermission(me, 'events:view') ? (
+            <div id={ANCHOR.chat} className={PROFILE_ANCHOR}>
+              <ChatCard playerId={playerId} />
+            </div>
+          ) : null}
+          <div id={ANCHOR.online} className={PROFILE_ANCHOR}>
+            <OnlineCard playerId={playerId} />
+          </div>
         </div>
         <div className={`${s.center} ${s.side}`}>
           <div className={s.nowSlot}>
