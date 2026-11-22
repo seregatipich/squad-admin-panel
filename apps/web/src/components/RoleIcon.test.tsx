@@ -30,6 +30,10 @@ describe('RoleIcon', () => {
 });
 
 describe('roleTextColor', () => {
+  it('points a palette name at its categorical role token (spec §1.10)', () => {
+    expect(roleTextColor('amber')).toEqual({ color: 'var(--color-role-amber-ink)' });
+  });
+
   it('mixes the role hue with white for readable text on the panel background', () => {
     const style = roleTextColor('#8B008B');
 

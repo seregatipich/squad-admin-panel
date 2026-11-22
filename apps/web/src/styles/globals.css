@@ -113,6 +113,41 @@
   --color-warn-ink: #efcb8a;
   --color-crit-ink: #f0a29c;
 
+  /* Role colours (redesign spec §1.10) — categorical, carry no state. Names = RoleColorName in the
+     DB, so a palette-named role picks its tone up without a data migration. */
+  --color-role-red: #d988a8;
+  --color-role-red-ink: #f5c0d3;
+  --color-role-rose: #d988a8;
+  --color-role-rose-ink: #f5c0d3;
+  --color-role-pink: #ce8bbf;
+  --color-role-pink-ink: #edc2e2;
+  --color-role-fuchsia: #c08fcf;
+  --color-role-fuchsia-ink: #e3c4ed;
+  --color-role-purple: #af95dd;
+  --color-role-purple-ink: #d7c8f6;
+  --color-role-violet: #9e9be4;
+  --color-role-violet-ink: #ccccfb;
+  --color-role-indigo: #88a2e7;
+  --color-role-indigo-ink: #bfd0fd;
+  --color-role-blue: #70a9e4;
+  --color-role-blue-ink: #b1d5fb;
+  --color-role-sky: #58b0db;
+  --color-role-sky-ink: #a6d9f5;
+  --color-role-cyan: #43b6cb;
+  --color-role-cyan-ink: #9fddea;
+  --color-role-teal: #3fb9bc;
+  --color-role-teal-ink: #9edfe0;
+  --color-role-emerald: #6ab69f;
+  --color-role-emerald-ink: #afddcd;
+  --color-role-green: #7fb580;
+  --color-role-green-ink: #badcba;
+  --color-role-lime: #abaa58;
+  --color-role-lime-ink: #d5d5a4;
+  --color-role-amber: #d99165;
+  --color-role-amber-ink: #f5c6aa;
+  --color-role-neutral: #8f8f8f;
+  --color-role-neutral-ink: #d4d4d4;
+
   /* ---- Stock ramps, re-pointed ----------------------------------- */
 
   /* neutral — the surface and label ramp. 950/900/800 are the three
@@ -654,6 +689,39 @@ html:not(.dark) {
   --color-good-ink: #166534;
   --color-warn-ink: #7a4e0c;
   --color-crit-ink: #9f1d14;
+
+  --color-role-red: #9d486c;
+  --color-role-red-ink: #712b4a;
+  --color-role-rose: #9d486c;
+  --color-role-rose-ink: #712b4a;
+  --color-role-pink: #924b84;
+  --color-role-pink-ink: #692e5e;
+  --color-role-fuchsia: #855095;
+  --color-role-fuchsia-ink: #5f336c;
+  --color-role-purple: #7457a3;
+  --color-role-purple-ink: #513877;
+  --color-role-violet: #635dab;
+  --color-role-violet-ink: #433d7d;
+  --color-role-indigo: #4b64ae;
+  --color-role-indigo-ink: #2f4380;
+  --color-role-blue: #286cab;
+  --color-role-blue-ink: #0c4a7d;
+  --color-role-sky: #09729a;
+  --color-role-sky-ink: #044e6b;
+  --color-role-cyan: #077687;
+  --color-role-cyan-ink: #03515d;
+  --color-role-teal: #0a787b;
+  --color-role-teal-ink: #045255;
+  --color-role-emerald: #117b62;
+  --color-role-emerald-ink: #025543;
+  --color-role-green: #3c793f;
+  --color-role-green-ink: #215525;
+  --color-role-lime: #706d06;
+  --color-role-lime-ink: #4c4b02;
+  --color-role-amber: #9e5119;
+  --color-role-amber-ink: #713401;
+  --color-role-neutral: #71717a;
+  --color-role-neutral-ink: #3f3f46;
 
   --color-neutral-50: #18181b;
   --color-neutral-100: #27272a;
