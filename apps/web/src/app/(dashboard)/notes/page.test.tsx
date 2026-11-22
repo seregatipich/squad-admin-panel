@@ -61,7 +61,7 @@ describe('NotesFeedPage', () => {
     vi.stubGlobal('fetch', stubFetch({ items: [NOTE], next_cursor: null }));
     render(<NotesFeedPage />);
 
-    const time = await screen.findByTitle('02.01.2026, 03:04:05 UTC');
+    const time = await screen.findByTitle(/02\.01\.2026, 03:04:05 UTC$/);
     expect(time.tagName).toBe('TIME');
     expect(time).toHaveAttribute('dateTime', '2026-01-02T03:04:05.000Z');
   });

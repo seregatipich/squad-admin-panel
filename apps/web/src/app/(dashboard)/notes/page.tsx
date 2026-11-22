@@ -3,14 +3,13 @@
 import Link from 'next/link';
 import { useCallback, useId, useMemo, useState } from 'react';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
-import { LocalTime } from '@/components/LocalTime';
-import { RoleColorDot } from '@/components/RoleColorDot';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/shadcn/popover';
-import { FeedAvatar, FeedCard } from '@/components/templates';
+import { FeedAvatar, FeedCard, FeedDay, groupByDay } from '@/components/templates';
 import {
   Badge,
   Button,
   DateField,
+  DateTime,
   EmptyState,
   InlineBanner,
   isoToRuDate,
@@ -139,6 +138,8 @@ export default function NotesFeedPage() {
     onFirstPage: (page) => setCanViewDeleted(page.canViewDeleted),
   });
   const { items: rows, loading, error, setError } = list;
+  // День — разделителем «СЕГОДНЯ · 22 НОЯБРЯ», у записи только время (§1.2, как в чате и аудите).
+  const days = useMemo(() => groupByDay(rows, (note) => note.created_at), [rows]);
 
   async function exportCsv() {
     setExporting(true);
@@ -306,78 +307,80 @@ export default function NotesFeedPage() {
               />
             }
           >
-            <ul className="divide-y divide-line">
-              {rows.map((note) => {
-                const isExpanded = expanded.has(note.id);
-                // Code points, not UTF-16 units: a cut must not split an emoji in two.
-                const bodyChars = Array.from(note.body);
-                const isLong = bodyChars.length > BODY_TRUNCATE;
-                const shown =
-                  isExpanded || !isLong
-                    ? note.body
-                    : `${bodyChars.slice(0, BODY_TRUNCATE).join('')}…`;
-                return (
-                  <li
-                    key={note.id}
-                    className={`flex gap-3 px-3 py-3 sm:px-4 ${note.deleted ? 'opacity-55' : ''}`}
-                  >
-                    <FeedAvatar name={note.author.name} />
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-5">
-                        <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-                          {note.author.role_color ? (
-                            <RoleColorDot color={note.author.role_color} size="sm" />
+            {days.map((day) => (
+              <FeedDay key={day.key} label={day.label}>
+                {day.items.map((note) => {
+                  const isExpanded = expanded.has(note.id);
+                  // Code points, not UTF-16 units: a cut must not split an emoji in two.
+                  const bodyChars = Array.from(note.body);
+                  const isLong = bodyChars.length > BODY_TRUNCATE;
+                  const shown =
+                    isExpanded || !isLong
+                      ? note.body
+                      : `${bodyChars.slice(0, BODY_TRUNCATE).join('')}…`;
+                  return (
+                    <li
+                      key={note.id}
+                      className={`flex gap-3 px-3 py-3 sm:px-4 ${note.deleted ? 'opacity-55' : ''}`}
+                    >
+                      <FeedAvatar name={note.author.name} />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-5">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                            {note.author.name}
+                          </span>
+                          <span aria-hidden="true" className="text-ink-4">
+                            →
+                          </span>
+                          <span className="sr-only">об игроке</span>
+                          <Link
+                            href={`/all-players/${note.player_id}#notes`}
+                            className="text-accent no-underline hover:brightness-110"
+                          >
+                            {note.target.name}
+                          </Link>
+                          <DateTime
+                            mode="clock"
+                            value={note.created_at}
+                            className="font-mono text-2xs text-ink-3 tabular-nums"
+                          />
+                          {note.edited ? <span className="text-2xs text-ink-4">(изм.)</span> : null}
+                          {note.deleted ? (
+                            <Badge
+                              size="sm"
+                              title={
+                                note.deleted_by?.name
+                                  ? `Удалил: ${note.deleted_by.name}`
+                                  : undefined
+                              }
+                            >
+                              {`удалена${note.deleted_by?.name ? `: ${note.deleted_by.name}` : ''}`}
+                            </Badge>
                           ) : null}
-                          {note.author.name}
-                        </span>
-                        <span aria-hidden="true" className="text-ink-4">
-                          →
-                        </span>
-                        <span className="sr-only">об игроке</span>
-                        <Link
-                          href={`/all-players/${note.player_id}#notes`}
-                          className="text-accent no-underline hover:brightness-110"
+                        </p>
+                        <p
+                          className={`whitespace-pre-wrap break-words text-[13px] leading-5 ${
+                            note.deleted ? 'text-ink-3 line-through' : 'text-ink'
+                          }`}
                         >
-                          {note.target.name}
-                        </Link>
-                        <LocalTime
-                          value={note.created_at}
-                          className="font-mono text-2xs text-ink-3 tabular-nums"
-                        />
-                        {note.edited ? <span className="text-2xs text-ink-4">(изм.)</span> : null}
-                        {note.deleted ? (
-                          <Badge
-                            size="sm"
-                            title={
-                              note.deleted_by?.name ? `Удалил: ${note.deleted_by.name}` : undefined
-                            }
-                          >
-                            {`удалена${note.deleted_by?.name ? `: ${note.deleted_by.name}` : ''}`}
-                          </Badge>
-                        ) : null}
-                      </p>
-                      <p
-                        className={`whitespace-pre-wrap break-words text-[13px] leading-5 ${
-                          note.deleted ? 'text-ink-3 line-through' : 'text-ink'
-                        }`}
-                      >
-                        {shown}
-                        {isLong ? (
-                          <Button
-                            variant="plain"
-                            size="sm"
-                            aria-expanded={isExpanded}
-                            onClick={() => toggleExpand(note.id)}
-                          >
-                            {isExpanded ? 'свернуть' : 'ещё'}
-                          </Button>
-                        ) : null}
-                      </p>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                          {shown}
+                          {isLong ? (
+                            <Button
+                              variant="plain"
+                              size="sm"
+                              aria-expanded={isExpanded}
+                              onClick={() => toggleExpand(note.id)}
+                            >
+                              {isExpanded ? 'свернуть' : 'ещё'}
+                            </Button>
+                          ) : null}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </FeedDay>
+            ))}
           </FeedCard>
         </div>
       )}
