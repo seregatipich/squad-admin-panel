@@ -241,7 +241,7 @@ export function BulkModerationModal({
         <Button
           // Критический цвет — только у бана: предупреждение и кик обратимы,
           // а бан на практике — нет (раздел 5 дизайн-системы).
-          variant={actionType === 'ban' ? 'destructive' : 'primary'}
+          variant={actionType === 'ban' ? 'dangerSolid' : 'primary'}
           disabled={!challengeSatisfied}
           loading={busy}
           onClick={() => void submit()}

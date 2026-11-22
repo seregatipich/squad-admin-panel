@@ -104,7 +104,7 @@ export function AlertDialog({
             {cancelLabel}
           </Button>
           <Button
-            variant={tone === 'destructive' ? 'destructive' : 'primary'}
+            variant={tone === 'destructive' ? 'dangerSolid' : 'primary'}
             onClick={handleConfirm}
             disabled={!confirmable}
             loading={busy}
