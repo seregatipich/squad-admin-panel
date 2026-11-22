@@ -1173,3 +1173,41 @@ table.chat {
     padding: 8px 12px;
   }
 }
+.bIcon {
+  min-width: 34px;
+  padding: 0;
+}
+/*
+ * Касание (§1.7, 4a): на `pointer: coarse` каждая цель не меньше 40px — кнопки шапки и «⋯»,
+ * поля и select, ссылки «Весь лог →» / «Все →», чипы копирования ID, ⧉ у IP, «30 / 90 дней»,
+ * пункты меню и ники соигроков. Desktop с мышью не меняется.
+ */
+@media (pointer: coarse) {
+  .b,
+  .in,
+  .root .lk,
+  .chip,
+  .mi,
+  .seg button {
+    min-height: 40px;
+  }
+  .bIcon {
+    min-width: 40px;
+  }
+  .cp {
+    width: 40px;
+    height: 40px;
+  }
+  .ipr,
+  .kvr {
+    min-height: 40px;
+  }
+  .root .nk {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    box-sizing: border-box;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+}
