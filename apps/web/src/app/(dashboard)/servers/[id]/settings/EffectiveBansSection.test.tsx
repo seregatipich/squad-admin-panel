@@ -473,6 +473,25 @@ describe('EffectiveBansSection', () => {
       expect(within(readOnly).queryByText('Действия')).toBeNull();
     });
 
+    it('shows bans as cards on a phone, «Принять и снять» outlined without a red fill (recheck NB2, condition 1)', async () => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({
+          matches: false,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        })),
+      );
+      await renderSection();
+      const list = await screen.findByRole('list', { name: 'Действующие баны' });
+      expect(screen.queryByRole('table', { name: 'Действующие баны' })).toBeNull();
+      expect(within(list).getByText('Cheater One')).toBeInTheDocument();
+      const remove = within(list).getByRole('button', { name: 'Принять и снять' });
+      expect(remove.className).not.toMatch(/bg-crit|hover:bg-crit/);
+      expect(remove.className).toMatch(/text-crit-ink/);
+    });
+
     it('hides «Принять и снять» without mod:unban', async () => {
       permissions = ['player:view', 'mod:ban_perm'];
       await renderSection();

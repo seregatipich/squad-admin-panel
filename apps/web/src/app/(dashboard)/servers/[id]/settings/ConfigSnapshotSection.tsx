@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -193,46 +194,70 @@ export function ConfigSnapshotSection({ serverId }: { serverId: string }) {
                 Токенов пока нет: хост ещё не может присылать конфиги.
               </p>
             ) : (
-              <Table ariaLabel="Токены копии конфигов">
-                <TableHead>
-                  <tr>
-                    <Th>Создан</Th>
-                    <Th>Последняя отправка</Th>
-                    <Th>Статус</Th>
-                    <Th align="right" width="8rem">
-                      Действие
-                    </Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {tokens.map((token) => (
-                    <TableRow key={token.id}>
-                      <Td className="text-xs text-ink-3">{formatDateOrDash(token.created_at)}</Td>
-                      <Td className="text-xs text-ink-3">
-                        {formatDateOrDash(token.last_used_at, 'ещё не отправлял')}
-                      </Td>
-                      <Td>
-                        {token.revoked_at ? (
-                          <Badge tone="crit" size="sm">
-                            отозван
-                          </Badge>
-                        ) : (
-                          <Badge tone="good" size="sm">
-                            активен
-                          </Badge>
-                        )}
-                      </Td>
-                      <Td align="right">
-                        {token.revoked_at ? null : (
-                          <Button size="sm" onClick={() => setPendingRevoke(token)}>
-                            Отозвать
-                          </Button>
-                        )}
-                      </Td>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              // На телефоне — карточки: таблица уходила за край вместе с «Отозвать» (recheck NB2).
+              <ResponsiveList
+                label="Токены копии конфигов"
+                items={tokens}
+                getKey={(token) => token.id}
+                renderCard={(token) => (
+                  <ListCard
+                    title={`Создан ${formatDateOrDash(token.created_at)}`}
+                    status={<TokenStatus revoked={Boolean(token.revoked_at)} />}
+                    meta={`Отправка: ${formatDateOrDash(token.last_used_at, 'ещё не отправлял')}`}
+                    actions={
+                      token.revoked_at ? null : (
+                        <Button size="sm" onClick={() => setPendingRevoke(token)}>
+                          Отозвать
+                        </Button>
+                      )
+                    }
+                  />
+                )}
+                table={
+                  <Table ariaLabel="Токены копии конфигов">
+                    <TableHead>
+                      <tr>
+                        <Th>Создан</Th>
+                        <Th>Последняя отправка</Th>
+                        <Th>Статус</Th>
+                        <Th align="right" width="8rem">
+                          Действие
+                        </Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {tokens.map((token) => (
+                        <TableRow key={token.id}>
+                          <Td className="text-xs text-ink-3">
+                            {formatDateOrDash(token.created_at)}
+                          </Td>
+                          <Td className="text-xs text-ink-3">
+                            {formatDateOrDash(token.last_used_at, 'ещё не отправлял')}
+                          </Td>
+                          <Td>
+                            {token.revoked_at ? (
+                              <Badge tone="crit" size="sm">
+                                отозван
+                              </Badge>
+                            ) : (
+                              <Badge tone="good" size="sm">
+                                активен
+                              </Badge>
+                            )}
+                          </Td>
+                          <Td align="right">
+                            {token.revoked_at ? null : (
+                              <Button size="sm" onClick={() => setPendingRevoke(token)}>
+                                Отозвать
+                              </Button>
+                            )}
+                          </Td>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                }
+              />
             )}
             <div className="flex justify-end">
               <Button
@@ -262,5 +287,17 @@ export function ConfigSnapshotSection({ serverId }: { serverId: string }) {
         }}
       />
     </section>
+  );
+}
+
+function TokenStatus({ revoked }: { revoked: boolean }) {
+  return revoked ? (
+    <Badge tone="crit" size="sm">
+      отозван
+    </Badge>
+  ) : (
+    <Badge tone="good" size="sm">
+      активен
+    </Badge>
   );
 }
