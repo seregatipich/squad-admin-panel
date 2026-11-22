@@ -725,7 +725,13 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
           readOnly={readOnly}
         />
 
-        <Card padding="none" as="section">
+        {/* Пока файл не выбран, на телефоне пустой карточки нет, а на desktop она не тянется
+            на высоту списка (§2.B). */}
+        <Card
+          padding="none"
+          as="section"
+          className={selected ? undefined : 'hidden lg:block lg:self-start'}
+        >
           {!selected ? (
             <EmptyState
               title="Файл не выбран"
