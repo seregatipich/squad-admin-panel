@@ -69,9 +69,9 @@ export function MembersTable({
           }
         />
       ) : (
-        // The fixed columns add up to ~45rem; without a floor the nickname column got what was
+        // The fixed columns add up to ~37rem; without a floor the nickname column got what was
         // left, a few pixels at a reading width (BUG-5). A narrower card scrolls the table.
-        <Table layout="fixed" ariaLabel="Участники роли" className="min-w-[58rem]">
+        <Table layout="fixed" ariaLabel="Участники роли" className="min-w-[48rem]">
           <TableHead>
             <tr>
               {canManage ? (
@@ -84,10 +84,10 @@ export function MembersTable({
                 </Th>
               ) : null}
               <Th>Никнейм</Th>
-              <Th width="11rem">SteamID64</Th>
-              <Th width="13rem">Комментарий</Th>
-              <Th width="11rem">Был(а)</Th>
-              <Th align="right" width="7rem">
+              <Th width="10rem">SteamID64</Th>
+              <Th width="8rem">Комментарий</Th>
+              <Th width="10rem">Был(а)</Th>
+              <Th align="right" width="6rem">
                 Действие
               </Th>
             </tr>
