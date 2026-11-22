@@ -73,6 +73,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Разделы whitelist — вкладки (§2.G), первой открыты «Заявки». */
+async function openTab(name: string) {
+  fireEvent.click(await screen.findByRole('tab', { name }));
+}
+
 describe('WhitelistSettingsPage', () => {
   it(
     'renders the whitelist role section and the applications section',
@@ -232,6 +237,7 @@ describe('WhitelistSettingsPage', () => {
         }),
       );
       render(<WhitelistSettingsPage />);
+      await openTab('Импорт / экспорт');
       const textarea = await screen.findByRole('textbox', { name: /csv/i });
       fireEvent.change(textarea, { target: { value: 'steam_id64\n76561198000000001' } });
       fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
@@ -251,6 +257,7 @@ describe('WhitelistSettingsPage', () => {
         mockFetch({ importReply: { status: 400, body: { error: { code: 'x' } } } }),
       );
       render(<WhitelistSettingsPage />);
+      await openTab('Импорт / экспорт');
       const textarea = await screen.findByRole('textbox', { name: /csv/i });
       fireEvent.change(textarea, { target: { value: 'a' } });
       fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
@@ -277,6 +284,7 @@ describe('WhitelistSettingsPage', () => {
         }),
       );
       render(<WhitelistSettingsPage />);
+      await openTab('Настройки');
       await screen.findByRole('option', { name: 'Guest' });
 
       fireEvent.change(screen.getByLabelText('Роль для whitelist'), {
