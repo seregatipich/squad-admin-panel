@@ -8,7 +8,7 @@ export function PublicBrand({ href = '/stats' }: { href?: string }) {
   return (
     <Link
       href={href}
-      className="-mx-1 flex h-8 shrink-0 items-center gap-2 rounded-ctl px-1 text-ink no-underline hover:bg-raised"
+      className="-mx-1 flex h-8 shrink-0 items-center gap-2 rounded-ctl px-1 text-ink no-underline hover:bg-raised pointer-coarse:h-10"
     >
       <span
         aria-hidden="true"
