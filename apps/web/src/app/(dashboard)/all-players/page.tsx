@@ -1,7 +1,7 @@
 'use client';
 import type { Player, PlayersResponse } from '@squad/shared-types';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
 import { PlayerMarkBadge } from '@/components/PlayerMarkBadge';
 import {
@@ -22,6 +22,7 @@ import {
   PageHeader,
   Pagination,
   SearchField,
+  Select,
   Skeleton,
   SkeletonTable,
   SortableTh,
@@ -47,6 +48,7 @@ import {
   buildPlayersViewQuery,
   nextSortState,
   PLAYERS_PAGE_SIZE,
+  PLAYERS_PAGE_SIZES,
   type PlayerSortKey,
   type PlayerSortState,
   parsePlayersViewParams,
@@ -121,6 +123,9 @@ function PlayersList() {
   const [sortState, setSortState] = useState<PlayerSortState>(initialView.sort);
   const [onlyNew, setOnlyNew] = useState(initialView.onlyNew);
   const [page, setPage] = useState(initialView.page);
+  // «На странице»: только явный выбор меняет запрос; по умолчанию — прежние 200 без `limit`.
+  const [pageSize, setPageSize] = useState<number>(PLAYERS_PAGE_SIZE);
+  const pageSizeId = useId();
   // EOS ID — в «Колонки ▾», по умолчанию скрыт: он есть в подсказке у строки SteamID (§1.3, W8).
   const [showEos, setShowEos] = useState(false);
 
@@ -129,7 +134,7 @@ function PlayersList() {
     router.replace(viewQuery ? `${pathname}?${viewQuery}` : pathname, { scroll: false });
   }, [router, pathname, sortState, onlyNew, onlyOnline, page, q]);
 
-  const listQuery = buildPlayersListQuery(sortState, onlyNew, page, q);
+  const listQuery = buildPlayersListQuery(sortState, onlyNew, page, q, pageSize);
   const players = useApiResource<PlayersResponse>(`/api/v1/players?${listQuery}`, {
     intervalMs: POLL_MS,
   });
@@ -164,7 +169,7 @@ function PlayersList() {
     void online.refresh();
   };
 
-  const pageCount = data ? Math.max(1, Math.ceil(data.total / PLAYERS_PAGE_SIZE)) : 1;
+  const pageCount = data ? Math.max(1, Math.ceil(data.total / pageSize)) : 1;
 
   const refreshMarks = marks.refresh;
   const onMarkChanged = useCallback(() => {
@@ -465,19 +470,41 @@ function PlayersList() {
         )}
       </Card>
 
-      {pageCount > 1 ? (
-        <div className="flex justify-end">
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            onChange={setPage}
-            allowJump
-            labels={{
-              previous: 'Назад',
-              next: 'Вперёд',
-              page: (current, of) => `Стр. ${current} из ${of}`,
-            }}
-          />
+      {pageCount > 1 || (data !== null && data.total > PLAYERS_PAGE_SIZES[0]) ? (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <span className="inline-flex items-center gap-2">
+            <label htmlFor={pageSizeId} className="text-xs text-ink-3">
+              На странице
+            </label>
+            <Select
+              id={pageSizeId}
+              size="sm"
+              value={String(pageSize)}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setPage(1);
+              }}
+            >
+              {PLAYERS_PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </Select>
+          </span>
+          {pageCount > 1 ? (
+            <Pagination
+              page={page}
+              pageCount={pageCount}
+              onChange={setPage}
+              allowJump
+              labels={{
+                previous: 'Назад',
+                next: 'Вперёд',
+                page: (current, of) => `Стр. ${current} из ${of}`,
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
     </PageContainer>
