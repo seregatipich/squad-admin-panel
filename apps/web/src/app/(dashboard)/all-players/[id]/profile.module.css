@@ -1142,7 +1142,8 @@ table.chat {
     position: fixed;
     left: 16px;
     right: 16px;
-    bottom: 16px;
+    /* Над нижней навигацией, а не под ней (её высота — `--bottom-nav-h` из оболочки). */
+    bottom: calc(var(--bottom-nav-h, 0px) + env(safe-area-inset-bottom) + 12px);
     top: auto;
     width: auto;
     max-width: none;
@@ -1177,6 +1178,9 @@ table.chat {
   min-width: 34px;
   padding: 0;
 }
+.bSm {
+  min-height: 30px;
+}
 /*
  * Касание (§1.7, 4a): на `pointer: coarse` каждая цель не меньше 40px — кнопки шапки и «⋯»,
  * поля и select, ссылки «Весь лог →» / «Все →», чипы копирования ID, ⧉ у IP, «30 / 90 дней»,
@@ -1193,6 +1197,9 @@ table.chat {
   }
   .bIcon {
     min-width: 40px;
+  }
+  .bSm {
+    min-height: 40px;
   }
   .cp {
     width: 40px;

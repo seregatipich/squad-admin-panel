@@ -4,10 +4,19 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
 import { DirectMessageModal } from '@/components/DirectMessageModal';
 import { PlayerIdLine } from '@/components/PlayerIdentityCell';
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/shadcn/drawer';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
   describeUnbanError,
@@ -56,6 +65,12 @@ const BAN_TERMS = [
 
 /** Sent when the kick popover's optional reason is left empty: the API requires one. */
 const KICK_DEFAULT_REASON = 'Кик администратором';
+
+/**
+ * Телефон и планшет (§1.4/§2.C Mobile): в ряду только [Сообщение] [Кикнуть] [⋯], остальные
+ * действия — в `Drawer` снизу. Граница та же, что у раскладки шапки в `profile.module.css`.
+ */
+const COMPACT_HEADER = '(max-width: 999px)';
 
 const OFFLINE_TEXT = 'Игрок сейчас оффлайн — действие через RCON недоступно.';
 
@@ -158,6 +173,8 @@ export function ProfileHeader({
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
   const [dmOpen, setDmOpen] = useState(false);
+  const compact = useMediaQuery(COMPACT_HEADER, false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [banTerm, setBanTerm] = useState<string>(banTerms[0]?.value ?? '0');
   const [popError, setPopError] = useState<string | null>(null);
@@ -360,6 +377,7 @@ export function ProfileHeader({
       setTimeout(() => {
         setLinkCopied(false);
         setOpenPop(null);
+        setSheetOpen(false);
       }, 900);
     } catch {
       setOpenPop(null);
@@ -384,6 +402,34 @@ export function ProfileHeader({
       />
     </div>
   );
+
+  /** Пункты мобильного «⋯»: те же действия и права, что у кнопок desktop; карающие — в конце. */
+  const fromSheet = (pop: Exclude<OpenPop, null>) => () => {
+    setSheetOpen(false);
+    togglePop(pop);
+  };
+  const sheetActions: { label: string; danger: boolean; run: () => void }[] = [];
+  if (abilities.warn)
+    sheetActions.push({
+      label: 'Предупредить',
+      danger: false,
+      run: () => {
+        setSheetOpen(false);
+        void openWarn();
+      },
+    });
+  if (banLine && canUnban)
+    sheetActions.push({ label: 'Разбанить…', danger: false, run: fromSheet('unban') });
+  sheetActions.push({
+    label: linkCopied ? 'Ссылка скопирована' : 'Копировать ссылку на профиль',
+    danger: false,
+    run: () => void copyLink(),
+  });
+  if (!banLine && abilities.ban && banTerms.length > 0)
+    sheetActions.push({ label: 'Забанить…', danger: true, run: fromSheet('ban') });
+  if (canBanNick)
+    sheetActions.push({ label: 'Забанить ник…', danger: true, run: fromSheet('nick') });
+  const firstDanger = sheetActions.findIndex((action) => action.danger);
 
   const steamHref = steamId64 ? `https://steamcommunity.com/profiles/${steamId64}` : null;
   const dash = (value: string | null) => value ?? '—';
@@ -453,7 +499,7 @@ export function ProfileHeader({
             Сообщение
           </button>
         ) : null}
-        {abilities.warn ? (
+        {abilities.warn && !compact ? (
           <button className={s.b} type="button" onClick={() => void openWarn()}>
             Предупредить
           </button>
@@ -490,15 +536,17 @@ export function ProfileHeader({
         {banLine ? (
           canUnban ? (
             <div className={s.pw}>
-              <button
-                className={s.b}
-                type="button"
-                aria-haspopup="dialog"
-                aria-expanded={openPop === 'unban'}
-                onClick={() => togglePop('unban')}
-              >
-                Разбанить
-              </button>
+              {compact ? null : (
+                <button
+                  className={s.b}
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={openPop === 'unban'}
+                  onClick={() => togglePop('unban')}
+                >
+                  Разбанить
+                </button>
+              )}
               {openPop === 'unban' ? (
                 <ConfirmPopover
                   title={`Разбанить ${name}?`}
@@ -526,15 +574,17 @@ export function ProfileHeader({
           ) : null
         ) : abilities.ban && banTerms.length > 0 ? (
           <div className={s.pw}>
-            <button
-              className={`${s.b} ${s.bDangerOutline}`}
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={openPop === 'ban'}
-              onClick={() => togglePop('ban')}
-            >
-              Забанить
-            </button>
+            {compact ? null : (
+              <button
+                className={`${s.b} ${s.bDangerOutline}`}
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={openPop === 'ban'}
+                onClick={() => togglePop('ban')}
+              >
+                Забанить
+              </button>
+            )}
             {openPop === 'ban' ? (
               <ConfirmPopover
                 title={`Забанить ${name}`}
@@ -572,10 +622,17 @@ export function ProfileHeader({
           <button
             className={`${s.b} ${s.bIcon}`}
             type="button"
-            aria-haspopup="menu"
-            aria-expanded={openPop === 'more' || openPop === 'nick'}
+            aria-haspopup={compact ? 'dialog' : 'menu'}
+            aria-expanded={compact ? sheetOpen : openPop === 'more' || openPop === 'nick'}
             aria-label="Ещё действия"
-            onClick={() => togglePop('more')}
+            onClick={() => {
+              if (!compact) {
+                togglePop('more');
+                return;
+              }
+              setOpenPop(null);
+              setSheetOpen(true);
+            }}
           >
             <DotsGlyph />
           </button>
@@ -600,6 +657,34 @@ export function ProfileHeader({
                 {linkCopied ? 'Ссылка скопирована' : 'Копировать ссылку на профиль'}
               </button>
             </div>
+          ) : null}
+          {compact ? (
+            <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
+              <DrawerContent>
+                <DrawerHeader>
+                  <DrawerTitle>{name}</DrawerTitle>
+                </DrawerHeader>
+                <div className="flex flex-col px-2">
+                  {sheetActions.map((action, index) => (
+                    <button
+                      key={action.label}
+                      type="button"
+                      className={`flex h-11 items-center rounded-ctl px-3 text-left text-sm hover:bg-raised ${
+                        action.danger ? 'text-crit-ink' : 'text-ink'
+                      } ${action.danger && index === firstDanger && index > 0 ? 'mt-1 border-t border-line pt-1' : ''}`}
+                      onClick={action.run}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </div>
+                <DrawerFooter>
+                  <DrawerClose className="h-10 rounded-ctl border border-line-2 text-sm text-ink">
+                    Отмена
+                  </DrawerClose>
+                </DrawerFooter>
+              </DrawerContent>
+            </Drawer>
           ) : null}
           {openPop === 'nick' ? (
             <ConfirmPopover
