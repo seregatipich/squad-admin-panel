@@ -219,9 +219,11 @@ function callsMatching(pred: (url: string, init?: RequestInit) => boolean) {
 describe('MembersPage — branch coverage', () => {
   it('renders the null-value fallbacks for members without steamid/comment', async () => {
     await renderPage();
-    // Beta has null steam_id64 and null role_comment → both render as '—'.
+    // Beta has null role_comment → '—'; with a null steam_id64 there is no id line under the nickname.
     const dashes = screen.getAllByText('—');
-    expect(dashes.length).toBeGreaterThanOrEqual(2);
+    expect(dashes.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('76561198000000001')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Скопировать / })).toHaveLength(1);
   });
 
   it('selects a member, shows the bulk toolbar, and bulk-deletes on confirm', async () => {
