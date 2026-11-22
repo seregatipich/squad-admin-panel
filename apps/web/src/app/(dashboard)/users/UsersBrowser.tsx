@@ -1,24 +1,22 @@
 'use client';
-import type { RoleColor } from '@squad/shared-config/role-colors';
-import type { PlayerSearchHit, PlayerSearchResponse } from '@squad/shared-types';
-import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { RoleColorDot } from '@/components/RoleColorDot';
-import { RoleExpiryDateField } from '@/components/RoleExpiryDateField';
-import { RoleName } from '@/components/RoleIcon';
+import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
+import { RoleBadge } from '@/components/RoleBadge';
+import { ListCard, ResponsiveList, type RowAction, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   Button,
+  ButtonLink,
   Card,
   DateTime,
   EmptyState,
-  FieldRow,
   InlineBanner,
-  Modal,
   PageContainer,
   PageHeader,
   SearchField,
+  SegmentedControl,
   Select,
   SkeletonTable,
   Table,
@@ -26,33 +24,32 @@ import {
   TableHead,
   TableRow,
   Td,
-  Textarea,
-  TextInput,
   Th,
   Toolbar,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiResult } from '@/lib/api';
+import { HourglassIcon, UserPlusIcon } from '@/components/ui/icons';
+import { ApiError, apiFetchWithMeta, apiResult } from '@/lib/api';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
-import { buildRoleAssignPayload, formatRoleExpiryLabel } from '@/lib/role-expiry';
-
-interface UserRow {
-  id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  last_seen_at: string;
-  role: { id: string; name: string; color: RoleColor; is_system_role: boolean };
-  role_expires_at: string | null;
-  role_comment: string | null;
-  /** Boolean only — the raw Discord id never reaches this list. */
-  discord_linked?: boolean;
-}
-interface RoleOption {
-  id: string;
-  name: string;
-  color: RoleColor;
-  is_system_role: boolean;
-}
+import { formatRoleExpiryLabel } from '@/lib/role-expiry';
+import { useMediaQuery } from '@/lib/use-media-query';
+import {
+  AssignRoleSheet,
+  type AssignTarget,
+  capSearchQuery,
+  describeRoleError,
+} from './AssignRoleSheet';
+import {
+  formatExpiryShort,
+  matchesQuery,
+  mergeRows,
+  type PlayerRoleRow,
+  parseSegment,
+  type RoleInfo,
+  rolesOfSegment,
+  type Segment,
+  segmentCount,
+} from './player-roles';
 
 /** Кого именно оператор попросил лишить роли — заголовок и текст диалога. */
 interface PendingUnassign {
@@ -60,125 +57,228 @@ interface PendingUnassign {
   name: string;
 }
 
-const ROLE_ERROR_MESSAGES: Record<string, string> = {
-  forbidden: 'Недостаточно прав для изменения ролей.',
-  role_not_found: 'Такой роли больше нет.',
-  player_not_found: 'Игрок не найден.',
-  owner_assignment_forbidden: 'Роль Owner нельзя выдать через панель.',
-  cannot_change_own_role: 'Нельзя менять собственную роль.',
-  role_exceeds_actor_permissions: 'Эта роль шире ваших прав — выдать её нельзя.',
-  target_outranks_actor: 'У игрока права выше ваших — менять его роль нельзя.',
-  role_expiry_must_be_future: 'Срок действия роли должен быть в будущем.',
+const SEGMENT_LABEL: Record<Segment, string> = {
+  staff: 'Персонал',
+  vip: 'VIP',
+  all: 'Все',
 };
 
-/** Longest `q` the users and players endpoints accept. */
-const SEARCH_QUERY_MAX = 64;
+/** Что загружено: строки и курсоры следующих страниц по каждому запросу («роль» или «все»). */
+interface ListState {
+  rows: PlayerRoleRow[];
+  /** Ключ — id роли или '' для запроса без роли; значение — `x-next-cursor`. */
+  cursors: Record<string, string>;
+  /** «Истекают скоро»: общее число по `x-total-count`, иначе `null`. */
+  total: number | null;
+}
+
+/** `x-total-count` ответа `/role-assignments`, либо длина страницы без заголовка. */
+function totalFromHeaders(headers: Headers, fallback: number): number {
+  const header = headers.get('x-total-count');
+  if (header === null) return fallback;
+  const total = Number(header);
+  return Number.isInteger(total) && total >= 0 ? total : fallback;
+}
 
 /**
- * Trims a search text and cuts it to what the API accepts, so a long paste
- * does not turn every request into a 400. A cut never leaves half of a
- * surrogate pair behind.
+ * «Роли игроков» (спека редизайна §2.F, решения §4a, §4b): `/users` и бывший `/vips` на одной
+ * странице с сегментами «Персонал · VIP · Все». Права и API прежние: список — `GET /api/v1/users`
+ * (курсор, `q`, одна `role_id`), «Истекают скоро» — `GET /api/v1/role-assignments`. Сегмент из
+ * нескольких ролей загружается параллельными запросами по одной роли и сливается на клиенте.
  */
-function capSearchQuery(text: string): string {
-  return text
-    .trim()
-    .slice(0, SEARCH_QUERY_MAX)
-    .replace(/[\uD800-\uDBFF]$/, '');
-}
-
-function describeRoleError(code: string | undefined, status: number): string {
-  return (code && ROLE_ERROR_MESSAGES[code]) || describeHttpStatus(status);
-}
-
 export function UsersBrowser() {
-  const [users, setUsers] = useState<UserRow[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const params = useSearchParams();
+  const [segment, setSegment] = useState<Segment>(() => parseSegment(params?.get('segment')));
+  const [filterRoleId, setFilterRoleId] = useState(() => params?.get('role_id') ?? '');
+  const [expiringOnly, setExpiringOnly] = useState(() => params?.get('expiring_soon') === 'true');
+  const [q, setQ] = useState('');
+  const [list, setList] = useState<ListState | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const { me } = useMe();
-  const [roleOptions, setRoleOptions] = useState<RoleOption[] | null>(null);
-  const [showAssign, setShowAssign] = useState(false);
-  const [q, setQ] = useState('');
-  const [filterRoleId, setFilterRoleId] = useState('');
+  const [roleOptions, setRoleOptions] = useState<RoleInfo[] | null>(null);
+  const [rolesSettled, setRolesSettled] = useState(false);
+  const [expiringCount, setExpiringCount] = useState<number | null>(null);
+  const [assign, setAssign] = useState<{ player: AssignTarget | null } | null>(null);
   const [pendingUnassign, setPendingUnassign] = useState<PendingUnassign | null>(null);
   const [unassignBusy, setUnassignBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rolesNotice, setRolesNotice] = useState<string | null>(null);
   const roleFilterId = useId();
+  const phone = useMediaQuery('(max-width: 767px)', false);
+
+  const roles = useMemo(() => roleOptions ?? [], [roleOptions]);
+  // Без списка ролей (нет role:view) сегменты не посчитать: остаётся «Все», как было на `/users`.
+  const segmentsAvailable = roles.length > 0;
+  const activeSegment: Segment = segmentsAvailable ? segment : 'all';
+  const segmentRoles = useMemo(() => rolesOfSegment(roles, activeSegment), [roles, activeSegment]);
+  // Роль из адреса (`/vips?role_id=…`) могла оказаться в другом сегменте — фильтр её не теряет.
+  const roleFilter = filterRoleId;
+
+  /** Запросы текущего вида: одна роль, «все» без роли или по запросу на каждую роль сегмента. */
+  const targets = useMemo<string[]>(() => {
+    if (roleFilter) return [roleFilter];
+    if (activeSegment === 'all') return [''];
+    return segmentRoles.map((role) => role.id);
+  }, [roleFilter, activeSegment, segmentRoles]);
+
+  // Адрес повторяет сегмент и фильтры: ссылку можно отправить, ⌘K «персонал» ведёт сюда же.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const set = (key: string, value: string | null) =>
+      value ? url.searchParams.set(key, value) : url.searchParams.delete(key);
+    set('segment', segment === 'all' ? null : segment);
+    set('role_id', filterRoleId || null);
+    set('expiring_soon', expiringOnly ? 'true' : null);
+    if (url.href !== window.location.href) window.history.replaceState(null, '', url);
+  }, [segment, filterRoleId, expiringOnly]);
 
   // Bumped by every list request: an older response must not overwrite a newer one.
   const listGeneration = useRef(0);
 
-  // `cursor` is set only by "Показать ещё": the page is then appended to the list.
+  const fetchUsersPage = useCallback(
+    async (roleId: string, cursor?: string) => {
+      const url = new URL('/api/v1/users', window.location.origin);
+      const needle = capSearchQuery(q);
+      if (needle) url.searchParams.set('q', needle);
+      if (roleId) url.searchParams.set('role_id', roleId);
+      if (cursor) url.searchParams.set('cursor', cursor);
+      const path = url.toString().replace(window.location.origin, '');
+      const r = await fetch(path, { credentials: 'include', cache: 'no-store' });
+      if (!r.ok) throw new HttpStatusError(r.status);
+      return {
+        roleId,
+        rows: (await r.json()) as PlayerRoleRow[],
+        cursor: r.headers.get('x-next-cursor'),
+      };
+    },
+    [q],
+  );
+
+  const fetchExpiring = useCallback(async (roleId: string, limit?: number) => {
+    const query = new URLSearchParams({ expiring_soon: 'true' });
+    if (roleId) query.set('role_id', roleId);
+    if (limit) query.set('limit', String(limit));
+    const { data: rows, headers } = await apiFetchWithMeta<PlayerRoleRow[]>(
+      `/api/v1/role-assignments?${query}`,
+    );
+    return { rows, total: totalFromHeaders(headers, rows.length) };
+  }, []);
+
+  // `more` is set only by "Показать ещё": the next pages are then appended to the list.
   const load = useCallback(
-    async (cursor?: string) => {
+    async (more?: ListState) => {
       listGeneration.current += 1;
       const generation = listGeneration.current;
-      // The cursor of the previous query must not be usable while the new one loads.
-      if (!cursor) setNextCursor(null);
       try {
-        const url = new URL('/api/v1/users', window.location.origin);
-        const needle = capSearchQuery(q);
-        if (needle) url.searchParams.set('q', needle);
-        if (filterRoleId) url.searchParams.set('role_id', filterRoleId);
-        if (cursor) url.searchParams.set('cursor', cursor);
-        const path = url.toString().replace(window.location.origin, '');
-        const r = await fetch(path, { credentials: 'include', cache: 'no-store' });
-        if (generation !== listGeneration.current) return;
-        if (r.ok) {
-          const page = (await r.json()) as UserRow[];
-          if (generation !== listGeneration.current) return;
-          setUsers((previous) => (cursor && previous ? [...previous, ...page] : page));
-          setNextCursor(r.headers.get('x-next-cursor'));
+        if (!more && targets.length === 0) {
+          setList({ rows: [], cursors: {}, total: expiringOnly ? 0 : null });
           setLoadError(null);
-        } else {
-          if (!cursor) setUsers(null);
-          setLoadError(
-            `Не удалось загрузить список пользователей. ${describeHttpStatus(r.status)}`,
-          );
+          return;
         }
+        if (expiringOnly) {
+          const pages = await Promise.all(targets.map((roleId) => fetchExpiring(roleId)));
+          if (generation !== listGeneration.current) return;
+          setList({
+            rows: mergeRows(pages.map((page) => page.rows)).filter((row) => matchesQuery(row, q)),
+            cursors: {},
+            total: pages.reduce((sum, page) => sum + page.total, 0),
+          });
+          setLoadError(null);
+          return;
+        }
+        const wanted = more
+          ? Object.entries(more.cursors)
+          : targets.map((roleId) => [roleId, undefined] as const);
+        const pages = await Promise.all(
+          wanted.map(([roleId, cursor]) => fetchUsersPage(roleId, cursor)),
+        );
+        if (generation !== listGeneration.current) return;
+        const cursors: Record<string, string> = {};
+        for (const page of pages) if (page.cursor) cursors[page.roleId] = page.cursor;
+        setList({
+          rows: mergeRows([...(more ? [more.rows] : []), ...pages.map((page) => page.rows)]),
+          cursors,
+          total: null,
+        });
+        setLoadError(null);
       } catch (e) {
-        if (generation === listGeneration.current) {
-          if (!cursor) setUsers(null);
-          setLoadError(`Не удалось загрузить список пользователей. ${describeLoadError(e)}`);
-        }
+        if (generation !== listGeneration.current) return;
+        if (!more) setList(null);
+        setLoadError(
+          `Не удалось загрузить список пользователей. ${
+            e instanceof HttpStatusError || e instanceof ApiError
+              ? describeHttpStatus(e.status)
+              : describeLoadError(e)
+          }`,
+        );
       } finally {
         if (generation === listGeneration.current) setLoadingMore(false);
       }
     },
-    [q, filterRoleId],
+    [targets, expiringOnly, fetchExpiring, fetchUsersPage, q],
   );
 
   function loadMore() {
-    if (!nextCursor) return;
+    if (!list || Object.keys(list.cursors).length === 0) return;
     setLoadingMore(true);
-    void load(nextCursor);
+    void load(list);
   }
 
+  // Пока роли не пришли, сегмент неизвестен: первый запрос ждёт их, чтобы не грузить «Все» зря.
   useEffect(() => {
+    if (!rolesSettled) return;
     void load();
-  }, [load]);
+  }, [load, rolesSettled]);
+
+  // Счётчик «Истекают скоро» — `x-total-count` тех же запросов с `limit=1`.
+  const loadExpiringCount = useCallback(async () => {
+    if (!rolesSettled) return;
+    try {
+      const pages = await Promise.all(targets.map((roleId) => fetchExpiring(roleId, 1)));
+      setExpiringCount(pages.reduce((sum, page) => sum + page.total, 0));
+    } catch {
+      setExpiringCount(null);
+    }
+  }, [targets, fetchExpiring, rolesSettled]);
+
+  useEffect(() => {
+    void loadExpiringCount();
+  }, [loadExpiringCount]);
+
+  const loadRoles = useCallback(async () => {
+    try {
+      const rolesResult = await apiResult<RoleInfo[]>('/api/v1/roles');
+      if (rolesResult.ok) {
+        setRoleOptions(Array.isArray(rolesResult.data) ? rolesResult.data : []);
+      } else {
+        setRolesNotice(
+          rolesResult.error.status === 403
+            ? 'Нет права просмотра ролей: фильтр по роли недоступен.'
+            : `Не удалось загрузить список ролей для фильтра. ${describeHttpStatus(rolesResult.error.status)}`,
+        );
+      }
+    } catch (e) {
+      setLoadError(`Не удалось загрузить данные страницы. ${describeLoadError(e)}`);
+    } finally {
+      setRolesSettled(true);
+    }
+  }, []);
 
   // The role list does not depend on the filters.
   useEffect(() => {
-    void apiResult<RoleOption[]>('/api/v1/roles')
-      .then((rolesResult) => {
-        if (rolesResult.ok) {
-          setRoleOptions(rolesResult.data);
-        } else {
-          setRolesNotice(
-            rolesResult.error.status === 403
-              ? 'Нет права просмотра ролей: фильтр по роли недоступен.'
-              : `Не удалось загрузить список ролей для фильтра. ${describeHttpStatus(rolesResult.error.status)}`,
-          );
-        }
-      })
-      .catch((e: unknown) =>
-        setLoadError(`Не удалось загрузить данные страницы. ${describeLoadError(e)}`),
-      );
-  }, []);
+    void loadRoles();
+  }, [loadRoles]);
 
   const canManage = hasPermission(me, 'user:manage_roles');
+  const canViewRoles = hasPermission(me, 'role:view');
+
+  /** После выдачи или снятия меняются строки, счётчики сегментов и «Истекают скоро». */
+  function refreshAll() {
+    void load();
+    void loadExpiringCount();
+    void loadRoles();
+  }
 
   async function unassign({ id }: PendingUnassign) {
     if (!canManage) return;
@@ -200,7 +300,7 @@ export function UsersBrowser() {
         );
         return;
       }
-      await load();
+      refreshAll();
     } catch (e) {
       setActionError(describeLoadError(e));
     } finally {
@@ -211,27 +311,92 @@ export function UsersBrowser() {
     }
   }
 
-  const filtersApplied = q.trim() !== '' || filterRoleId !== '';
+  const filtersApplied = q.trim() !== '' || filterRoleId !== '' || expiringOnly;
   const resetProps = filtersApplied
     ? {
         onReset: () => {
           setQ('');
           setFilterRoleId('');
+          setExpiringOnly(false);
         },
         resetLabel: 'Сбросить фильтр',
       }
     : {};
 
+  const rows = list?.rows ?? null;
+  const scopeTotal = (() => {
+    if (list?.total !== null && list?.total !== undefined) return list.total;
+    if (!segmentsAvailable || q.trim() !== '') return null;
+    if (roleFilter)
+      return roles.find((role) => role.id === roleFilter)?.assigned_users_count ?? null;
+    return segmentCount(roles, activeSegment);
+  })();
+  const truncated = list?.total != null && rows !== null && list.total > rows.length && !q.trim();
+  const hasMore = list !== null && Object.keys(list.cursors).length > 0;
+  const filterRoles = segmentsAvailable ? segmentRoles : [];
+
+  function rowActions(u: PlayerRoleRow): RowAction[] {
+    return [
+      { label: 'Профиль игрока', href: `/all-players/${u.id}` },
+      ...(canManage
+        ? [
+            {
+              label: 'Назначить другую роль…',
+              onSelect: () =>
+                setAssign({
+                  player: { id: u.id, canonical_name: u.canonical_name, steam_id64: u.steam_id64 },
+                }),
+            },
+            // Owner тоже можно снять, пока есть другой Owner: последнего
+            // не отпустит сервер (409 cannot_remove_last_owner).
+            {
+              label: 'Снять роль…',
+              destructive: true,
+              onSelect: () => setPendingUnassign({ id: u.id, name: u.canonical_name }),
+            },
+          ]
+        : []),
+    ];
+  }
+
+  function expiryCell(u: PlayerRoleRow) {
+    const expiry = formatExpiryShort(u.role_expires_at);
+    return (
+      <span
+        className={`whitespace-nowrap ${expiry.soon ? 'text-warn-ink' : 'text-ink-2'}`}
+        title={formatRoleExpiryLabel(u.role_expires_at)}
+      >
+        {expiry.text}
+      </span>
+    );
+  }
+
+  const discordBadge = (u: PlayerRoleRow) =>
+    u.discord_linked ? (
+      <Badge tone="neutral" size="sm" title="Discord-аккаунт привязан">
+        Discord
+      </Badge>
+    ) : null;
+
   return (
     <PageContainer>
       <PageHeader
-        title="Пользователи панели"
+        title="Роли игроков"
+        subtitle="Кому выдана роль панели или сервера: персонал и VIP. Срок, комментарий к выдаче, последний визит."
         actions={
-          canManage ? (
-            <Button variant="primary" onClick={() => setShowAssign(true)}>
-              Назначить роль игроку
-            </Button>
-          ) : null
+          <>
+            {canViewRoles ? (
+              <ButtonLink href="/settings/groups" variant="secondary">
+                Группы и роли
+              </ButtonLink>
+            ) : null}
+            {canManage && !phone ? (
+              <Button variant="primary" onClick={() => setAssign({ player: null })}>
+                <UserPlusIcon aria-hidden className="size-4" />
+                Назначить роль
+              </Button>
+            ) : null}
+          </>
         }
       />
 
@@ -260,6 +425,14 @@ export function UsersBrowser() {
         />
       ) : null}
 
+      {truncated && list?.total != null && rows ? (
+        <InlineBanner
+          tone="warn"
+          title={`Показаны первые ${rows.length} из ${list.total} игроков.`}
+          description="Реестр длиннее одной страницы: сузьте список фильтром по роли."
+        />
+      ) : null}
+
       <Toolbar
         {...resetProps}
         search={
@@ -267,13 +440,32 @@ export function UsersBrowser() {
             value={q}
             onCommit={setQ}
             label="Поиск по пользователям"
-            placeholder="Поиск по нику или SteamID64…"
+            placeholder="Ник или SteamID64"
             clearLabel="Очистить поиск"
           />
         }
         filters={
           <>
-            <label htmlFor={roleFilterId} className="text-xs text-ink-3">
+            {segmentsAvailable ? (
+              <SegmentedControl
+                ariaLabel="Сегмент"
+                items={(['staff', 'vip', 'all'] as const).map((value) => ({
+                  value,
+                  label: SEGMENT_LABEL[value],
+                  badge: (
+                    <span className="font-mono text-ink-4 tabular-nums">
+                      {segmentCount(roles, value)}
+                    </span>
+                  ),
+                }))}
+                value={activeSegment}
+                onChange={(value) => {
+                  setSegment(value as Segment);
+                  setFilterRoleId('');
+                }}
+              />
+            ) : null}
+            <label htmlFor={roleFilterId} className="sr-only">
               Роль
             </label>
             <Select
@@ -282,114 +474,185 @@ export function UsersBrowser() {
               onChange={(e) => setFilterRoleId(e.target.value)}
               className="w-48"
             >
-              <option value="">Все роли</option>
-              {(roleOptions ?? []).map((r) => (
+              <option value="">
+                {activeSegment === 'all'
+                  ? 'Роль: все'
+                  : `Роль: все в «${SEGMENT_LABEL[activeSegment]}»`}
+              </option>
+              {filterRoles.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
                 </option>
               ))}
+              {/* Роль из ссылки `/vips?role_id=…` вне текущего сегмента остаётся выбранной. */}
+              {filterRoleId && !filterRoles.some((r) => r.id === filterRoleId)
+                ? roles
+                    .filter((r) => r.id === filterRoleId)
+                    .map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))
+                : null}
             </Select>
+            <Button
+              aria-pressed={expiringOnly}
+              onClick={() => setExpiringOnly((value) => !value)}
+              className={expiringOnly ? 'border-accent text-ink' : undefined}
+            >
+              <HourglassIcon aria-hidden className="size-3.5" />
+              Истекают скоро
+              {expiringCount !== null ? (
+                <span className="font-mono text-ink-3 tabular-nums">{expiringCount}</span>
+              ) : null}
+            </Button>
           </>
+        }
+        summary={
+          rows !== null
+            ? scopeTotal !== null
+              ? `${rows.length} из ${scopeTotal}`
+              : `Показано: ${rows.length}`
+            : undefined
         }
       />
 
       <Card padding="none">
-        {users === null || me === null ? (
+        {rows === null || me === null ? (
           loadError ? null : (
             <div className="p-3">
               <SkeletonTable rows={6} cols={5} label="Загрузка списка пользователей" />
             </div>
           )
-        ) : users.length === 0 ? (
+        ) : rows.length === 0 ? (
           <EmptyState
             variant={filtersApplied ? 'filtered' : 'initial'}
             title={filtersApplied ? 'Нет пользователей по фильтру' : 'Роль ещё никому не выдана'}
             description={
               filtersApplied
-                ? 'Ни один пользователь не подходит под запрос и выбранную роль.'
+                ? 'Ни один пользователь не подходит под запрос и выбранные фильтры.'
                 : 'Назначьте роль игроку, чтобы он получил доступ к панели.'
             }
           />
         ) : (
-          <Table ariaLabel="Пользователи панели">
-            <TableHead>
-              <tr>
-                <Th>Игрок</Th>
-                <Th>SteamID64</Th>
-                <Th>Роль</Th>
-                <Th>Срок</Th>
-                <Th>Был(а)</Th>
-                {canManage ? (
-                  <Th align="right" width="8rem">
-                    Действие
-                  </Th>
-                ) : null}
-              </tr>
-            </TableHead>
-            <TableBody>
-              {users.map((u) => (
-                <TableRow key={u.id} interactive>
-                  <Td>
-                    <span className="inline-flex items-center gap-2">
-                      <Link
-                        href={`/all-players/${u.id}`}
-                        className="text-accent no-underline hover:brightness-110"
-                      >
-                        {u.canonical_name}
-                      </Link>
-                      {u.discord_linked ? (
-                        <Badge tone="accent" size="sm" title="Discord-аккаунт привязан">
-                          Discord
-                        </Badge>
-                      ) : null}
-                    </span>
-                  </Td>
-                  <Td className="font-mono text-xs">{u.steam_id64 ?? '—'}</Td>
-                  <Td>
-                    <span className="inline-flex items-center gap-2">
-                      <RoleColorDot color={u.role.color} />
-                      <RoleName name={u.role.name} color={u.role.color} />
-                    </span>
-                  </Td>
-                  <Td>
-                    <div>{formatRoleExpiryLabel(u.role_expires_at)}</div>
-                    {u.role_comment ? (
-                      <div
-                        className="mt-1 max-w-56 truncate text-xs text-ink-3"
-                        title={u.role_comment}
-                      >
-                        {u.role_comment}
-                      </div>
+          <ResponsiveList
+            label="Роли игроков"
+            framed={false}
+            items={rows}
+            getKey={(u) => u.id}
+            table={
+              <Table ariaLabel="Роли игроков">
+                <TableHead>
+                  <tr>
+                    <Th>Игрок</Th>
+                    <Th>Роль</Th>
+                    <Th>Срок</Th>
+                    <Th>Комментарий</Th>
+                    <Th>Был(а)</Th>
+                    <Th align="right" width="3.5rem">
+                      <span className="sr-only">Действия</span>
+                    </Th>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {rows.map((u) => (
+                    <TableRow key={u.id} interactive>
+                      <Td>
+                        <PlayerIdentityCell
+                          name={u.canonical_name}
+                          href={`/all-players/${u.id}`}
+                          playerId={u.steam_id64 ?? u.eos_id}
+                          extra={discordBadge(u)}
+                        />
+                      </Td>
+                      <Td>
+                        <RoleBadge name={u.role.name} color={u.role.color} />
+                      </Td>
+                      <Td className="text-xs">{expiryCell(u)}</Td>
+                      <Td className="text-xs text-ink-3">
+                        {u.role_comment ? (
+                          <span className="block max-w-56 truncate" title={u.role_comment}>
+                            {u.role_comment}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </Td>
+                      <Td className="whitespace-nowrap text-xs text-ink-3">
+                        <DateTime value={u.last_seen_at} />
+                      </Td>
+                      <Td align="right">
+                        <RowActions
+                          actions={rowActions(u)}
+                          label={`Действия: ${u.canonical_name}`}
+                          title={u.canonical_name}
+                          cancelLabel="Отмена"
+                        />
+                      </Td>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            }
+            renderCard={(u) => (
+              <ListCard
+                title={u.canonical_name}
+                href={`/all-players/${u.id}`}
+                status={<RoleBadge name={u.role.name} color={u.role.color} />}
+                meta={
+                  <>
+                    {u.steam_id64 || u.eos_id ? (
+                      <PlayerIdLine value={(u.steam_id64 ?? u.eos_id) as string} />
                     ) : null}
-                  </Td>
-                  <Td className="text-xs text-ink-3">
-                    <DateTime value={u.last_seen_at} />
-                  </Td>
-                  {canManage ? (
-                    <Td align="right">
-                      {/* Owner тоже можно снять, пока есть другой Owner: последнего
-                          не отпустит сервер (409 cannot_remove_last_owner). */}
-                      <Button
-                        size="sm"
-                        onClick={() => setPendingUnassign({ id: u.id, name: u.canonical_name })}
-                      >
-                        Снять
-                      </Button>
-                    </Td>
-                  ) : null}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+                    {expiryCell(u)}
+                    <span>
+                      был(а) <DateTime value={u.last_seen_at} />
+                    </span>
+                    {u.role_comment ? (
+                      <span className="w-full truncate font-sans">{u.role_comment}</span>
+                    ) : null}
+                  </>
+                }
+                actions={
+                  <RowActions
+                    actions={rowActions(u)}
+                    label={`Действия: ${u.canonical_name}`}
+                    title={u.canonical_name}
+                    cancelLabel="Отмена"
+                  />
+                }
+              />
+            )}
+          />
         )}
-        {nextCursor ? (
-          <div className="flex justify-center border-t border-line p-3">
-            <Button onClick={loadMore} disabled={loadingMore}>
-              {loadingMore ? 'Загрузка…' : 'Показать ещё'}
-            </Button>
+        {hasMore || (rows !== null && rows.length > 0) ? (
+          <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2.5">
+            {hasMore ? (
+              <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? 'Загрузка…' : 'Показать ещё'}
+              </Button>
+            ) : (
+              <span />
+            )}
+            {segmentsAvailable ? (
+              <span className="hidden text-2xs text-ink-4 md:inline">
+                Персонал — роль с доступом к панели или к админ-чату в игре · VIP — остальные
+              </span>
+            ) : null}
           </div>
         ) : null}
       </Card>
+
+      {canManage && phone ? (
+        <Button
+          variant="primary"
+          onClick={() => setAssign({ player: null })}
+          className="fixed right-4 bottom-[calc(var(--bottom-nav-h,0px)+env(safe-area-inset-bottom)+1rem)] z-30 h-11 rounded-full px-5 shadow-lg"
+        >
+          <UserPlusIcon aria-hidden className="size-4" />
+          Назначить
+        </Button>
+      ) : null}
 
       {/* Снятие роли обратимо — её выдают заново тем же диалогом, — поэтому
           подтверждение обычное, а не критическое (дизайн-система, §5). */}
@@ -413,12 +676,13 @@ export function UsersBrowser() {
         }}
       />
 
-      {showAssign ? (
-        <AssignModal
-          onClose={() => setShowAssign(false)}
+      {assign ? (
+        <AssignRoleSheet
+          initialPlayer={assign.player}
+          onClose={() => setAssign(null)}
           onAssigned={() => {
-            setShowAssign(false);
-            void load();
+            setAssign(null);
+            refreshAll();
           }}
         />
       ) : null}
@@ -426,202 +690,9 @@ export function UsersBrowser() {
   );
 }
 
-function AssignModal({ onClose, onAssigned }: { onClose: () => void; onAssigned: () => void }) {
-  const uid = useId();
-  const playerInputId = `${uid}-player`;
-  const roleSelectId = `${uid}-role`;
-  const expiresInputId = `${uid}-expires`;
-  const commentInputId = `${uid}-comment`;
-  const [q, setQ] = useState('');
-  const [hits, setHits] = useState<PlayerSearchHit[]>([]);
-  const [picked, setPicked] = useState<PlayerSearchHit | null>(null);
-  const [roles, setRoles] = useState<RoleOption[] | null>(null);
-  const [roleId, setRoleId] = useState('');
-  const [expiresAt, setExpiresAt] = useState('');
-  const [comment, setComment] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch<unknown>('/api/v1/roles')
-      .then((body) => {
-        if (cancelled) return;
-        if (!Array.isArray(body)) throw new Error('unexpected response');
-        setRoles(body as RoleOption[]);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        setErr(
-          e instanceof ApiError && e.status === 403
-            ? 'Не удалось загрузить список ролей: нет права просмотра ролей.'
-            : `Не удалось загрузить список ролей: ${describeLoadError(e)}`,
-        );
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    const needle = capSearchQuery(q);
-    setSearchError(null);
-    if (!needle) {
-      setHits([]);
-      return;
-    }
-    const controller = new AbortController();
-    const t = setTimeout(async () => {
-      try {
-        const body = await apiFetch<PlayerSearchResponse>(
-          `/api/v1/players?q=${encodeURIComponent(needle)}`,
-          { signal: controller.signal },
-        );
-        setHits(body.items.slice(0, 20));
-      } catch (e) {
-        // Aborted by a newer query: the newer request reports its own outcome.
-        if (controller.signal.aborted) return;
-        setHits([]);
-        setSearchError(
-          e instanceof ApiError && e.status === 403
-            ? 'Нет права просмотра игроков: поиск недоступен.'
-            : `Не удалось найти игроков. ${describeLoadError(e)}`,
-        );
-      }
-    }, 250);
-    return () => {
-      clearTimeout(t);
-      controller.abort();
-    };
-  }, [q]);
-
-  // 2.6.4 — Owner is excluded from the assignable roles set; only the
-  // first-login trick or a direct DB modification can grant it.
-  const assignableRoles = useMemo(
-    () => (roles ?? []).filter((r) => !(r.is_system_role && r.name === 'Owner')),
-    [roles],
-  );
-
-  async function assign() {
-    if (!picked || !roleId) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      const r = await apiResult<void>(`/api/v1/players/${picked.id}/role`, {
-        method: 'PUT',
-        json: buildRoleAssignPayload(roleId, expiresAt, comment),
-        discardBody: true,
-      });
-      if (!r.ok) {
-        const e = r.error.jsonBody<{ error?: string }>() ?? {};
-        setErr(describeRoleError(e.error, r.error.status));
-        return;
-      }
-      onAssigned();
-    } catch {
-      setErr(describeLoadError(null));
-    } finally {
-      setBusy(false);
-    }
+/** Неуспешный HTTP-ответ списка: текст ошибки строится из кода, как раньше. */
+class HttpStatusError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
   }
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Назначить роль"
-      closeLabel="Закрыть окно"
-      // Внутри окна набранный поиск, выбранная роль и комментарий: случайный
-      // Escape над заполненной формой стёр бы работу без единого вопроса.
-      dismissible={false}
-      footer={
-        <>
-          <Button onClick={onClose} disabled={busy}>
-            Отмена
-          </Button>
-          <Button variant="primary" onClick={assign} loading={busy} disabled={!picked || !roleId}>
-            Назначить
-          </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        {err ? (
-          <InlineBanner tone="crit" title="Не удалось назначить роль" description={err} />
-        ) : null}
-
-        <div className="space-y-1">
-          <FieldRow label="Игрок" htmlFor={playerInputId}>
-            <TextInput
-              id={playerInputId}
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPicked(null);
-              }}
-              placeholder="ник или SteamID64"
-            />
-          </FieldRow>
-          {searchError ? <p className="text-xs text-crit">{searchError}</p> : null}
-          {hits.length > 0 && !picked ? (
-            <ul className="max-h-40 divide-y divide-line overflow-auto rounded-ctl border border-line">
-              {hits.map((h) => (
-                <li key={h.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPicked(h);
-                      setHits([]);
-                      setQ(h.canonical_name);
-                    }}
-                    className="flex min-h-8 w-full items-center gap-2 px-2.5 text-left text-xs transition-colors duration-150 hover:bg-raised"
-                  >
-                    <span>{h.canonical_name}</span>
-                    <span className="font-mono text-2xs text-ink-3">{h.steam_id64 ?? ''}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-
-        <FieldRow label="Роль" htmlFor={roleSelectId}>
-          <Select id={roleSelectId} value={roleId} onChange={(e) => setRoleId(e.target.value)}>
-            <option value="">— выберите —</option>
-            {assignableRoles.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-              </option>
-            ))}
-          </Select>
-        </FieldRow>
-
-        <FieldRow label="Срок действия" htmlFor={expiresInputId}>
-          <RoleExpiryDateField id={expiresInputId} value={expiresAt} onChange={setExpiresAt} />
-        </FieldRow>
-
-        <FieldRow
-          label="Комментарий"
-          htmlFor={commentInputId}
-          hint={
-            <span id={`${commentInputId}-hint`}>
-              Необязательно. Причина выдачи видна другим администраторам в карточке игрока и
-              списках.
-            </span>
-          }
-        >
-          <Textarea
-            id={commentInputId}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            maxLength={512}
-            rows={3}
-            placeholder="Например: VIP по заявке"
-            aria-describedby={`${commentInputId}-hint`}
-          />
-        </FieldRow>
-      </div>
-    </Modal>
-  );
 }
