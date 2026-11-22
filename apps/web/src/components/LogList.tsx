@@ -431,7 +431,8 @@ export function LogList(props: {
             ))}
           </ul>
         ) : (
-          <Table dense layout="fixed" maxHeight="68vh" ariaLabel="Логи панели">
+          // Без своей высоты: страница прокручивается одна, thead липнет под топбаром (Н3, ревью П6 W3).
+          <Table dense layout="fixed" ariaLabel="Логи панели">
             <TableHead>
               <TableRow>
                 <Th width="7rem">Время</Th>
