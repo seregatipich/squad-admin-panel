@@ -456,7 +456,7 @@ export function ProfileHeader({
       )}
       <div className={s.who}>
         <div className={s.whor}>
-          <h1 className={s.name}>
+          <h1 className={s.name} title={name}>
             {/* Ник — текст, не ссылка (макет, review-pkg4 RB1): путь в Steam — в «⋯» и в «Идентификаторах». */}
             {name}
           </h1>

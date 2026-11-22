@@ -292,6 +292,17 @@
   min-width: 0;
   text-align: left;
 }
+/* ≥1000px ник в h1 не переносится (нит ревью П4, 1024): ряд кнопок там в той же строке,
+   поэтому слишком длинный ник обрезается многоточием (полный — в title). На телефоне
+   длинный ник по-прежнему переносится. */
+@media (min-width: 1000px) {
+  .name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 .whor {
   display: flex;
   flex-wrap: wrap;
