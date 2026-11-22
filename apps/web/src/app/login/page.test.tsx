@@ -33,7 +33,9 @@ describe('LoginPage', () => {
 
   it('renders the sign-in call to action in Russian', async () => {
     render(<LoginPage />);
-    expect(screen.getByRole('heading', { name: 'Squad Admin Panel' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Squad — панель администратора' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Войти через Steam' })).toBeInTheDocument();
     expect(screen.queryByText(/единственный способ входа/i)).not.toBeInTheDocument();
   });
