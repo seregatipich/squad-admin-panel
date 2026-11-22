@@ -226,7 +226,7 @@ function ActivityLine({
             type="button"
             aria-label={`Подробности: ${sentenceOf(story)}`}
             onClick={onOpen}
-            className="grid size-6 place-items-center rounded-md text-ink-3 hover:bg-surface hover:text-ink"
+            className="grid size-6 place-items-center rounded-md text-ink-3 hover:bg-surface hover:text-ink pointer-coarse:-my-2 pointer-coarse:size-10"
           >
             <ChevronRightIcon className="size-3.5" />
           </button>
@@ -343,7 +343,7 @@ function sentenceOf(story: ActivityStory): string {
 function ActorName({ name, href }: { name: string; href: string | null }) {
   if (!href) return <span className="font-medium">{name}</span>;
   return (
-    <Link href={href} className="font-medium text-ink no-underline hover:text-accent">
+    <Link href={href} className="touch-hit font-medium text-ink no-underline hover:text-accent">
       {name}
     </Link>
   );
@@ -356,7 +356,7 @@ function TargetText({
 }) {
   if (target.place) return <span>{` на ${target.text}`}</span>;
   const body = target.href ? (
-    <Link href={target.href} className="text-ink no-underline hover:text-accent">
+    <Link href={target.href} className="touch-hit text-ink no-underline hover:text-accent">
       {target.text}
     </Link>
   ) : (
