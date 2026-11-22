@@ -8,6 +8,11 @@ vi.mock('@/components/MetricHistoryModal', () => ({
   MetricHistoryModal: () => null,
 }));
 
+const media = vi.hoisted(() => ({ phone: false }));
+vi.mock('@/lib/use-media-query', () => ({
+  useMediaQuery: () => media.phone,
+}));
+
 const INFO: HostInfo = {
   hostname: 'local-mock',
   os_name: 'Ubuntu',
@@ -86,7 +91,10 @@ function renderHost(
   return { onDiskClick };
 }
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  media.phone = false;
+});
 
 describe('HostBlock', () => {
   it('is a read-only health panel: no docker prune or bridge restart actions', () => {
@@ -167,5 +175,19 @@ describe('HostBlock', () => {
 
     expect(screen.getByText('Нет прав на просмотр метрик хоста')).toBeInTheDocument();
     expect(screen.getByText('Нет прав на просмотр сведений о хосте.')).toBeInTheDocument();
+  });
+
+  it('collapses to a one-line CPU/RAM summary on a phone and expands on tap', () => {
+    media.phone = true;
+    renderHost();
+
+    const summary = screen.getByRole('button', { expanded: false });
+    expect(summary).toHaveTextContent(/Хост.*CPU \d+% · RAM \d+%/);
+    expect(screen.queryByTestId('disk-card')).toBeNull();
+
+    fireEvent.click(summary);
+    expect(screen.getByTestId('disk-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть блок «Хост»' }));
+    expect(screen.queryByTestId('disk-card')).toBeNull();
   });
 });

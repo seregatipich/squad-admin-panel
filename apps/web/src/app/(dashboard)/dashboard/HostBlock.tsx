@@ -11,8 +11,10 @@ import {
   StatusDot,
   type StatusState,
 } from '@/components/ui';
+import { ChevronDownIcon, ChevronUpIcon } from '@/components/ui/icons';
 import { formatBytes, formatBytesPerSec, formatPercent, formatUptime, ratio } from '@/lib/format';
 import { type computeHostHealth, type HealthLevel, thresholdTone } from '@/lib/host-health';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { HEALTH_LABEL } from './shared';
 import type { BridgeStatus, DiskBreakdown, HostInfo, HostMetrics } from './types';
 
@@ -78,17 +80,62 @@ export const HostBlock = memo(function HostBlock({
    */
   const bridgeDown = bridge !== null && !bridgeConnected;
   const noMetrics = info === null || metrics === null;
+  // На телефоне блок свёрнут до одной строки (решение 4a): сначала серверы, хост — по запросу.
+  const phone = useMediaQuery('(max-width: 767px)', false);
+  const [expanded, setExpanded] = useState(false);
+
+  if (phone && !expanded) {
+    return (
+      <Card as="section" padding="none">
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => setExpanded(true)}
+          className="flex h-12 w-full items-center gap-2 px-4 text-left"
+        >
+          <StatusDot
+            state={HEALTH_STATE[health.level]}
+            label={HEALTH_LABEL[health.level]}
+            hideLabel
+          />
+          <span className="text-[13px] font-medium text-ink">Хост</span>
+          {metrics ? (
+            <span className="min-w-0 truncate font-mono text-xs text-ink-3">
+              CPU {Math.round(metrics.cpu_percent)}% · RAM{' '}
+              {metrics.ram_total_bytes > 0
+                ? `${Math.round((metrics.ram_used_bytes / metrics.ram_total_bytes) * 100)}%`
+                : '—'}
+            </span>
+          ) : null}
+          <ChevronDownIcon aria-hidden className="ml-auto size-4 shrink-0 text-ink-3" />
+        </button>
+      </Card>
+    );
+  }
 
   return (
     <Card as="section" padding="none" className="flex h-full flex-col">
       <CardHeader
         title="Хост"
         actions={
-          <StatusBadge
-            state={HEALTH_STATE[health.level]}
-            label={HEALTH_LABEL[health.level]}
-            size="sm"
-          />
+          <span className="flex items-center gap-2">
+            <StatusBadge
+              state={HEALTH_STATE[health.level]}
+              label={HEALTH_LABEL[health.level]}
+              size="sm"
+            />
+            {phone ? (
+              <button
+                type="button"
+                aria-expanded
+                aria-label="Свернуть блок «Хост»"
+                onClick={() => setExpanded(false)}
+                className="grid size-10 place-items-center rounded-ctl text-ink-3"
+              >
+                <ChevronUpIcon aria-hidden className="size-4" />
+              </button>
+            ) : null}
+          </span>
         }
       />
 
