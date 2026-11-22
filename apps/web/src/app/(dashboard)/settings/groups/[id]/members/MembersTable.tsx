@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
 import {
   Button,
   Card,
@@ -71,7 +71,7 @@ export function MembersTable({
       ) : (
         // The fixed columns add up to ~37rem; without a floor the nickname column got what was
         // left, a few pixels at a reading width (BUG-5). A narrower card scrolls the table.
-        <Table layout="fixed" ariaLabel="Участники роли" className="min-w-[48rem]">
+        <Table layout="fixed" ariaLabel="Участники роли" className="min-w-[40rem]">
           <TableHead>
             <tr>
               {canManage ? (
@@ -84,8 +84,7 @@ export function MembersTable({
                 </Th>
               ) : null}
               <Th>Никнейм</Th>
-              <Th width="10rem">SteamID64</Th>
-              <Th width="8rem">Комментарий</Th>
+              <Th>Комментарий</Th>
               <Th width="10rem">Был(а)</Th>
               <Th align="right" width="6rem">
                 Действие
@@ -104,15 +103,13 @@ export function MembersTable({
                     />
                   </Td>
                 ) : null}
-                <Td truncate>
-                  <Link
+                <Td>
+                  <PlayerIdentityCell
+                    name={m.canonical_name}
                     href={`/all-players/${m.id}`}
-                    className="text-accent no-underline hover:brightness-110"
-                  >
-                    {m.canonical_name}
-                  </Link>
+                    playerId={m.steam_id64}
+                  />
                 </Td>
-                <Td className="font-mono text-xs">{m.steam_id64 ?? '—'}</Td>
                 <Td truncate className="text-xs text-ink-3">
                   {m.role_comment ?? '—'}
                 </Td>
