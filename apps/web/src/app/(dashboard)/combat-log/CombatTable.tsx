@@ -174,7 +174,10 @@ export function CombatTable({
 
   // One layout, not both hidden by CSS: the table holds up to hundreds of rows and a live feed prepends to it.
   const events = isDesktop ? (
-    <Card padding="none" className="overflow-hidden">
+    // No `overflow-hidden` here: it made the card the sticky header's scroller (the header sat 48px
+    // down, over the first row) and cut off the right columns (BUG-4). A table wider than the card
+    // scrolls sideways inside its own wrapper instead.
+    <Card padding="none">
       <Table ariaLabel="Боевые события" className="min-w-[720px]">
         <TableHead>
           <tr>

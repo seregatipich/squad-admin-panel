@@ -69,7 +69,9 @@ export function MembersTable({
           }
         />
       ) : (
-        <Table layout="fixed" ariaLabel="Участники роли">
+        // The fixed columns add up to ~45rem; without a floor the nickname column got what was
+        // left, a few pixels at a reading width (BUG-5). A narrower card scrolls the table.
+        <Table layout="fixed" ariaLabel="Участники роли" className="min-w-[58rem]">
           <TableHead>
             <tr>
               {canManage ? (
