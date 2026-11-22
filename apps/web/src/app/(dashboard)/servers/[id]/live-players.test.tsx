@@ -1058,7 +1058,7 @@ describe('LivePlayers — нагрузка на API и таймеры', () => {
   );
 
   it(
-    'помечает New по played_seconds из ростера, без отдельных запросов',
+    'помечает «новичок» по played_seconds из ростера, без отдельных запросов',
     async () => {
       const veteran = 200 * 3600;
       const roster = {
@@ -1073,9 +1073,9 @@ describe('LivePlayers — нагрузка на API и таймеры', () => {
       await screen.findByText('Leader');
 
       const rowOf = (name: string) => screen.getByText(name).closest('tr');
-      expect(rowOf('Leader')).not.toHaveTextContent('New');
-      expect(rowOf('Yankee')).not.toHaveTextContent('New');
-      expect(rowOf('Cmd')).toHaveTextContent('New');
+      expect(rowOf('Leader')).not.toHaveTextContent('новичок');
+      expect(rowOf('Yankee')).not.toHaveTextContent('новичок');
+      expect(rowOf('Cmd')).toHaveTextContent('новичок');
     },
     TEST_TIMEOUT_MS,
   );
