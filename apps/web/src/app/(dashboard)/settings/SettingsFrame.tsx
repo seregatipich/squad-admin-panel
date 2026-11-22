@@ -117,7 +117,12 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
       <aside className="hidden w-[200px] shrink-0 lg:block">
         <SettingsSubnav pathname={pathname} columns={columns} />
       </aside>
-      <div data-slot="settings-content" className="w-full min-w-0 max-w-3xl flex-1 space-y-4">
+      {/* The hub holds the 2×2 group cards (mockup settings-hub-desktop.png), wider than the
+          reading width of a settings page. */}
+      <div
+        data-slot="settings-content"
+        className={`w-full min-w-0 flex-1 space-y-4 ${pathname === HUB ? 'max-w-5xl' : 'max-w-3xl'}`}
+      >
         {pathname === HUB ? null : <SettingsPicker pathname={pathname} columns={columns} />}
         {children}
       </div>
