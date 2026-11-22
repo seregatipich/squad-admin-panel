@@ -163,6 +163,8 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
   );
   const [err, setErr] = useState<string | null>(null);
   const [rosterTotal, setRosterTotal] = useState<number | null>(null);
+  // Узел для KPI и графика из ClanStatsPanel во вкладке «Обзор» (ревью П6 W13).
+  const [overviewStatsSlot, setOverviewStatsSlot] = useState<HTMLDivElement | null>(null);
   const [matchRows, setMatchRows] = useState<ClanMatch[]>([]);
   const [matchCursor, setMatchCursor] = useState<string | null>(null);
   const [matchServerFilter, setMatchServerFilter] = useState<string>('');
@@ -452,10 +454,11 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
             </div>
           )}
         </section>
+        <div ref={setOverviewStatsSlot} className="mt-4 empty:hidden" />
       </div>
 
       <div hidden={tab !== 'stats'}>
-        <ClanStatsPanel clanId={clanId} />
+        <ClanStatsPanel clanId={clanId} overviewSlot={overviewStatsSlot} />
       </div>
 
       <div hidden={tab !== 'roster'}>
