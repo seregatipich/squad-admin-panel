@@ -7,18 +7,14 @@ afterEach(cleanup);
 import { OverviewRail } from './OverviewRail';
 
 describe('OverviewRail', () => {
-  it('ставит карту над чатом, а объявление под ним', () => {
+  it('рисует только переданное содержимое колонки', () => {
     render(
-      <OverviewRail
-        map={<section aria-label="Карта">слой</section>}
-        chat={<section aria-label="Чат сервера">лента</section>}
-        broadcast={<section aria-label="Объявление">поле</section>}
-      />,
+      <OverviewRail>
+        <section aria-label="Чат сервера">лента</section>
+      </OverviewRail>,
     );
-    const map = screen.getByRole('region', { name: 'Карта' });
-    const chat = screen.getByRole('region', { name: 'Чат сервера' });
-    const broadcast = screen.getByRole('region', { name: 'Объявление' });
-    expect(map.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(chat.compareDocumentPosition(broadcast) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Чат сервера' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Карта' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Объявление' })).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage, LiveEvent } from '@/lib/live-bus';
 import { json } from '@/test-support';
@@ -86,4 +86,24 @@ describe('ChatPanel autoscroll beyond the message cap', () => {
     }
     // Rendering 200 rows is CPU-bound, so a loaded CI host can exceed the 5 s default.
   }, 60_000);
+
+  it('marks lines that arrived while the feed was scrolled up', () => {
+    const { container } = render(<ChatPanel serverId="srv-1" />);
+    const list = container.querySelector<HTMLDivElement>('.overflow-y-auto');
+    if (!list) throw new Error('chat list container not found');
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 100 });
+
+    act(() => {
+      chatHandler?.(chatEvent(1));
+    });
+    list.scrollTop = 0;
+    fireEvent.scroll(list);
+    act(() => {
+      chatHandler?.(chatEvent(2));
+    });
+
+    expect(screen.getByText('Новые сообщения')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '↓ 1 новых' })).toBeInTheDocument();
+  });
 });

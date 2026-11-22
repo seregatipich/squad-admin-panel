@@ -4,7 +4,9 @@ import { use, useEffect, useMemo, useRef, useState } from 'react';
 import { LogConsole } from '@/components/LogConsole';
 import {
   Button,
+  ButtonLink,
   Card,
+  CardHeader,
   FieldRow,
   GroupedList,
   GroupedRow,
@@ -12,6 +14,7 @@ import {
   PageContainer,
   PageHeader,
   Skeleton,
+  StatTile,
   TextInput,
 } from '@/components/ui';
 import { apiFetch, apiResult, describeHttpError } from '@/lib/api';
@@ -46,6 +49,8 @@ type PortKey = (typeof PORT_FIELDS)[number][0];
 type PortDraft = Record<PortKey, string>;
 
 const NO_PORTS: PortDraft = { game_port: '', query_port: '', beacon_port: '', rcon_port: '' };
+
+const RESTORE_STEPS = ['Параметры', 'Создание', 'Установка', 'Конфиги', 'Запуск'] as const;
 
 interface RestoreResponse {
   id: string;
@@ -100,6 +105,31 @@ const STAGE_TITLE: Record<Exclude<WizardStage, 'form'>, string> = {
   error: 'Ошибка восстановления',
 };
 
+function restoreStepIndex(stage: WizardStage, retryStep: RetryStep | null): number {
+  switch (stage) {
+    case 'form':
+      return 0;
+    case 'creating':
+      return 1;
+    case 'installing':
+      return 2;
+    case 'restoring-configs':
+    case 'configs-restored':
+      return 3;
+    case 'starting':
+      return 4;
+    case 'done':
+      return RESTORE_STEPS.length;
+    case 'error':
+      if (retryStep === 'install') return 2;
+      if (retryStep === 'restore-configs') return 3;
+      if (retryStep === 'restart') return 4;
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 export default function RestoreWizardPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const router = useRouter();
@@ -126,6 +156,8 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
     [me],
   );
   const wsRef = useRef<WebSocket | null>(null);
+  const stepIndex = restoreStepIndex(stage, retryStep);
+  const backHref = `/servers/archive/${id}`;
 
   useEffect(() => {
     return () => {
@@ -336,11 +368,11 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
 
   if (!archive) {
     return (
-      <PageContainer width="form">
+      <PageContainer width="wide">
         <PageHeader
           title="Восстановление сервера из архива"
-          backHref="/servers/archive"
-          backLabel="К архиву"
+          backHref={backHref}
+          backLabel="К записи архива"
         />
         {error ? (
           <InlineBanner tone="crit" title="Не удалось получить запись архива" description={error} />
@@ -353,13 +385,21 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
 
   if (stage === 'form') {
     return (
-      <PageContainer width="form">
+      <PageContainer width="wide">
         <PageHeader
           title="Восстановление сервера из архива"
-          backHref="/servers/archive"
-          backLabel="К архиву"
+          backHref={backHref}
+          backLabel="К записи архива"
           subtitle={`Источник: ${archive.server.display_name} · ${archive.server.slug}`}
+          actions={
+            <ButtonLink href={`/servers/archive/${id}`} variant="plain" size="sm">
+              Карточка архива
+            </ButtonLink>
+          }
         />
+
+        <RestoreWizardTrack current={stepIndex} />
+
         {error && <InlineBanner tone="crit" title="Восстановление не начато" description={error} />}
         {missingPermissions.length > 0 && (
           <InlineBanner
@@ -368,94 +408,163 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
             description={`Нужны права: ${REQUIRED_PERMISSIONS.join(', ')}. Не хватает: ${missingPermissions.join(', ')}.`}
           />
         )}
-        <Card as="section">
-          <form onSubmit={submit} className="space-y-4">
-            <FieldRow label="Идентификатор нового сервера" required>
-              <TextInput
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                pattern="^[a-z0-9][a-z0-9-]{0,63}$"
-                required
-              />
-            </FieldRow>
-            <FieldRow label="Отображаемое имя" required>
-              <TextInput
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                required
-              />
-            </FieldRow>
-            {archive.settings ? (
-              <div className="grid grid-cols-2 gap-4">
-                {PORT_FIELDS.map(([key, label]) => (
-                  <FieldRow
-                    key={key}
-                    label={label}
-                    hint={
-                      key === 'game_port'
-                        ? 'Порты взяты из архива; измените те, что уже заняты другим сервером.'
-                        : undefined
-                    }
-                  >
-                    <TextInput
-                      type="number"
-                      value={ports[key]}
-                      onChange={(e) => setPorts({ ...ports, [key]: e.target.value })}
-                    />
-                  </FieldRow>
-                ))}
+
+        <InlineBanner
+          tone="info"
+          title="Пять шагов до работающего сервера"
+          description="Создание записи, установка контейнера, наложение бэкапа конфигов и перезапуск. Параметры ниже можно изменить до старта."
+        />
+
+        {archive.settings ? (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatTile size="sm" label="Источник" value={archive.server.slug} tone="neutral" />
+            <StatTile size="sm" label="Game" value={archive.settings.game_port} tone="accent" />
+            <StatTile size="sm" label="Query" value={archive.settings.query_port} tone="neutral" />
+            <StatTile size="sm" label="RCON" value={archive.settings.rcon_port} tone="neutral" />
+          </div>
+        ) : null}
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Card as="section" className="lg:col-span-2">
+            <CardHeader title="Параметры нового сервера" />
+            <form onSubmit={submit} className="space-y-4 px-4 pb-4">
+              <FieldRow label="Идентификатор нового сервера" required>
+                <TextInput
+                  value={slug}
+                  onChange={(e) => setSlug(e.target.value)}
+                  pattern="^[a-z0-9][a-z0-9-]{0,63}$"
+                  required
+                />
+              </FieldRow>
+              <FieldRow label="Отображаемое имя" required>
+                <TextInput
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  required
+                />
+              </FieldRow>
+              {archive.settings ? (
+                <div className="grid grid-cols-2 gap-4">
+                  {PORT_FIELDS.map(([key, label]) => (
+                    <FieldRow
+                      key={key}
+                      label={label}
+                      hint={
+                        key === 'game_port'
+                          ? 'Порты взяты из архива; измените те, что уже заняты другим сервером.'
+                          : undefined
+                      }
+                    >
+                      <TextInput
+                        type="number"
+                        value={ports[key]}
+                        onChange={(e) => setPorts({ ...ports, [key]: e.target.value })}
+                      />
+                    </FieldRow>
+                  ))}
+                </div>
+              ) : null}
+              <div className="flex justify-end border-t border-line pt-4">
+                <Button type="submit" variant="primary" disabled={missingPermissions.length > 0}>
+                  Создать новый сервер из бэкапа
+                </Button>
               </div>
-            ) : null}
-            <div className="flex justify-end">
-              <Button type="submit" variant="primary" disabled={missingPermissions.length > 0}>
-                Создать новый сервер из бэкапа
-              </Button>
-            </div>
-          </form>
-        </Card>
+            </form>
+          </Card>
+
+          <Card as="section" className="h-fit">
+            <CardHeader title="Что произойдёт" />
+            <ol className="list-decimal space-y-2 px-4 pb-4 pl-7 text-sm text-ink-2">
+              <li>POST создаёт новый сервер со статусом «ожидает».</li>
+              <li>Установка файлов игры и контейнера по WebSocket.</li>
+              <li>Наложение .cfg из архива (кроме License.cfg и Rcon.cfg).</li>
+              <li>Перезапуск, чтобы подхватить восстановленные конфиги.</li>
+            </ol>
+          </Card>
+        </div>
       </PageContainer>
     );
   }
 
   return (
-    <PageContainer width="form">
+    <PageContainer width="reading">
       <PageHeader
         title={STAGE_TITLE[stage]}
-        backHref="/servers/archive"
-        backLabel="К архиву"
+        backHref={backHref}
+        backLabel="К записи архива"
+        subtitle={`Шаг ${Math.min(stepIndex + 1, RESTORE_STEPS.length)} из ${RESTORE_STEPS.length}`}
         meta={
           newServerId ? (
             <span className="font-mono">ID нового сервера: {newServerId}</span>
           ) : undefined
         }
       />
+
+      <RestoreWizardTrack current={stepIndex} />
+
       {error && <InlineBanner tone="crit" title="Ошибка восстановления" description={error} />}
-      <LogConsole
-        lines={lines}
-        height="20rem"
-        live={stage === 'installing'}
-        showStep
-        emptyText="Ожидание первого сообщения…"
-      />
-      {restoreSummary ? (
-        <GroupedList title="Итог наложения конфигов">
-          <GroupedRow
-            label="Восстановлено файлов"
-            control={<span className="tabular-nums text-xs">{restoreSummary.files_restored}</span>}
-          />
-          <GroupedRow
-            label="Пропущено"
-            description="Например, Rcon.cfg — он собирается заново."
-            control={<span className="tabular-nums text-xs">{restoreSummary.files_skipped}</span>}
-          />
-          {restoreSummary.files_missing ? (
-            <GroupedRow
-              label="Не найдено в бэкапе"
-              control={<span className="tabular-nums text-xs">{restoreSummary.files_missing}</span>}
+
+      {stage === 'installing' || lines.length > 0 ? (
+        <Card padding="none" as="section">
+          <CardHeader title="Ход установки" count={lines.length > 0 ? lines.length : undefined} />
+          <div className="px-4 pb-4">
+            <LogConsole
+              lines={lines}
+              height="20rem"
+              live={stage === 'installing'}
+              showStep
+              emptyText="Ожидание первого сообщения…"
             />
-          ) : null}
-        </GroupedList>
+          </div>
+        </Card>
       ) : null}
+
+      {restoreSummary ? (
+        <>
+          <div className="grid grid-cols-3 gap-3">
+            <StatTile
+              size="sm"
+              label="Восстановлено"
+              value={restoreSummary.files_restored}
+              tone="good"
+            />
+            <StatTile
+              size="sm"
+              label="Пропущено"
+              value={restoreSummary.files_skipped}
+              tone="warn"
+            />
+            <StatTile
+              size="sm"
+              label="Не в бэкапе"
+              value={restoreSummary.files_missing}
+              tone="neutral"
+            />
+          </div>
+          <GroupedList title="Итог наложения конфигов">
+            <GroupedRow
+              label="Восстановлено файлов"
+              control={
+                <span className="tabular-nums text-xs">{restoreSummary.files_restored}</span>
+              }
+            />
+            <GroupedRow
+              label="Пропущено"
+              description="Например, Rcon.cfg — он собирается заново."
+              control={<span className="tabular-nums text-xs">{restoreSummary.files_skipped}</span>}
+            />
+            {restoreSummary.files_missing ? (
+              <GroupedRow
+                label="Не найдено в бэкапе"
+                control={
+                  <span className="tabular-nums text-xs">{restoreSummary.files_missing}</span>
+                }
+              />
+            ) : null}
+          </GroupedList>
+        </>
+      ) : null}
+
       {restoreSummary && restoreSummary.errors.length > 0 ? (
         <InlineBanner
           tone="warn"
@@ -471,6 +580,7 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
           }
         />
       ) : null}
+
       {stage === 'error' && newServerId ? (
         <div className="flex justify-end gap-2">
           <Button onClick={() => router.push(`/servers/${newServerId}`)}>Открыть сервер</Button>
@@ -488,5 +598,58 @@ export default function RestoreWizardPage({ params }: { params: Promise<{ id: st
         </div>
       ) : null}
     </PageContainer>
+  );
+}
+
+/** Полоса шагов мастера восстановления — только отображение, без возврата к форме. */
+function RestoreWizardTrack({ current }: { current: number }) {
+  const max = RESTORE_STEPS.length;
+  const progress = Math.min(100, Math.max(0, ((current + 1) / max) * 100));
+  return (
+    <nav aria-label="Шаги восстановления" className="space-y-2">
+      <ol className="grid grid-cols-5 gap-1">
+        {RESTORE_STEPS.map((label, index) => {
+          const done = index < current;
+          const active = index === current;
+          const circle = active
+            ? 'bg-accent text-bg'
+            : done
+              ? 'border border-good text-good'
+              : 'border border-line text-ink-4';
+          return (
+            <li key={label}>
+              <div
+                className="flex w-full flex-col items-center gap-1 rounded-ctl py-1"
+                aria-current={active ? 'step' : undefined}
+              >
+                <span
+                  className={`grid size-6 place-items-center rounded-full text-2xs font-medium ${circle}`}
+                >
+                  {index + 1}
+                </span>
+                <span
+                  className={`text-center text-2xs ${active ? 'font-medium text-ink' : 'text-ink-3'}`}
+                >
+                  {label}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div
+        className="h-1 overflow-hidden rounded-full bg-line"
+        role="progressbar"
+        aria-valuemin={1}
+        aria-valuemax={max}
+        aria-valuenow={Math.min(current + 1, max)}
+        aria-label="Прогресс восстановления"
+      >
+        <div
+          className="h-full bg-accent transition-[width] duration-200"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
+    </nav>
   );
 }

@@ -84,9 +84,9 @@ describe('RestorePage', () => {
       'type',
       'submit',
     );
-    expect(screen.getByRole('link', { name: 'К архиву' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'К записи архива' })).toHaveAttribute(
       'href',
-      '/servers/archive',
+      '/servers/archive/abc',
     );
   });
 

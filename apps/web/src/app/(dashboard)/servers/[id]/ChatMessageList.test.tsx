@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -89,18 +90,23 @@ describe('ChatMessageList — BANNAME-3 ban button gating + prefill', () => {
     cleanup();
   });
 
-  it('shows a «Забанить ник» button per row when canBan=true, prefilling the modal with the author name', () => {
+  it('shows a «Забанить ник» menu item when canBan=true, prefilling the modal with the author name', () => {
     render(<ChatMessageList messages={seed()} canBan />);
-    const buttons = screen.getAllByRole('button', { name: /забанить ник/i });
-    expect(buttons).toHaveLength(3);
-
-    fireEvent.click(buttons[0]!);
+    fireEvent.click(screen.getByRole('button', { name: 'Действия: Alpha' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Забанить ник' }));
     const patternInput = screen.getByLabelText(/паттерн/i) as HTMLInputElement;
     expect(patternInput.value).toBe('Alpha');
   });
 
-  it('hides the «Забанить ник» button when canBan=false', () => {
+  it('keeps copy and the player link in the menu and hides the ban without canBan', () => {
     render(<ChatMessageList messages={seed()} canBan={false} />);
-    expect(screen.queryByRole('button', { name: /забанить ник/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Действия: Alpha' }));
+    const menu = screen.getByRole('menu', { name: 'Действия: Alpha' });
+    expect(within(menu).getByRole('link', { name: 'Открыть игрока' })).toHaveAttribute(
+      'href',
+      '/all-players/player-uuid-1',
+    );
+    expect(within(menu).getByRole('menuitem', { name: 'Скопировать текст' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Забанить ник' })).not.toBeInTheDocument();
   });
 });

@@ -20,17 +20,15 @@ function glyphFor(roleName: string): ComponentType<IconProps> | null {
 }
 
 /**
- * Цвет роли в читаемый текст: оттенок из RBAC светлеет на 35% белого — тёмные
- * сохранённые цвета («#8B008B») на фоне панели почти не видны — плюс мягкое
- * свечение того же оттенка, чтобы роль сразу бросалась в глаза («неон»).
+ * Цвет роли в читаемый текст: оттенок из RBAC светлеет белым — тёмные
+ * сохранённые цвета («#8B008B») на фоне панели остаются различимыми.
  * Имена палитры (`red`, `amber`) и hex (`#…`) обрабатываются одинаково через
  * `roleColorToHex`.
  */
-export function roleTextColor(color: string): { color: string; textShadow: string } {
+export function roleTextColor(color: string): { color: string } {
   const hex = roleColorToHex(color);
   return {
     color: `color-mix(in srgb, ${hex} 65%, white)`,
-    textShadow: `0 0 10px color-mix(in srgb, ${hex} 55%, transparent)`,
   };
 }
 

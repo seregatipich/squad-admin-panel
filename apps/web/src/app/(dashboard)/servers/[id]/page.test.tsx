@@ -18,7 +18,6 @@ vi.mock('@/components/AdminsCfgDriftBanner', () => ({
     return null;
   },
 }));
-vi.mock('@/components/BroadcastComposer', () => ({ BroadcastComposer: () => null }));
 const logConsoleProps: { current: { lines: unknown[]; live?: boolean } | null } = {
   current: null,
 };
@@ -487,17 +486,11 @@ describe('ServerDetailPage — панель чата', () => {
     expect(await screen.findByRole('region', { name: 'Чат сервера' })).toBeInTheDocument();
   });
 
-  it('offers the nickname ban in the chat only with Squad ban and mod:ban_perm', async () => {
-    stubServerFetch('stopped', {}, ['events:view', 'mod:ban_temp'], ['ban']);
-    await renderPage();
-    const tempOnly = await screen.findByRole('region', { name: 'Чат сервера' });
-    expect(tempOnly).toHaveAttribute('data-can-ban', 'false');
-    cleanup();
-
+  it('does not offer nickname ban in the live overview chat', async () => {
     stubServerFetch('stopped', {}, ['events:view', 'mod:ban_perm'], ['ban']);
     await renderPage();
-    const permanent = await screen.findByRole('region', { name: 'Чат сервера' });
-    expect(permanent).toHaveAttribute('data-can-ban', 'true');
+    const chat = await screen.findByRole('region', { name: 'Чат сервера' });
+    expect(chat).toHaveAttribute('data-can-ban', 'false');
   });
 });
 

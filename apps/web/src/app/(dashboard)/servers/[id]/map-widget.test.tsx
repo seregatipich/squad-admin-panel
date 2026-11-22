@@ -83,6 +83,13 @@ afterEach(() => {
 });
 
 describe('MapWidget', () => {
+  it('with showChrome=false hides the map card but keeps change dialogs', () => {
+    const actionsRef = { current: null as import('./map-widget').MapWidgetHandle | null };
+    render(<MapWidget serverId="srv-1" canChangeMap showChrome={false} actionsRef={actionsRef} />);
+    expect(screen.queryByRole('region', { name: 'Карта' })).not.toBeInTheDocument();
+    expect(actionsRef.current?.openChange).toEqual(expect.any(Function));
+  });
+
   it(
     'renders "По ротации" when there is no next layer, and hides action buttons without canChangeMap',
     async () => {

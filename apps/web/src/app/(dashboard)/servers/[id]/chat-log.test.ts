@@ -5,7 +5,10 @@ import {
   CHAT_LOG_CAP,
   channelMeta,
   chatHistoryPath,
+  type FeedItem,
+  feedItemId,
   formatChatTime,
+  historyToFeed,
   historyToMessages,
   isInChannel,
   mergeHistoryWithLive,
@@ -119,9 +122,9 @@ describe('chatHistoryPath', () => {
     expect(query.get('limit')).toBe('100');
   });
 
-  it('asks for the four live scopes, never broadcast or direct, when no channel is chosen', () => {
+  it('asks for the four live scopes and broadcast when no channel is chosen', () => {
     const query = new URL(chatHistoryPath(SERVER_A, null), 'http://x').searchParams;
-    expect(query.getAll('scope')).toEqual(['all', 'team', 'squad', 'admin']);
+    expect(query.getAll('scope')).toEqual(['all', 'team', 'squad', 'admin', 'broadcast']);
   });
 });
 
@@ -170,17 +173,68 @@ describe('historyToMessages', () => {
   });
 });
 
+describe('historyToFeed', () => {
+  const item = (id: number, scope: string, sentAt: string) => ({
+    id,
+    serverId: SERVER_A,
+    scope,
+    message: `m${id}`,
+    source: 'panel',
+    isFlagged: false,
+    teamId: null,
+    squadId: null,
+    sentAt,
+    player: { id: `p${id}`, nickname: `N${id}` },
+  });
+
+  it('turns a broadcast into an announcement and skips a direct message', () => {
+    const feed = historyToFeed([
+      item(5, 'all', '2026-07-01T10:05:00.000Z'),
+      item(4, 'direct', '2026-07-01T10:04:00.000Z'),
+      item(3, 'broadcast', '2026-07-01T10:03:00.000Z'),
+    ]);
+    expect(feed.map((row) => row.kind)).toEqual(['broadcast', 'chat']);
+    expect(feed[0]).toMatchObject({
+      kind: 'broadcast',
+      id: 'db:3',
+      author: 'N3',
+      message: 'm3',
+    });
+  });
+});
+
 describe('mergeHistoryWithLive', () => {
-  const at = (ts: string, id: string) => message({ id, ts });
+  const at = (ts: string, id: string): FeedItem => ({ kind: 'chat', message: message({ id, ts }) });
 
   it('appends only live lines newer than the history', () => {
     const history = [at('2026-07-01T10:01:00.000Z', 'h1'), at('2026-07-01T10:02:00.000Z', 'h2')];
     const live = [at('2026-07-01T10:02:00.000Z', 'l1'), at('2026-07-01T10:03:00.000Z', 'l2')];
-    expect(mergeHistoryWithLive(history, live).map((line) => line.id)).toEqual(['h1', 'h2', 'l2']);
+    expect(mergeHistoryWithLive(history, live).map(feedItemId)).toEqual(['h1', 'h2', 'l2']);
   });
 
   it('keeps every live line when the history is empty', () => {
     const live = [at('2026-07-01T10:03:00.000Z', 'l1')];
     expect(mergeHistoryWithLive([], live)).toBe(live);
+  });
+
+  it('keeps a local announcement newer than the archive and drops one the archive already covers', () => {
+    const history = [at('2026-07-01T10:02:00.000Z', 'h2')];
+    const live: FeedItem[] = [
+      {
+        kind: 'broadcast',
+        id: 'local:old',
+        ts: '2026-07-01T10:02:00.000Z',
+        author: 'Админ',
+        message: 'старое',
+      },
+      {
+        kind: 'broadcast',
+        id: 'local:new',
+        ts: '2026-07-01T10:03:00.000Z',
+        author: 'Админ',
+        message: 'рестарт',
+      },
+    ];
+    expect(mergeHistoryWithLive(history, live).map(feedItemId)).toEqual(['h2', 'local:new']);
   });
 });

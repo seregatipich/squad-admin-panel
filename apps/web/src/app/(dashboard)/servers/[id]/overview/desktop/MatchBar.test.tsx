@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useId } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(cleanup);
@@ -52,5 +53,30 @@ describe('MatchBar', () => {
     );
     expect(screen.queryByRole('button', { name: 'Сменить карту' })).not.toBeInTheDocument();
     expect(screen.getByText('нет связи')).toBeInTheDocument();
+  });
+
+  it('переводит фокус в поле объявления', async () => {
+    function Harness() {
+      const fieldId = useId();
+      return (
+        <>
+          <MatchBar
+            currentMap={null}
+            playerCount={1}
+            maxPlayers={100}
+            rconState="connected"
+            teams={[]}
+            canChangeMap={false}
+            canBroadcast
+            onChangeMap={() => undefined}
+            broadcastFieldId={fieldId}
+          />
+          <input id={fieldId} />
+        </>
+      );
+    }
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Объявление' }));
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
   });
 });

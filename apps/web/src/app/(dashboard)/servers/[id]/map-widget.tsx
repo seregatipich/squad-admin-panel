@@ -91,11 +91,14 @@ export const MapWidget = memo(function MapWidget({
   serverId,
   canChangeMap,
   actionsRef,
+  showChrome = true,
 }: {
   serverId: string;
   canChangeMap: boolean;
   /** Шапка матча вызывает смену карты, не монтируя второй виджет. */
   actionsRef?: RefObject<MapWidgetHandle | null>;
+  /** Без карточки «Карта»: остаются модальные окна смены слоя и ref для MatchBar. */
+  showChrome?: boolean;
 }) {
   // Изменения карты приходят по live-шине; опрос — резервный.
   const mapResource = useApiResource<MapResponse>(`/api/v1/servers/${serverId}/map`, {
@@ -227,89 +230,8 @@ export const MapWidget = memo(function MapWidget({
 
   const canSubmit = canSubmitLayer(pickerSelected, confirmDeprecated);
 
-  return (
-    <Card padding="none" as="section">
-      <CardHeader
-        title="Карта"
-        actions={
-          canChangeMap ? (
-            <>
-              <Button size="sm" onClick={() => openPicker('next')}>
-                Следующая
-              </Button>
-              <Button size="sm" onClick={() => openPicker('change')}>
-                Сменить сейчас
-              </Button>
-              <Button size="sm" onClick={() => setEndMatchConfirmOpen(true)}>
-                Завершить матч
-              </Button>
-            </>
-          ) : undefined
-        }
-      />
-
-      <CardBody className="space-y-3">
-        {err ? (
-          <InlineBanner
-            tone="crit"
-            title="Не удалось загрузить карту"
-            description={err}
-            action={
-              <Button size="sm" onClick={() => void load()}>
-                Повторить
-              </Button>
-            }
-          />
-        ) : null}
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <MapSlot label="Текущая карта">
-            {data?.current ? (
-              <>
-                <p className="mt-1 text-[17px] font-semibold text-ink">
-                  {describeMapSide(data.current).title}
-                </p>
-                <p className="mt-1 text-xs text-ink-3">{describeMapSide(data.current).detail}</p>
-                <p className="mt-1 text-xs text-ink-2">
-                  идёт {formatMatchElapsed(data.match_started_at, now)}
-                </p>
-              </>
-            ) : (
-              <p className="mt-1 text-[17px] font-semibold text-ink-3">—</p>
-            )}
-          </MapSlot>
-
-          <MapSlot label="Следующая карта">
-            {data?.next ? (
-              <>
-                <p className="mt-1 text-[17px] font-semibold text-ink">
-                  {describeMapSide(data.next).title}
-                </p>
-                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
-                  <span>{describeMapSide(data.next).detail}</span>
-                  {data.next.deprecated ? (
-                    <Badge tone="warn" size="sm">
-                      устаревший
-                    </Badge>
-                  ) : null}
-                </p>
-              </>
-            ) : (
-              <p className="mt-1 text-[17px] font-semibold text-ink-3">По ротации</p>
-            )}
-          </MapSlot>
-        </div>
-
-        {feedback ? (
-          <InlineBanner
-            tone={feedback.kind === 'ok' ? 'good' : 'crit'}
-            title={feedback.text}
-            onDismiss={() => setFeedback(null)}
-            dismissLabel="Скрыть сообщение"
-          />
-        ) : null}
-      </CardBody>
-
+  const dialogs = (
+    <>
       <Modal
         open={pickerMode !== null}
         onClose={closePicker}
@@ -324,8 +246,6 @@ export const MapWidget = memo(function MapWidget({
               disabled={!canSubmit}
               loading={busy}
               onClick={() => {
-                // Смена на ходу сбрасывает матч, поэтому она проходит через
-                // отдельный вопрос; постановка следующей карты — нет.
                 if (pickerMode === 'change') setChangeConfirmOpen(true);
                 else void submitPicker();
               }}
@@ -437,6 +357,109 @@ export const MapWidget = memo(function MapWidget({
         busy={busy}
         onConfirm={submitEndMatch}
       />
+    </>
+  );
+
+  if (!showChrome) {
+    return (
+      <div className="sr-only">
+        {feedback ? (
+          <InlineBanner
+            tone={feedback.kind === 'ok' ? 'good' : 'crit'}
+            title={feedback.text}
+            onDismiss={() => setFeedback(null)}
+            dismissLabel="Скрыть сообщение"
+          />
+        ) : null}
+        {dialogs}
+      </div>
+    );
+  }
+
+  return (
+    <Card padding="none" as="section">
+      <CardHeader
+        title="Карта"
+        actions={
+          canChangeMap ? (
+            <>
+              <Button size="sm" onClick={() => openPicker('next')}>
+                Следующая
+              </Button>
+              <Button size="sm" onClick={() => openPicker('change')}>
+                Сменить сейчас
+              </Button>
+              <Button size="sm" onClick={() => setEndMatchConfirmOpen(true)}>
+                Завершить матч
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
+
+      <CardBody className="space-y-3">
+        {err ? (
+          <InlineBanner
+            tone="crit"
+            title="Не удалось загрузить карту"
+            description={err}
+            action={
+              <Button size="sm" onClick={() => void load()}>
+                Повторить
+              </Button>
+            }
+          />
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <MapSlot label="Текущая карта">
+            {data?.current ? (
+              <>
+                <p className="mt-1 text-[17px] font-semibold text-ink">
+                  {describeMapSide(data.current).title}
+                </p>
+                <p className="mt-1 text-xs text-ink-3">{describeMapSide(data.current).detail}</p>
+                <p className="mt-1 text-xs text-ink-2">
+                  идёт {formatMatchElapsed(data.match_started_at, now)}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-[17px] font-semibold text-ink-3">—</p>
+            )}
+          </MapSlot>
+
+          <MapSlot label="Следующая карта">
+            {data?.next ? (
+              <>
+                <p className="mt-1 text-[17px] font-semibold text-ink">
+                  {describeMapSide(data.next).title}
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
+                  <span>{describeMapSide(data.next).detail}</span>
+                  {data.next.deprecated ? (
+                    <Badge tone="warn" size="sm">
+                      устаревший
+                    </Badge>
+                  ) : null}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-[17px] font-semibold text-ink-3">По ротации</p>
+            )}
+          </MapSlot>
+        </div>
+
+        {feedback ? (
+          <InlineBanner
+            tone={feedback.kind === 'ok' ? 'good' : 'crit'}
+            title={feedback.text}
+            onDismiss={() => setFeedback(null)}
+            dismissLabel="Скрыть сообщение"
+          />
+        ) : null}
+      </CardBody>
+
+      {dialogs}
     </Card>
   );
 });
