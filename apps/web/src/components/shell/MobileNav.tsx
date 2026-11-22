@@ -23,6 +23,7 @@ import { t } from '@/i18n/translate';
 import { openCommandPalette } from '@/lib/commandPalette';
 import { isNavHrefActive, type NavGroup, type NavItem, visibleNavGroups } from '@/lib/nav';
 import { serverIdFromPath } from '@/lib/shell-trail';
+import { useCachedResource } from '@/lib/use-polled-resource';
 import { useJournalsOpen } from './journals-open';
 import { useShellState } from './shell-state';
 
@@ -56,11 +57,23 @@ const ITEM =
  * Mobile bottom navigation (spec §3.3): Панель · Серверы · Игроки · Чат · Ещё. The open item is
  * accent with a 2px line on top; «Ещё» opens the full tree.
  */
+/** Заявки whitelist для точки на «Ещё» — раз в две минуты, не чаще. */
+const PENDING_POLL_MS = 120_000;
+
 export function BottomNav({ permissions }: { permissions: readonly string[] }) {
   const pathname = usePathname() ?? '';
   const { moreOpen, setMoreOpen } = useShellState();
   const quick = QUICK.filter((item) => !item.permission || permissions.includes(item.permission));
   const anyQuickActive = quick.some((item) => isNavHrefActive(pathname, item.href));
+  // Точка на «Ещё», пока есть необработанные заявки whitelist (§3.3); счётчик берётся из того же
+  // списка заявок, что и на странице whitelist, одной записью.
+  const pending = useCachedResource<{ total?: number }>(
+    permissions.includes('whitelist:view')
+      ? '/api/v1/whitelist/applications?status=pending&page=1&page_size=1'
+      : null,
+    { intervalMs: PENDING_POLL_MS },
+  );
+  const hasPending = (pending.data?.total ?? 0) > 0;
 
   return (
     <nav
@@ -95,8 +108,18 @@ export function BottomNav({ permissions }: { permissions: readonly string[] }) {
         {!anyQuickActive && !moreOpen && (
           <span aria-hidden className="absolute inset-x-4 top-0 h-0.5 rounded-b bg-accent" />
         )}
-        <MenuIcon aria-hidden className="size-5" />
+        <span className="relative">
+          <MenuIcon aria-hidden className="size-5" />
+          {hasPending ? (
+            <span
+              data-slot="more-dot"
+              aria-hidden
+              className="absolute -top-0.5 -right-1 size-2 rounded-full bg-accent ring-2 ring-sidebar"
+            />
+          ) : null}
+        </span>
         <span>{t('nav.more')}</span>
+        {hasPending ? <span className="sr-only">: есть заявки whitelist</span> : null}
       </button>
     </nav>
   );
