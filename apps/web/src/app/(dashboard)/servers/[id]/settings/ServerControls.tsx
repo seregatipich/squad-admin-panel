@@ -1,18 +1,11 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ForceStopDialog } from '@/components/ForceStopDialog';
+import { SettingRow, SettingsCard } from '@/components/templates';
 import { UpdateProgressModal } from '@/components/UpdateProgressModal';
-import {
-  AlertDialog,
-  Button,
-  ButtonLink,
-  ChevronDownIcon,
-  GroupedList,
-  IconButton,
-  InlineBanner,
-  Menu,
-} from '@/components/ui';
+import { AlertDialog, Button, ButtonLink, InlineBanner } from '@/components/ui';
 import { apiResult } from '@/lib/api';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -51,12 +44,23 @@ const POLL_INTERVAL_MS = 3000;
  *
  * @param serverId — uuid сервера.
  */
-export function ServerControls({ serverId }: { serverId: string }) {
+/**
+ * Управление процессом сервера и его «Опасная зона».
+ *
+ * @param dangerSlot Куда вывести «Опасную зону» — последний раздел страницы настроек (§1.2, §2.B).
+ *   Без него карточка идёт сразу под «Управлением».
+ */
+export function ServerControls({
+  serverId,
+  dangerSlot,
+}: {
+  serverId: string;
+  dangerSlot?: HTMLElement | null;
+}) {
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [acting, setActing] = useState<string | null>(null);
   const [forceStopOpen, setForceStopOpen] = useState(false);
-  const [dangerMenuOpen, setDangerMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmAction, setConfirmAction] = useState<'stop' | 'restart' | null>(null);
   const { can } = useServerPermissions();
@@ -160,102 +164,114 @@ export function ServerControls({ serverId }: { serverId: string }) {
     }
   }
 
+  const canForceStop = !external && can('server:stop');
+  const danger =
+    can('server:delete') || canForceStop ? (
+      <SettingsCard
+        danger
+        title="Опасная зона"
+        description="Действия, которые нельзя отменить или которые обрывают игру без предупреждения."
+      >
+        {canForceStop ? (
+          <SettingRow
+            label="Принудительная остановка"
+            description="Убить процесс без корректного завершения матча — когда обычный «Стоп» не помогает."
+          >
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!canStop || !!acting}
+              onClick={() => setForceStopOpen(true)}
+            >
+              Принудительная остановка
+            </Button>
+          </SettingRow>
+        ) : null}
+        {can('server:delete') ? (
+          <SettingRow
+            label="Удалить сервер"
+            description={external ? 'Сервер будет убран из панели' : 'Файлы на диске будут стёрты'}
+          >
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={!!acting}
+              onClick={() => setDeleteOpen(true)}
+            >
+              Удалить сервер…
+            </Button>
+          </SettingRow>
+        ) : null}
+      </SettingsCard>
+    ) : null;
+
   return (
     <div className="space-y-3">
       {(err ?? pollErr) ? <InlineBanner tone="crit" title={err ?? pollErr ?? ''} /> : null}
-      <GroupedList
+      <SettingsCard
         title="Управление"
-        footnote={
+        description={
           external
             ? 'Внешний сервер: запуск и остановка выполняются на его хосте, панель управляет им по RCON.'
-            : undefined
+            : 'Запуск, остановка, перезапуск и обновление игры.'
         }
       >
-        {/* Опасное действие отодвинуто в правый край и не соседствует с
-            «Рестартом»: промах мышью не должен стоить сервера. */}
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-          {external ? null : (
-            <div className="mr-auto flex flex-wrap items-center gap-2">
-              {needsInstall ? (
-                can('server:install') ? (
-                  <ButtonLink href={`/servers/new?retry=${serverId}`} variant="primary">
-                    {server.status === 'failed' ? 'Повторить установку' : 'Установить'}
-                  </ButtonLink>
-                ) : null
-              ) : can('server:start') ? (
-                <Button
-                  variant="primary"
-                  onClick={() => action('start')}
-                  disabled={!canStart || !!acting}
-                  loading={acting === 'start'}
-                >
-                  Старт
-                </Button>
-              ) : null}
-              {can('server:stop') ? (
-                <div className="flex items-center gap-1">
-                  <Button
-                    onClick={() => setConfirmAction('stop')}
-                    disabled={!canStop || !!acting}
-                    loading={acting === 'stop'}
-                  >
-                    Стоп
-                  </Button>
-                  <IconButton
-                    icon={<ChevronDownIcon />}
-                    label="Принудительная остановка"
-                    disabled={!canStop || !!acting}
-                    onClick={() => setForceStopOpen(true)}
-                  />
-                </div>
-              ) : null}
-              {can('server:restart') ? (
-                <Button
-                  onClick={() => setConfirmAction('restart')}
-                  disabled={!canStop || !!acting}
-                  loading={acting === 'restart'}
-                >
-                  Рестарт
-                </Button>
-              ) : null}
-              {can('server:update') &&
-              (server.status === 'stopped' || server.status === 'ready' || updateRunning) ? (
-                <Button
-                  onClick={() => void startUpdate()}
-                  disabled={acting !== null}
-                  title="Обновить Squad через SteamCMD"
-                >
-                  {acting === 'update'
-                    ? 'Запуск обновления...'
-                    : updateRunning
-                      ? 'Обновление... (открыть лог)'
-                      : 'Обновить Squad'}
-                </Button>
-              ) : null}
-            </div>
-          )}
-          {can('server:delete') ? (
-            <div className="ml-auto">
-              <Menu
-                trigger={{ label: 'Опасная зона' }}
-                open={dangerMenuOpen}
-                onOpenChange={setDangerMenuOpen}
-                align="end"
-                items={[
-                  {
-                    kind: 'action',
-                    label: 'Удалить сервер',
-                    hint: external ? 'Сервер будет убран из панели' : 'Файлы на диске будут стёрты',
-                    tone: 'destructive',
-                    disabled: !!acting,
-                    onSelect: () => setDeleteOpen(true),
-                  },
-                ]}
-              />
-            </div>
-          ) : null}
-        </div>
-      </GroupedList>
+        {external ? null : (
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            {needsInstall ? (
+              can('server:install') ? (
+                <ButtonLink href={`/servers/new?retry=${serverId}`} variant="primary">
+                  {server.status === 'failed' ? 'Повторить установку' : 'Установить'}
+                </ButtonLink>
+              ) : null
+            ) : can('server:start') ? (
+              <Button
+                variant="primary"
+                onClick={() => action('start')}
+                disabled={!canStart || !!acting}
+                loading={acting === 'start'}
+              >
+                Старт
+              </Button>
+            ) : null}
+            {can('server:stop') ? (
+              <Button
+                onClick={() => setConfirmAction('stop')}
+                disabled={!canStop || !!acting}
+                loading={acting === 'stop'}
+              >
+                Стоп
+              </Button>
+            ) : null}
+            {can('server:restart') ? (
+              <Button
+                onClick={() => setConfirmAction('restart')}
+                disabled={!canStop || !!acting}
+                loading={acting === 'restart'}
+              >
+                Рестарт
+              </Button>
+            ) : null}
+            {can('server:update') &&
+            (server.status === 'stopped' || server.status === 'ready' || updateRunning) ? (
+              <Button
+                onClick={() => void startUpdate()}
+                disabled={acting !== null}
+                title="Обновить Squad через SteamCMD"
+              >
+                {acting === 'update'
+                  ? 'Запуск обновления...'
+                  : updateRunning
+                    ? 'Обновление... (открыть лог)'
+                    : 'Обновить Squad'}
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </SettingsCard>
+      {/* «Опасная зона» — всегда последняя на странице (§1.2): страница даёт для неё место
+          в конце, а без места карточка остаётся здесь. */}
+      {danger ? (dangerSlot ? createPortal(danger, dangerSlot) : danger) : null}
 
       <UpdateProgressModal
         open={updateModalOpen}

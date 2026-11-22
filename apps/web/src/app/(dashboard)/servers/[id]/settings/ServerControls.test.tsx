@@ -276,8 +276,8 @@ describe('ServerControls', () => {
     );
     await renderControls();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Опасная зона/ }));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Удалить сервер/ }));
+    // «Опасная зона» — отдельная карточка (§1.2), удаление — её кнопкой.
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить сервер…' }));
 
     const confirm = await screen.findByRole('button', { name: 'Удалить сервер' });
     expect(confirm).toBeDisabled();
@@ -305,7 +305,7 @@ describe('ServerControls', () => {
     for (const name of ['Старт', 'Стоп', 'Рестарт', 'Обновить Squad']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole('button', { name: /Опасная зона/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Опасная зона' })).toBeInTheDocument();
   });
 
   it('renders nothing until the server has loaded', async () => {
@@ -315,7 +315,7 @@ describe('ServerControls', () => {
     );
     await renderControls();
 
-    expect(screen.queryByRole('button', { name: /Опасная зона/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Опасная зона' })).not.toBeInTheDocument();
   });
 
   // ForceStopDialog shows the rejection message, so it must name the API's reason, in Russian.
@@ -436,7 +436,7 @@ describe('ServerControls — подтверждение, права и уста�
     for (const name of ['Стоп', 'Рестарт', 'Обновить Squad', 'Принудительная остановка']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
-    expect(screen.queryByRole('button', { name: /Опасная зона/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Опасная зона' })).not.toBeInTheDocument();
   });
 
   it('offers a retry link instead of Start for a server whose install failed', async () => {
