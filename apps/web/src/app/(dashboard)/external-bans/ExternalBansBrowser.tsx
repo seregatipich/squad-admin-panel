@@ -339,7 +339,7 @@ export function ExternalBansBrowser() {
         </Card>
       )}
 
-      {!loading && rows.length > 0 ? (
+      {!loading && rows.length > 0 && (pageCount > 1 || page > 1) ? (
         <div className="flex justify-end">
           <Pagination
             page={page}
