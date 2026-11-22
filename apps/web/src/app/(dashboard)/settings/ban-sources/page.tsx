@@ -15,6 +15,7 @@ import {
   FieldRow,
   IconButton,
   InlineBanner,
+  Modal,
   PageContainer,
   PageHeader,
   SafeExternalLink,
@@ -135,6 +136,7 @@ export default function BanSourcesPage() {
     String(EMPTY_FORM.poll_interval_minutes),
   );
   const [creating, setCreating] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<BanSource | null>(null);
   const [pendingMassRevoke, setPendingMassRevoke] = useState<BanSource | null>(null);
@@ -189,6 +191,7 @@ export default function BanSourcesPage() {
       });
       setForm({ ...EMPTY_FORM });
       setPollIntervalInput(String(EMPTY_FORM.poll_interval_minutes));
+      setCreateOpen(false);
       await refresh();
     } catch (err) {
       setError(`Не удалось создать источник: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
@@ -268,14 +271,28 @@ export default function BanSourcesPage() {
     }
   }
 
+  function openCreate() {
+    setError(null);
+    setCreateOpen(true);
+  }
+
   return (
     <PageContainer width="wide">
       <PageHeader
         title="Источники банов"
         subtitle="Подписки на внешние банлисты сообществ. Синхронизация импортирует записи в общую сеть банов."
+        actions={
+          sources && me && canManage ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новый источник
+            </Button>
+          ) : undefined
+        }
       />
 
-      {error ? <RequestErrorBanner message={error} onRetry={() => void refresh()} /> : null}
+      {error && !createOpen ? (
+        <RequestErrorBanner message={error} onRetry={() => void refresh()} />
+      ) : null}
       {sources && me && !canManage ? (
         <InlineBanner
           tone="info"
@@ -288,270 +305,278 @@ export default function BanSourcesPage() {
         <Card>
           <Skeleton variant="card" count={3} label="Загрузка источников банов" />
         </Card>
+      ) : sources.length === 0 ? (
+        <Card padding="none">
+          <EmptyState
+            title="Источников пока нет"
+            description={
+              canManage
+                ? 'Подпишитесь на внешний банлист кнопкой «Новый источник» — записи начнут импортироваться по расписанию.'
+                : 'Подписки на внешние банлисты добавляет администратор с правом на источники банов.'
+            }
+          />
+        </Card>
       ) : (
-        <>
-          {canManage ? (
-            <Card padding="none">
-              <CardHeader title="Добавить источник" />
-              <form onSubmit={createSource}>
-                <CardBody className="space-y-3">
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <FieldRow label="Имя" htmlFor={`${formId}-name`}>
-                      <TextInput
-                        id={`${formId}-name`}
-                        type="text"
-                        value={form.name}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, name: event.target.value }))
-                        }
-                        placeholder="Ру-Баны (collabans)"
-                      />
-                    </FieldRow>
-                    <FieldRow label="URL банлиста" htmlFor={`${formId}-url`}>
-                      <TextInput
-                        id={`${formId}-url`}
-                        type="url"
-                        value={form.url}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, url: event.target.value }))
-                        }
-                        placeholder="https://example.com/bans.cfg"
-                      />
-                    </FieldRow>
-                    <FieldRow label="Формат" htmlFor={`${formId}-format`}>
-                      <Select
-                        id={`${formId}-format`}
-                        value={form.format}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, format: event.target.value }))
-                        }
-                      >
-                        {FORMAT_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow label="Уровень доверия" htmlFor={`${formId}-trust`}>
-                      <Select
-                        id={`${formId}-trust`}
-                        value={form.trust_level}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, trust_level: event.target.value }))
-                        }
-                      >
-                        {TRUST_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow label="Discord (необязательно)" htmlFor={`${formId}-discord`}>
-                      <TextInput
-                        id={`${formId}-discord`}
-                        type="url"
-                        value={form.discord_url}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, discord_url: event.target.value }))
-                        }
-                        placeholder="https://discord.gg/…"
-                      />
-                    </FieldRow>
-                    <FieldRow label="Действие при совпадении" htmlFor={`${formId}-on-match`}>
-                      <Select
-                        id={`${formId}-on-match`}
-                        value={form.on_match}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, on_match: event.target.value }))
-                        }
-                      >
-                        {ON_MATCH_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow
-                      label="Интервал опроса (мин)"
-                      htmlFor={`${formId}-interval`}
-                      hint="Не чаще одного раза в 15 минут."
+        sources.map((source) => (
+          <Card key={source.id} padding="none" as="section">
+            <CardHeader
+              title={source.name}
+              actions={
+                canManage ? (
+                  <>
+                    <Button
+                      size="sm"
+                      loading={busyId === source.id}
+                      onClick={() => void syncNow(source)}
                     >
-                      <TextInput
-                        id={`${formId}-interval`}
-                        type="number"
-                        min={15}
-                        value={pollIntervalInput}
-                        onChange={(event) => setPollIntervalInput(event.target.value)}
-                        onBlur={() =>
-                          setPollIntervalInput(String(clampPollIntervalMinutes(pollIntervalInput)))
-                        }
-                      />
-                    </FieldRow>
-                  </div>
-                  <FieldRow
-                    label="Auth-заголовок"
-                    htmlFor={`${formId}-auth`}
-                    hint="Секрет: хранится зашифрованным и больше не отображается."
-                  >
-                    <TextInput
-                      id={`${formId}-auth`}
-                      type="password"
-                      value={form.auth_header}
-                      onChange={(event) =>
-                        setForm((prev) => ({ ...prev, auth_header: event.target.value }))
-                      }
-                      placeholder="Bearer …"
-                      autoComplete="new-password"
+                      Синхронизировать
+                    </Button>
+                    <IconButton
+                      icon={<TrashIcon />}
+                      label={`Удалить источник ${source.name}`}
+                      tone="destructive"
+                      disabled={busyId === source.id}
+                      onClick={() => setPendingDelete(source)}
                     />
-                  </FieldRow>
-                </CardBody>
-                <CardFooter>
-                  <Button type="submit" variant="primary" loading={creating}>
-                    Добавить источник
-                  </Button>
-                </CardFooter>
-              </form>
-            </Card>
-          ) : null}
+                  </>
+                ) : null
+              }
+            />
+            <CardBody className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={TRUST_TONE[source.trust_level] ?? 'accent'}>
+                  Доверие: {trustLabel(source.trust_level)}
+                </Badge>
+                <Badge>{formatLabel(source.format)}</Badge>
+                <Badge>
+                  {ON_MATCH_OPTIONS.find((option) => option.value === source.on_match)?.label ??
+                    source.on_match}
+                </Badge>
+                {source.has_auth_header ? (
+                  <Badge title="Настроен приватный auth-заголовок">Auth-заголовок</Badge>
+                ) : null}
+              </div>
 
-          {sources.length === 0 ? (
-            <Card padding="none">
-              <EmptyState
-                title="Источников пока нет"
-                description="Подпишитесь на внешний банлист — записи начнут импортироваться по расписанию."
-              />
-            </Card>
-          ) : (
-            sources.map((source) => (
-              <Card key={source.id} padding="none" as="section">
-                <CardHeader
-                  title={source.name}
-                  actions={
-                    canManage ? (
-                      <>
-                        <Button
-                          size="sm"
-                          loading={busyId === source.id}
-                          onClick={() => void syncNow(source)}
-                        >
-                          Синхронизировать
-                        </Button>
-                        <IconButton
-                          icon={<TrashIcon />}
-                          label={`Удалить источник ${source.name}`}
-                          tone="destructive"
-                          disabled={busyId === source.id}
-                          onClick={() => setPendingDelete(source)}
-                        />
-                      </>
-                    ) : null
+              <p className="break-all font-mono text-xs text-ink-3">{source.url}</p>
+
+              {source.discord_url ? (
+                <SafeExternalLink
+                  href={source.discord_url}
+                  className="inline-block text-xs text-accent no-underline hover:brightness-110"
+                >
+                  Discord сообщества
+                </SafeExternalLink>
+              ) : null}
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <SourceStat
+                  label="Записей"
+                  value={<span className="tabular-nums">{source.record_count}</span>}
+                />
+                <SourceStat
+                  label="Интервал"
+                  value={<span className="tabular-nums">{source.poll_interval_minutes} мин</span>}
+                />
+                <SourceStat
+                  label="Последняя синхронизация"
+                  value={formatDateOrDash(source.last_sync_at, 'никогда')}
+                />
+                <SourceStat
+                  label="Состояние"
+                  value={
+                    source.last_sync_status === 'error' ? (
+                      <Badge tone="crit">ошибка</Badge>
+                    ) : source.last_sync_status === 'ok' ? (
+                      <Badge tone="good">успешно</Badge>
+                    ) : (
+                      <span className="text-ink-3">—</span>
+                    )
                   }
                 />
-                <CardBody className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={TRUST_TONE[source.trust_level] ?? 'accent'}>
-                      Доверие: {trustLabel(source.trust_level)}
-                    </Badge>
-                    <Badge>{formatLabel(source.format)}</Badge>
-                    <Badge>
-                      {ON_MATCH_OPTIONS.find((option) => option.value === source.on_match)?.label ??
-                        source.on_match}
-                    </Badge>
-                    {source.has_auth_header ? (
-                      <Badge title="Настроен приватный auth-заголовок">Auth-заголовок</Badge>
-                    ) : null}
-                  </div>
+              </div>
 
-                  <p className="break-all font-mono text-xs text-ink-3">{source.url}</p>
-
-                  {source.discord_url ? (
-                    <SafeExternalLink
-                      href={source.discord_url}
-                      className="inline-block text-xs text-accent no-underline hover:brightness-110"
-                    >
-                      Discord сообщества
-                    </SafeExternalLink>
-                  ) : null}
-
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <SourceStat
-                      label="Записей"
-                      value={<span className="tabular-nums">{source.record_count}</span>}
-                    />
-                    <SourceStat
-                      label="Интервал"
-                      value={
-                        <span className="tabular-nums">{source.poll_interval_minutes} мин</span>
-                      }
-                    />
-                    <SourceStat
-                      label="Последняя синхронизация"
-                      value={formatDateOrDash(source.last_sync_at, 'никогда')}
-                    />
-                    <SourceStat
-                      label="Состояние"
-                      value={
-                        source.last_sync_status === 'error' ? (
-                          <Badge tone="crit">ошибка</Badge>
-                        ) : source.last_sync_status === 'ok' ? (
-                          <Badge tone="good">успешно</Badge>
-                        ) : (
-                          <span className="text-ink-3">—</span>
-                        )
-                      }
-                    />
-                  </div>
-
-                  {source.last_sync_status === 'error' && source.last_sync_error ? (
-                    <InlineBanner
-                      tone="crit"
-                      title="Последняя синхронизация не удалась"
-                      description={
-                        <span className="break-all font-mono">{source.last_sync_error}</span>
-                      }
-                    />
-                  ) : null}
-                </CardBody>
-                <CardFooter>
-                  <span className="mr-auto text-xs text-ink-3">
-                    {source.enabled ? 'Активен — опрашивается по расписанию' : 'Выключен'}
-                  </span>
-                  <Switch
-                    label={`Включить источник ${source.name}`}
-                    checked={source.enabled}
-                    disabled={!canManage || busyId === source.id}
-                    onChange={(next) => void setSourceEnabled(source, next)}
-                  />
-                </CardFooter>
-                <CardFooter>
-                  <span
-                    id={`${formId}-mass-revoke-${source.id}`}
-                    className="mr-auto text-xs text-ink-3"
-                  >
-                    {allowsMassRevoke(source)
-                      ? 'Разрешено массовое снятие банов: синхронизация применит даже сильно сократившийся или пустой список.'
-                      : 'Синхронизация, которая сняла бы не менее 50 банов и больше половины активных (или пустой список), отклоняется как сбой источника.'}
-                  </span>
-                  <Switch
-                    label={`Разрешить массовое снятие банов для источника ${source.name}`}
-                    describedBy={`${formId}-mass-revoke-${source.id}`}
-                    checked={allowsMassRevoke(source)}
-                    disabled={!canManage || busyId === source.id}
-                    onChange={(next) =>
-                      next ? setPendingMassRevoke(source) : void setMassRevokeAllowed(source, false)
-                    }
-                  />
-                </CardFooter>
-              </Card>
-            ))
-          )}
-        </>
+              {source.last_sync_status === 'error' && source.last_sync_error ? (
+                <InlineBanner
+                  tone="crit"
+                  title="Последняя синхронизация не удалась"
+                  description={
+                    <span className="break-all font-mono">{source.last_sync_error}</span>
+                  }
+                />
+              ) : null}
+            </CardBody>
+            <CardFooter>
+              <span className="mr-auto text-xs text-ink-3">
+                {source.enabled ? 'Активен — опрашивается по расписанию' : 'Выключен'}
+              </span>
+              <Switch
+                label={`Включить источник ${source.name}`}
+                checked={source.enabled}
+                disabled={!canManage || busyId === source.id}
+                onChange={(next) => void setSourceEnabled(source, next)}
+              />
+            </CardFooter>
+            <CardFooter>
+              <span
+                id={`${formId}-mass-revoke-${source.id}`}
+                className="mr-auto text-xs text-ink-3"
+              >
+                {allowsMassRevoke(source)
+                  ? 'Разрешено массовое снятие банов: синхронизация применит даже сильно сократившийся или пустой список.'
+                  : 'Синхронизация, которая сняла бы не менее 50 банов и больше половины активных (или пустой список), отклоняется как сбой источника.'}
+              </span>
+              <Switch
+                label={`Разрешить массовое снятие банов для источника ${source.name}`}
+                describedBy={`${formId}-mass-revoke-${source.id}`}
+                checked={allowsMassRevoke(source)}
+                disabled={!canManage || busyId === source.id}
+                onChange={(next) =>
+                  next ? setPendingMassRevoke(source) : void setMassRevokeAllowed(source, false)
+                }
+              />
+            </CardFooter>
+          </Card>
+        ))
       )}
 
       <PublicationSection />
+
+      {sources && me && canManage ? (
+        <Modal
+          open={createOpen}
+          onClose={() => {
+            if (!creating) setCreateOpen(false);
+          }}
+          title="Новый источник банов"
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть"
+          footer={
+            <>
+              <Button onClick={() => setCreateOpen(false)} disabled={creating}>
+                Отмена
+              </Button>
+              <Button type="submit" form={`${formId}-create`} variant="primary" loading={creating}>
+                Добавить источник
+              </Button>
+            </>
+          }
+        >
+          {createOpen ? (
+            <form id={`${formId}-create`} onSubmit={createSource} className="space-y-3">
+              {error ? <InlineBanner tone="crit" title={error} /> : null}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <FieldRow label="Имя" htmlFor={`${formId}-name`}>
+                  <TextInput
+                    id={`${formId}-name`}
+                    type="text"
+                    value={form.name}
+                    onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+                    placeholder="Ру-Баны (collabans)"
+                  />
+                </FieldRow>
+                <FieldRow label="URL банлиста" htmlFor={`${formId}-url`}>
+                  <TextInput
+                    id={`${formId}-url`}
+                    type="url"
+                    value={form.url}
+                    onChange={(event) => setForm((prev) => ({ ...prev, url: event.target.value }))}
+                    placeholder="https://example.com/bans.cfg"
+                  />
+                </FieldRow>
+                <FieldRow label="Формат" htmlFor={`${formId}-format`}>
+                  <Select
+                    id={`${formId}-format`}
+                    value={form.format}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, format: event.target.value }))
+                    }
+                  >
+                    {FORMAT_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+                <FieldRow label="Уровень доверия" htmlFor={`${formId}-trust`}>
+                  <Select
+                    id={`${formId}-trust`}
+                    value={form.trust_level}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, trust_level: event.target.value }))
+                    }
+                  >
+                    {TRUST_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+                <FieldRow label="Discord (необязательно)" htmlFor={`${formId}-discord`}>
+                  <TextInput
+                    id={`${formId}-discord`}
+                    type="url"
+                    value={form.discord_url}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, discord_url: event.target.value }))
+                    }
+                    placeholder="https://discord.gg/…"
+                  />
+                </FieldRow>
+                <FieldRow label="Действие при совпадении" htmlFor={`${formId}-on-match`}>
+                  <Select
+                    id={`${formId}-on-match`}
+                    value={form.on_match}
+                    onChange={(event) =>
+                      setForm((prev) => ({ ...prev, on_match: event.target.value }))
+                    }
+                  >
+                    {ON_MATCH_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+                <FieldRow
+                  label="Интервал опроса (мин)"
+                  htmlFor={`${formId}-interval`}
+                  hint="Не чаще одного раза в 15 минут."
+                >
+                  <TextInput
+                    id={`${formId}-interval`}
+                    type="number"
+                    min={15}
+                    value={pollIntervalInput}
+                    onChange={(event) => setPollIntervalInput(event.target.value)}
+                    onBlur={() =>
+                      setPollIntervalInput(String(clampPollIntervalMinutes(pollIntervalInput)))
+                    }
+                  />
+                </FieldRow>
+              </div>
+              <FieldRow
+                label="Auth-заголовок"
+                htmlFor={`${formId}-auth`}
+                hint="Секрет: хранится зашифрованным и больше не отображается."
+              >
+                <TextInput
+                  id={`${formId}-auth`}
+                  type="password"
+                  value={form.auth_header}
+                  onChange={(event) =>
+                    setForm((prev) => ({ ...prev, auth_header: event.target.value }))
+                  }
+                  placeholder="Bearer …"
+                  autoComplete="new-password"
+                />
+              </FieldRow>
+            </form>
+          ) : null}
+        </Modal>
+      ) : null}
 
       <AlertDialog
         open={pendingMassRevoke !== null}

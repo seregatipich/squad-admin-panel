@@ -97,6 +97,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Создание — в диалоге «Новый источник» (§2.G): открыть его перед заполнением формы. */
+function openCreateForm() {
+  fireEvent.click(screen.getByRole('button', { name: 'Новый источник' }));
+}
+
 describe('BanSourcesPage', () => {
   it(
     'renders the community Discord link only for http(s) URLs',
@@ -223,6 +228,7 @@ describe('BanSourcesPage', () => {
       vi.stubGlobal('fetch', fn);
       render(<BanSourcesPage />);
       await screen.findByRole('heading', { name: 'Ру-Баны' });
+      openCreateForm();
 
       const input = screen.getByLabelText('Интервал опроса (мин)') as HTMLInputElement;
       fireEvent.change(input, { target: { value: '' } });
@@ -240,6 +246,7 @@ describe('BanSourcesPage', () => {
       vi.stubGlobal('fetch', fn);
       render(<BanSourcesPage />);
       await screen.findByRole('heading', { name: 'Ру-Баны' });
+      openCreateForm();
 
       const interval = screen.getByLabelText('Интервал опроса (мин)') as HTMLInputElement;
       fireEvent.change(interval, { target: { value: '5' } });
@@ -274,6 +281,7 @@ describe('BanSourcesPage', () => {
       vi.stubGlobal('fetch', fn);
       render(<BanSourcesPage />);
       await screen.findByRole('heading', { name: 'Ру-Баны' });
+      openCreateForm();
 
       fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Новый источник' } });
       fireEvent.change(screen.getByLabelText('URL банлиста'), {
