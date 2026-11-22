@@ -354,7 +354,7 @@ function TogglePill({
   return (
     <label
       title={title}
-      className={`inline-flex h-8 shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-ctl border px-2.5 text-xs transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-accent pointer-coarse:h-10 ${
+      className={`relative inline-flex h-8 shrink-0 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-ctl border px-2.5 text-xs transition-colors duration-150 has-focus-visible:outline-2 has-focus-visible:outline-accent pointer-coarse:h-10 ${
         checked
           ? 'border-accent/40 bg-accent/10 text-ink'
           : 'border-line bg-surface text-ink-2 hover:border-ink-3 hover:text-ink'
@@ -412,7 +412,12 @@ function ChannelToggles({
   onChange: (scopes: ChatScope[]) => void;
 }) {
   return (
-    <fieldset className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto">
+    // `relative` обязателен: скрытые `sr-only` чекбоксы пилюль позиционируются абсолютно, и без
+    // него их ближайший позиционированный предок — вне ряда, поэтому прокрученные за край каналы
+    // раздували страницу на телефоне до 668px (ревью пакета 3, B1). Ряд длиннее экрана
+    // прокручивается внутри себя и затухает у правого края (§1.7); паддинг справа даёт докрутить
+    // последний канал из-под затухания.
+    <fieldset className="relative flex min-w-0 max-w-full items-center gap-1 overflow-x-auto max-sm:pr-8 max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] max-sm:[-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)]">
       <legend className="sr-only">Каналы</legend>
       <TogglePill
         label="Все каналы"
