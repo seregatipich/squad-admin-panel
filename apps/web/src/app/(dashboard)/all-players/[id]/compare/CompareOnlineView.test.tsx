@@ -175,6 +175,36 @@ describe('CompareOnlineView', () => {
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_A} />);
 
     expect(screen.getByText('Второй игрок не выбран')).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    // The empty screen now loads «Часто играет с» suggestions; no compare request goes out.
+    expect(
+      fetchMock.mock.calls.some((call: unknown[]) => String(call[0]).includes('compare-online')),
+    ).toBe(false);
+  });
+
+  it('offers frequent co-players as quick picks while no second player is chosen', async () => {
+    const fetchMock = vi.fn((url: string) => {
+      if (url.includes('/coplay')) {
+        return Promise.resolve(
+          json({
+            partners: [
+              {
+                player_id: PLAYER_B,
+                player_name: 'PlayerB',
+                overlap_seconds: 7200,
+                shared_session_count: 6,
+              },
+            ],
+          }),
+        );
+      }
+      return Promise.resolve(json(compareBody(PLAYER_B, 'PlayerB')));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CompareOnlineView playerId={PLAYER_A} />);
+
+    expect(await screen.findByRole('link', { name: 'PlayerB' })).toHaveAttribute(
+      'href',
+      `/all-players/${PLAYER_A}/compare?other=${PLAYER_B}`,
+    );
   });
 });

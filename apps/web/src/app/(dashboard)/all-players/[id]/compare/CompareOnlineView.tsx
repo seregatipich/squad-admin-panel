@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { type PickedPlayer, PlayerSearchSelect } from '@/components/PlayerSearchSelect';
 import {
@@ -17,7 +18,8 @@ import {
 import { ApiError, apiResult } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
 import { describeLoadError } from '@/lib/load-error';
-import { usePolledResource } from '@/lib/use-polled-resource';
+import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
+import { type CoplayPartner, coplayUrl, parseCoplayPartners } from '../coplay';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
 import { SteamFriendCheck } from '../SteamFriendCheck';
 import {
@@ -40,6 +42,9 @@ const LEGEND = [
   { color: '#c99a3e', label: 'Игрок B' },
   { color: '#5fa377', label: 'Совместно' },
 ];
+
+/** Сколько «частых соигроков» предлагать быстрыми вариантами на пустом экране (§2.C). */
+const QUICK_PARTNERS = 3;
 
 const SELF_COMPARE_TEXT = 'Нельзя сравнивать игрока с самим собой.';
 
@@ -102,6 +107,11 @@ export function CompareOnlineView({
     }
     return body;
   });
+  // Пока второй игрок не выбран — те же «Часто играет с», что в профиле, как быстрые варианты.
+  const partners = useApiResource<CoplayPartner[]>(other ? null : coplayUrl(playerId), {
+    parse: parseCoplayPartners,
+  });
+  const quickPartners = (partners.data ?? []).slice(0, QUICK_PARTNERS);
   // A 401/403 hides the whole block, like the other player-card sections.
   const hidden = loadError instanceof ApiError;
   const error =
@@ -136,7 +146,11 @@ export function CompareOnlineView({
   return (
     <Card padding="none" as="section">
       <CardHeader
-        title="Второй игрок"
+        title={
+          data
+            ? `${data.players[0].canonical_name} и ${data.players[1].canonical_name}`
+            : 'Второй игрок'
+        }
         actions={
           data && grid ? (
             <>
@@ -183,6 +197,34 @@ export function CompareOnlineView({
           <EmptyState
             title="Второй игрок не выбран"
             description="Выберите второго игрока, чтобы сравнить онлайн."
+            action={
+              quickPartners.length > 0 ? (
+                <div className="flex flex-col items-center gap-2">
+                  <span className="text-xs text-ink-3">Часто играет с</span>
+                  <ul className="flex flex-wrap justify-center gap-2">
+                    {quickPartners.map((partner) => (
+                      <li key={partner.player_id}>
+                        <Link
+                          href={`/all-players/${playerId}/compare?other=${encodeURIComponent(partner.player_id)}`}
+                          onClick={(event) => {
+                            // Тот же экран: выбираем на месте, адрес обновит переход по ссылке.
+                            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+                            setPickError(null);
+                            setOther({
+                              id: partner.player_id,
+                              canonical_name: partner.player_name ?? 'Без имени',
+                            });
+                          }}
+                          className="inline-flex h-7 items-center rounded-ctl border border-line px-2.5 text-xs text-ink no-underline hover:bg-raised pointer-coarse:h-10"
+                        >
+                          {partner.player_name ?? 'Без имени'}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : undefined
+            }
           />
         ) : error ? (
           <InlineBanner

@@ -3,6 +3,7 @@
 import { use } from 'react';
 
 import { InlineBanner, PageContainer, PageHeader } from '@/components/ui';
+import { useDetailCrumb } from '@/lib/detail-crumb';
 import { isUuid } from '@/lib/uuid';
 import { CompareOnlineView } from './CompareOnlineView';
 
@@ -22,6 +23,9 @@ export default function ComparePlayerOnlinePage({
     requestedOther && isUuid(requestedOther) && requestedOther !== playerId
       ? requestedOther
       : undefined;
+
+  // Крошка «Игроки / Сравнение» вместо одной «Игроки» (§2.C).
+  useDetailCrumb(`/all-players/${playerId}/compare`, 'Сравнение');
 
   if (!isUuid(playerId)) {
     return (
