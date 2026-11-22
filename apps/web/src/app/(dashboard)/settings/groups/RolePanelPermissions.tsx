@@ -10,6 +10,7 @@ import {
   type PermissionRequirement,
 } from '@squad/shared-config/permissions';
 import { Checkbox, GroupedList, GroupedRow, Switch, WarningIcon } from '@/components/ui';
+import { permissionLabel } from './permission-labels';
 
 const CATEGORY_LABEL: Record<PermissionCategory, string> = {
   servers: 'Серверы',
@@ -143,7 +144,7 @@ export function RolePanelPermissions({
                         onChange={() => toggleKey(permission.key)}
                         label={
                           <span className="inline-flex flex-wrap items-center gap-1">
-                            <span>{permission.label}</span>
+                            <span>{permissionLabel(permission)}</span>
                             {permission.dangerous ? (
                               <span className="inline-flex text-warn" title="Опасное право">
                                 <WarningIcon className="size-3.5" />

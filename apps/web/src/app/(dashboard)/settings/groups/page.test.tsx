@@ -999,7 +999,7 @@ describe('explicit panel permissions (#205)', () => {
     });
     render(<GroupsPage />);
 
-    const events = await screen.findByRole('checkbox', { name: /Game events log/ });
+    const events = await screen.findByRole('checkbox', { name: /Журнал игровых событий/ });
     expect(screen.getByRole('checkbox', { name: /Список игроков, ник, SteamID/ })).toBeChecked();
     fakeAutosaveClock();
     fireEvent.click(events);
@@ -1014,7 +1014,7 @@ describe('explicit panel permissions (#205)', () => {
     stubFetch({ roles: [intern({ explicit_permissions: true })] });
     render(<GroupsPage />);
 
-    const kick = await screen.findByRole('checkbox', { name: /Kick/ });
+    const kick = await screen.findByRole('checkbox', { name: /Кикать игроков/ });
     expect(kick).toBeDisabled();
     expect(
       within(kick.closest('li') as HTMLElement).getByText(/нужно: Squad kick/),
@@ -1050,7 +1050,7 @@ describe('explicit panel permissions (#205)', () => {
     });
     render(<GroupsPage />);
 
-    expect(await screen.findByRole('checkbox', { name: /Kick/ })).toBeEnabled();
+    expect(await screen.findByRole('checkbox', { name: /Кикать игроков/ })).toBeEnabled();
   });
 
   it('disables the mode without panel access', async () => {
