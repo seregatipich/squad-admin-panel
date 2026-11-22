@@ -73,13 +73,13 @@ describe('EventList', () => {
     expect(onResetFilters).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the short event id, the actor and the server slug', () => {
+  it('shows the short event id, the actor and the server name', () => {
     renderList();
 
     // §2.D: идентификатор ушёл из колонки в подсказку бейджа типа.
     expect(screen.getByTitle(/^ID события 11111111/)).toBeInTheDocument();
     expect(screen.getByText('Рэмбо')).toBeInTheDocument();
-    expect(screen.getByText('alpha')).toBeInTheDocument();
+    expect(screen.getByText('Альфа сервер')).toBeInTheDocument();
   });
 
   it('shows a dash for an event without an actor', () => {
@@ -103,7 +103,7 @@ describe('EventList', () => {
     renderList({ showServer: false });
 
     expect(screen.queryByRole('columnheader', { name: 'Сервер' })).not.toBeInTheDocument();
-    expect(screen.queryByText('alpha')).not.toBeInTheDocument();
+    expect(screen.queryByText('Альфа сервер')).not.toBeInTheDocument();
   });
 
   it('opens the envelope of the clicked event', () => {

@@ -113,7 +113,11 @@ export function EventList({
                 </span>
               ) : null}
             </div>
-            {showServer ? <div className="text-xs text-ink-3">{shortServerName(event)}</div> : null}
+            {showServer ? (
+              <div className="text-xs text-ink-3">
+                {event.server_name ?? shortServerName(event)}
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>
@@ -158,7 +162,14 @@ export function EventList({
                 {kindLabel(event.kind)}
               </Badge>
             </Td>
-            {showServer ? <Td className="text-ink-2">{shortServerName(event)}</Td> : null}
+            {showServer ? (
+              // §2.E: имя сервера, а не слаг; слаг — в подсказке.
+              <Td className="text-ink-2">
+                <span title={event.server_slug ?? undefined}>
+                  {event.server_name ?? shortServerName(event)}
+                </span>
+              </Td>
+            ) : null}
             {showActor ? (
               <Td truncate className="text-ink-2">
                 {event.actor_nickname ?? '—'}
