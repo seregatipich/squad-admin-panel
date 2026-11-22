@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import { ListCard, ResponsiveList, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -253,56 +254,116 @@ export default function RemoteListsPage() {
                 description="Создайте ссылку кнопкой «Новая ссылка» и вставьте её в конфиг сервера."
               />
             ) : (
-              <Table ariaLabel="Токены списков">
-                <TableHead>
-                  <tr>
-                    <Th>Список</Th>
-                    <Th>Подпись</Th>
-                    <Th>Сервер</Th>
-                    <Th>Создан</Th>
-                    <Th>Последний запрос</Th>
-                    <Th>Статус</Th>
-                    <Th align="right" width="8rem">
-                      Действие
-                    </Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {tokens.map((token) => (
-                    <TableRow key={token.id} interactive>
-                      <Td>
-                        <Badge size="sm">{KIND_INFO[token.kind].label}</Badge>
-                      </Td>
-                      <Td>{token.label}</Td>
-                      <Td className="text-xs text-ink-3">
-                        {token.server_id ? (token.server_name ?? token.server_id) : 'все серверы'}
-                      </Td>
-                      <Td className="text-xs text-ink-3">{formatDateOrDash(token.created_at)}</Td>
-                      <Td className="text-xs text-ink-3">
-                        {formatDateOrDash(token.last_fetched_at, 'не запрашивался')}
-                      </Td>
-                      <Td>
-                        {token.revoked_at ? (
-                          <Badge tone="crit" size="sm">
-                            отозван
-                          </Badge>
-                        ) : (
-                          <Badge tone="good" size="sm">
-                            активен
-                          </Badge>
-                        )}
-                      </Td>
-                      <Td align="right">
-                        {token.revoked_at ? null : (
-                          <Button size="sm" onClick={() => setPendingRevoke(token)}>
-                            Отозвать
-                          </Button>
-                        )}
-                      </Td>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              // На телефоне — карточки (§1.3, ревью П5 W6): список, подпись, сервер и статус сразу
+              // видны, «Отозвать…» — красным пунктом в «⋯».
+              <ResponsiveList
+                label="Токены списков"
+                framed={false}
+                items={tokens}
+                getKey={(token) => token.id}
+                renderCard={(token) => (
+                  <ListCard
+                    title={token.label}
+                    status={
+                      token.revoked_at ? (
+                        <Badge tone="crit" size="sm">
+                          отозван
+                        </Badge>
+                      ) : (
+                        <Badge tone="good" size="sm">
+                          активен
+                        </Badge>
+                      )
+                    }
+                    subtitle={
+                      <span className="text-xs text-ink-3">
+                        {`${KIND_INFO[token.kind].label} · ${
+                          token.server_id ? (token.server_name ?? token.server_id) : 'все серверы'
+                        }`}
+                      </span>
+                    }
+                    meta={
+                      <span>{`запрос: ${formatDateOrDash(token.last_fetched_at, 'не запрашивался')}`}</span>
+                    }
+                    actions={
+                      token.revoked_at ? undefined : (
+                        <RowActions
+                          label={`Действия: ${token.label}`}
+                          title={token.label}
+                          cancelLabel="Отмена"
+                          actions={[
+                            {
+                              label: 'Отозвать…',
+                              destructive: true,
+                              onSelect: () => setPendingRevoke(token),
+                            },
+                          ]}
+                        />
+                      )
+                    }
+                  />
+                )}
+                table={
+                  <Table ariaLabel="Токены списков">
+                    <TableHead>
+                      <tr>
+                        <Th>Список</Th>
+                        <Th>Подпись</Th>
+                        <Th>Сервер</Th>
+                        <Th>Создан</Th>
+                        <Th>Последний запрос</Th>
+                        <Th>Статус</Th>
+                        <Th align="right" width="8rem">
+                          Действие
+                        </Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {tokens.map((token) => (
+                        <TableRow key={token.id} interactive>
+                          <Td>
+                            <Badge size="sm">{KIND_INFO[token.kind].label}</Badge>
+                          </Td>
+                          <Td>{token.label}</Td>
+                          <Td className="text-xs text-ink-3">
+                            {token.server_id
+                              ? (token.server_name ?? token.server_id)
+                              : 'все серверы'}
+                          </Td>
+                          <Td className="text-xs text-ink-3">
+                            {formatDateOrDash(token.created_at)}
+                          </Td>
+                          <Td className="text-xs text-ink-3">
+                            {formatDateOrDash(token.last_fetched_at, 'не запрашивался')}
+                          </Td>
+                          <Td>
+                            {token.revoked_at ? (
+                              <Badge tone="crit" size="sm">
+                                отозван
+                              </Badge>
+                            ) : (
+                              <Badge tone="good" size="sm">
+                                активен
+                              </Badge>
+                            )}
+                          </Td>
+                          <Td align="right">
+                            {token.revoked_at ? null : (
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => setPendingRevoke(token)}
+                              >
+                                Отозвать
+                              </Button>
+                            )}
+                          </Td>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                }
+              />
             )}
           </Card>
         </>
