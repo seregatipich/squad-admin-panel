@@ -171,6 +171,8 @@ export function describeMatched(conditionType: string | null, matched: unknown):
     case 'player_flag':
       if (m.flag !== undefined) return `Флаг ${quote(m.flag)}: ${m.has ? 'есть' : 'нет'}`;
       break;
+    case null:
+      break;
   }
   const pairs = Object.entries(m).map(
     ([key, value]) =>
