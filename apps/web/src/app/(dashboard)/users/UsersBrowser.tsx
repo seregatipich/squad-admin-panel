@@ -433,6 +433,27 @@ export function UsersBrowser() {
         />
       ) : null}
 
+      {/* Сегменты — первыми, над поиском; на телефоне во всю ширину (§2.F, макет player-roles). */}
+      {segmentsAvailable ? (
+        <SegmentedControl
+          ariaLabel="Сегмент"
+          fill={phone}
+          items={(['staff', 'vip', 'all'] as const).map((value) => ({
+            value,
+            label: SEGMENT_LABEL[value],
+            badge: (
+              <span className="font-mono text-ink-4 tabular-nums">
+                {segmentCount(roles, value)}
+              </span>
+            ),
+          }))}
+          value={activeSegment}
+          onChange={(value) => {
+            setSegment(value as Segment);
+            setFilterRoleId('');
+          }}
+        />
+      ) : null}
       <Toolbar
         {...resetProps}
         search={
@@ -446,25 +467,6 @@ export function UsersBrowser() {
         }
         filters={
           <>
-            {segmentsAvailable ? (
-              <SegmentedControl
-                ariaLabel="Сегмент"
-                items={(['staff', 'vip', 'all'] as const).map((value) => ({
-                  value,
-                  label: SEGMENT_LABEL[value],
-                  badge: (
-                    <span className="font-mono text-ink-4 tabular-nums">
-                      {segmentCount(roles, value)}
-                    </span>
-                  ),
-                }))}
-                value={activeSegment}
-                onChange={(value) => {
-                  setSegment(value as Segment);
-                  setFilterRoleId('');
-                }}
-              />
-            ) : null}
             <label htmlFor={roleFilterId} className="sr-only">
               Роль
             </label>
