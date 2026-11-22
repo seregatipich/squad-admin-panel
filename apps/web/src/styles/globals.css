@@ -779,3 +779,9 @@ html:not(.dark) {
   --sidebar-border: #d0d0d6;
   --sidebar-ring: #0f6e45;
 }
+
+/* Тосты живут вне колонки страницы и не видят её `--bottom-nav-h`: пока на экране нижняя
+   навигация телефона, общая область уведомлений поднимается над ней (§3.3, ревью W13). */
+body:has([data-slot="bottom-nav"]) {
+  --toast-offset: calc(56px + env(safe-area-inset-bottom));
+}
