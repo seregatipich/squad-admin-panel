@@ -139,6 +139,11 @@ describe('TableHead', () => {
     const wrapper = screen.getByRole('table').parentElement as HTMLElement;
     expect(wrapper).toHaveClass('overflow-x-auto');
     expect(wrapper).toHaveClass('[--table-head-top:0px]');
+    // On a wide screen the scroller is capped at the viewport, so the header sticks to it and the
+    // sideways scrollbar stays in view (BUG-4 tail); hidden columns fade out at the edge (B4/W6).
+    expect(wrapper).toHaveClass('lg:overflow-auto');
+    expect(wrapper).toHaveAttribute('data-more-right');
+    expect(wrapper.className).toContain('mask-image');
     width.mockRestore();
     room.mockRestore();
     vi.unstubAllGlobals();

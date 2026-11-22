@@ -56,8 +56,9 @@ function classes(...parts: Array<string | false | null | undefined>): string {
 function useHorizontalOverflow(
   wrapperRef: RefObject<HTMLDivElement | null>,
   enabled: boolean,
-): boolean {
+): { overflows: boolean; moreRight: boolean } {
   const [overflows, setOverflows] = useState(false);
+  const [moreRight, setMoreRight] = useState(false);
   useLayoutEffect(() => {
     const wrapper = wrapperRef.current;
     const table = wrapper?.firstElementChild;
@@ -65,16 +66,27 @@ function useHorizontalOverflow(
     if (typeof ResizeObserver === 'undefined') return;
     const measure = () => {
       // Блочная обёртка всегда шириной с колонку, даже когда таблица из неё вылезает.
-      setOverflows(table.offsetWidth > wrapper.clientWidth + 1);
+      const over = table.offsetWidth > wrapper.clientWidth + 1;
+      setOverflows(over);
+      // Справа ещё есть колонки, пока обёртку не докрутили до конца: край затухает (ревью B4/W6).
+      setMoreRight(over && wrapper.scrollLeft + wrapper.clientWidth < table.offsetWidth - 1);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(table);
     observer.observe(wrapper);
-    return () => observer.disconnect();
+    wrapper.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      wrapper.removeEventListener('scroll', measure);
+    };
   }, [wrapperRef, enabled]);
-  return overflows;
+  return { overflows, moreRight };
 }
+
+/** Затухание правого края, пока за ним спрятаны колонки: признак прокрутки вбок, не зависящий от фона. */
+const MORE_RIGHT_CUE =
+  '[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]';
 
 /**
  * Оболочка таблицы во всю ширину, набранной базовым кеглем 13px. Уже 1024px (телефон,
@@ -114,7 +126,7 @@ export function Table({
 }) {
   const scrolls = maxHeight !== undefined;
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const overflows = useHorizontalOverflow(wrapperRef, !scrolls);
+  const { overflows, moreRight } = useHorizontalOverflow(wrapperRef, !scrolls);
   return (
     <div
       ref={wrapperRef}
@@ -125,15 +137,18 @@ export function Table({
       // `overflow-x: auto` становится скроллером и для `sticky`: смещение 48px от его же края
       // накрывало бы первую строку (BUG-1), поэтому там оно нулевое. Таблица, которая не влезла
       // в свою колонку и на широком экране, тоже получает свой скроллер, а не растягивает
-      // страницу вбок (BUG-6).
-      className={
+      // страницу вбок (BUG-6). На широком экране такая таблица ещё и ограничена высотой окна:
+      // шапка липнет к краю её скроллера, а полоса прокрутки вбок всегда на виду (хвост BUG-4).
+      className={classes(
         scrolls
           ? 'overflow-auto'
           : overflows
-            ? 'overflow-x-auto [--table-head-top:0px]'
-            : 'max-lg:overflow-x-auto [--table-head-top:var(--chrome-h)] max-lg:[--table-head-top:0px]'
-      }
+            ? 'overflow-x-auto [--table-head-top:0px] lg:max-h-[calc(100dvh-var(--chrome-h)-1.5rem)] lg:overflow-auto'
+            : 'max-lg:overflow-x-auto [--table-head-top:var(--chrome-h)] max-lg:[--table-head-top:0px]',
+        moreRight && MORE_RIGHT_CUE,
+      )}
       data-overflow={overflows ? 'x' : undefined}
+      data-more-right={moreRight ? '' : undefined}
     >
       <table
         aria-label={ariaLabel}
