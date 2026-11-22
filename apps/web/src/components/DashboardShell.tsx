@@ -67,6 +67,7 @@ import {
 import { navGroupIcon, navPageIcon, navSectionIcon } from '@/components/ui/nav-icons';
 import { t } from '@/i18n/translate';
 import { openCommandPalette } from '@/lib/commandPalette';
+import { useDetailCrumbLabel } from '@/lib/detail-crumb';
 import {
   isNavHrefActive,
   NAV_EXTRA,
@@ -662,7 +663,15 @@ function useCompactTrail(): boolean {
 function ShellHeader({ groups, displayName }: { groups: NavGroup[]; displayName: string }) {
   const pathname = usePathname() ?? '';
   // Pages that left the sidebar (settings, VIP, creating a server) still get a named trail.
-  const trail = shellTrail(pathname, [...groups, ...NAV_EXTRA], useSearchParams().toString());
+  const baseTrail = shellTrail(pathname, [...groups, ...NAV_EXTRA], useSearchParams().toString());
+  // Детальная страница (клан…) дописывает своё имя последней крошкой, когда
+  // крошка раздела уже ссылка — то есть открыт не сам список.
+  const detailLabel = useDetailCrumbLabel(pathname);
+  const lastLeading = baseTrail.leading[baseTrail.leading.length - 1];
+  const trail =
+    detailLabel && !baseTrail.serverId && lastLeading?.href
+      ? { ...baseTrail, leading: [...baseTrail.leading, { label: detailLabel }] }
+      : baseTrail;
   const { isMobile, state } = useSidebar();
   const collapsedRail = !isMobile && state === 'collapsed';
   const compactViewport = useCompactTrail();
