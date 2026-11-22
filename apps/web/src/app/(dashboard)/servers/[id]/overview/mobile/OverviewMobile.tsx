@@ -14,7 +14,10 @@ import { useOverviewTab } from './overview-tabs';
 /** Телефонный обзор: шапка матча и нижние вкладки. Монтируется только одно дерево страницы. */
 export function OverviewMobile({ model }: { model: ServerOverviewReady }) {
   const showLogs = !model.external && model.canDownloadLogs;
-  const [tab, setTab] = useOverviewTab({ chat: model.canViewChat, logs: showLogs });
+  const [tab, setTab] = useOverviewTab(
+    { chat: model.canViewChat, logs: showLogs },
+    { logs: model.external },
+  );
   const [teams, setTeams] = useState<readonly RosterTeamSummary[]>([]);
   const [unread, setUnread] = useState(0);
   const { server } = model;
