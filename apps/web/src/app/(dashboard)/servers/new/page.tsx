@@ -511,7 +511,6 @@ export default function NewServerWizard() {
       <PageContainer width="reading">
         <PageHeader
           title={wizardTitle(mode, formStep)}
-          subtitle={`Шаг ${formStep + 1} из ${WIZARD_LABELS.length}`}
           backHref="/servers"
           backLabel="К списку серверов"
         />
@@ -790,47 +789,57 @@ function WizardTrack({
 }) {
   return (
     <nav aria-label="Шаги создания сервера" className="space-y-2">
-      <ol className="grid grid-cols-4 gap-1">
-        {WIZARD_LABELS.map((label, index) => {
-          const open = index <= unlocked;
-          const currentStep = index === current;
-          const circle = currentStep
-            ? 'bg-accent text-bg'
-            : open
-              ? 'border border-accent text-accent'
-              : 'border border-line text-ink-4';
-          const body = (
-            <>
-              <span
-                className={`grid size-6 place-items-center rounded-full text-2xs font-medium ${circle}`}
-              >
-                {index + 1}
-              </span>
-              <span className={`text-2xs ${currentStep ? 'font-medium text-ink' : 'text-ink-3'}`}>
-                {label}
-              </span>
-            </>
-          );
-          return (
-            <li key={label}>
-              {open ? (
-                <button
-                  type="button"
-                  onClick={() => onSelect(index)}
-                  aria-current={currentStep ? 'step' : undefined}
-                  className="flex w-full flex-col items-center gap-1 rounded-ctl py-1 hover:bg-raised"
+      {/* «Шаг N из 4» и степпер — одна строка (§2.B, P3): счётчик слева, шаги кружками справа. */}
+      <div className="flex items-center gap-3">
+        <span className="shrink-0 text-xs tabular-nums text-ink-3">
+          {`Шаг ${current + 1} из ${WIZARD_LABELS.length}`}
+        </span>
+        <ol className="flex min-w-0 flex-1 items-center justify-end gap-1">
+          {WIZARD_LABELS.map((label, index) => {
+            const open = index <= unlocked;
+            const currentStep = index === current;
+            const circle = currentStep
+              ? 'bg-accent text-bg'
+              : open
+                ? 'border border-accent text-accent'
+                : 'border border-line text-ink-4';
+            const body = (
+              <>
+                <span
+                  className={`grid size-6 shrink-0 place-items-center rounded-full text-2xs font-medium ${circle}`}
                 >
-                  {body}
-                </button>
-              ) : (
-                <div className="flex w-full flex-col items-center gap-1 py-1">{body}</div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
+                  {index + 1}
+                </span>
+                {/* На телефоне подпись только у текущего шага, остальные — кружки. */}
+                <span
+                  className={`text-2xs ${currentStep ? 'font-medium text-ink' : 'text-ink-3 max-sm:sr-only'}`}
+                >
+                  {label}
+                </span>
+              </>
+            );
+            return (
+              <li key={label} className="flex min-w-0 items-center gap-1">
+                {index > 0 ? <span aria-hidden="true" className="h-px w-3 bg-line sm:w-5" /> : null}
+                {open ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(index)}
+                    aria-current={currentStep ? 'step' : undefined}
+                    className="flex items-center gap-1.5 rounded-ctl px-1 py-1 hover:bg-raised pointer-coarse:min-h-10"
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 px-1 py-1">{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
       <div
-        className="h-1 overflow-hidden rounded-full bg-line"
+        className="h-0.5 overflow-hidden rounded-full bg-line"
         role="progressbar"
         aria-valuemin={1}
         aria-valuemax={WIZARD_LABELS.length}
