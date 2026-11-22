@@ -40,6 +40,7 @@ export default function RosterPanel({
   clanId,
   canManageClans,
   onViewerManageLevel,
+  onTotal,
 }: {
   clanId: string;
   /**
@@ -53,7 +54,14 @@ export default function RosterPanel({
    * `can_manage_clans`.
    */
   onViewerManageLevel?: (level: RosterResponse['viewer_manage_level']) => void;
+  /** Число участников клана (total ответа без поиска) — для счётчика на вкладке «Ростер». */
+  onTotal?: (total: number) => void;
 }) {
+  // Через ref: колбэк родителя не должен перезапускать загрузку ростера.
+  const onTotalRef = useRef(onTotal);
+  useEffect(() => {
+    onTotalRef.current = onTotal;
+  }, [onTotal]);
   const { me: session } = useMe({ enabled: canManageClans === undefined });
   const viewerCanManageClans =
     typeof canManageClans === 'boolean' ? canManageClans : (session?.can_manage_clans ?? false);
@@ -121,6 +129,7 @@ export default function RosterPanel({
       }
       setRoster(body);
       setErr(null);
+      if (q.trim().length === 0) onTotalRef.current?.(body.total);
     } catch (e) {
       if (requestId !== latestRosterRequestRef.current) return;
       setErr(

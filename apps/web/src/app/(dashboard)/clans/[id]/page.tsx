@@ -162,6 +162,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
     { intervalMs: ONLINE_POLL_MS, pauseWhenHidden: true },
   );
   const [err, setErr] = useState<string | null>(null);
+  const [rosterTotal, setRosterTotal] = useState<number | null>(null);
   const [matchRows, setMatchRows] = useState<ClanMatch[]>([]);
   const [matchCursor, setMatchCursor] = useState<string | null>(null);
   const [matchServerFilter, setMatchServerFilter] = useState<string>('');
@@ -373,7 +374,10 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
           onChange={(value) => setTab(value as ClanTab)}
           items={[
             { value: 'overview', label: 'Обзор' },
-            { value: 'roster', label: 'Ростер' },
+            {
+              value: 'roster',
+              label: rosterTotal === null ? 'Ростер' : `Ростер (${rosterTotal})`,
+            },
             { value: 'stats', label: 'Статистика' },
             { value: 'matches', label: 'Матчи' },
             ...(hasSettingsTab ? [{ value: 'settings', label: 'Настройки' }] : []),
@@ -459,6 +463,7 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
           clanId={clanId}
           canManageClans={canManageClans}
           onViewerManageLevel={setViewerManageLevel}
+          onTotal={setRosterTotal}
         />
       </div>
 
