@@ -182,7 +182,7 @@ export type IconButtonSize = 'sm' | 'md';
 
 const ICON_SIZE: Record<IconButtonSize, string> = {
   md: 'h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10',
-  sm: 'h-6 w-6',
+  sm: 'h-6 w-6 pointer-coarse:h-10 pointer-coarse:w-10',
 };
 
 const ICON_TONE = {
