@@ -57,7 +57,7 @@ function renderBar() {
 async function openSwitcher() {
   // Base UI opens this menu on mousedown, and happy-dom gives the anchor no
   // box, so the popup stays out of the default accessibility tree.
-  const trigger = await screen.findByRole('button', { name: 'Переключатель серверов' });
+  const trigger = await screen.findByRole('button', { name: /^Переключатель серверов/ });
   fireEvent.mouseDown(trigger);
   await screen.findByRole('menu', { hidden: true });
   return trigger;
@@ -92,9 +92,12 @@ describe('ServerBar', () => {
     respondWith(SERVERS);
     renderBar();
 
-    const trigger = await screen.findByRole('button', { name: 'Переключатель серверов' });
+    const trigger = await screen.findByRole('button', { name: /^Переключатель серверов/ });
     expect(trigger).toHaveTextContent('Main #1');
     expect(trigger).not.toHaveTextContent('78');
+    // Полное имя доступно и при обрезке на телефоне.
+    expect(trigger).toHaveAccessibleName('Переключатель серверов: Main #1');
+    expect(trigger).toHaveAttribute('title', 'Main #1');
     await openSwitcher();
     expect(menuItem(/Main #1/)).not.toHaveTextContent('78');
   });
@@ -104,9 +107,9 @@ describe('ServerBar', () => {
     respondWith(SERVERS);
     renderBar();
 
-    expect(await screen.findByRole('button', { name: 'Переключатель серверов' })).toHaveTextContent(
-      'Seed #2',
-    );
+    expect(
+      await screen.findByRole('button', { name: /^Переключатель серверов/ }),
+    ).toHaveTextContent('Seed #2');
     await openSwitcher();
     expect(menuItem(/Seed #2/)).toHaveAttribute('aria-current', 'page');
     expect(menuItem(/Main #1/)).not.toHaveAttribute('aria-current');
@@ -141,9 +144,9 @@ describe('ServerBar', () => {
     respondWith(SERVERS);
     renderBar();
 
-    expect(await screen.findByRole('button', { name: 'Переключатель серверов' })).toHaveTextContent(
-      'Main #1',
-    );
+    expect(
+      await screen.findByRole('button', { name: /^Переключатель серверов/ }),
+    ).toHaveTextContent('Main #1');
     await openSwitcher();
     expect(menuItem(/Main #1/)).toHaveAttribute('href', '/statistics?server=a1&days=7');
     expect(menuItem(/Seed #2/)).toHaveAttribute('href', '/statistics?server=b2&days=7');
@@ -174,7 +177,7 @@ describe('ServerBar', () => {
   it('не добавляет вторую полосу к высоте хромы: переключатель живёт в шапке', async () => {
     respondWith(SERVERS);
     renderBar();
-    await screen.findByRole('button', { name: 'Переключатель серверов' });
+    await screen.findByRole('button', { name: /^Переключатель серверов/ });
 
     // Шапка одна, её высота — `--nav-h`. Отдельная переменная под перенос
     // переключателя больше не нужна, иначе липкие шапки таблиц уезжают вниз.
@@ -184,7 +187,7 @@ describe('ServerBar', () => {
   it('ignores rcon.status without refetching the server list', async () => {
     respondWith(SERVERS);
     renderBar();
-    await screen.findByRole('button', { name: 'Переключатель серверов' });
+    await screen.findByRole('button', { name: /^Переключатель серверов/ });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fakeTimers();
 
@@ -210,7 +213,7 @@ describe('ServerBar', () => {
   it('coalesces a burst of status events into one refetch', async () => {
     respondWith(SERVERS);
     renderBar();
-    await screen.findByRole('button', { name: 'Переключатель серверов' });
+    await screen.findByRole('button', { name: /^Переключатель серверов/ });
     fakeTimers();
 
     for (let i = 0; i < 5; i += 1) {
