@@ -275,16 +275,20 @@ export function StatisticsBrowser({
               </Select>
             </div>
 
-            <SegmentedControl
-              ariaLabel="Период"
-              size="sm"
-              value={preset}
-              onChange={(value) => choosePreset(value as RangePreset)}
-              items={RANGE_PRESETS.map((entry) => ({
-                value: entry.value,
-                label: entry.label,
-              }))}
-            />
+            {/* W6 (пакет 3): на телефоне пресеты не влезают — ряд прокручивается, а затухание
+                справа показывает, что дальше есть ещё («90 дней», «Произвольно»). */}
+            <div className="min-w-0 max-w-full max-sm:w-full max-sm:[mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]">
+              <SegmentedControl
+                ariaLabel="Период"
+                size="sm"
+                value={preset}
+                onChange={(value) => choosePreset(value as RangePreset)}
+                items={RANGE_PRESETS.map((entry) => ({
+                  value: entry.value,
+                  label: entry.label,
+                }))}
+              />
+            </div>
 
             {preset === 'custom' ? (
               <>
