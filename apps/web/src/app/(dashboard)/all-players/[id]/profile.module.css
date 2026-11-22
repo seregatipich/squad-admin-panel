@@ -527,20 +527,18 @@
 .cp.ok {
   color: #9cd28a;
 }
-.root .steamlk {
-  color: inherit;
+.root .extlk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  color: #9cb574;
+  font-size: 13px;
   text-decoration: none;
-  border-bottom: 1px dashed transparent;
+  white-space: nowrap;
 }
-.root .steamlk:hover,
-.root .steamlk:focus-visible {
-  color: #fff;
-  border-bottom-color: #6e746a;
-}
-.root .steamlk:focus-visible {
-  outline: 2px solid #9cb574;
-  outline-offset: 3px;
-  border-radius: 3px;
+.root .extlk:hover {
+  color: #ffffff;
 }
 .mn {
   display: grid;
@@ -1190,6 +1188,7 @@ table.chat {
   .b,
   .in,
   .root .lk,
+  .root .extlk,
   .chip,
   .mi,
   .seg button {

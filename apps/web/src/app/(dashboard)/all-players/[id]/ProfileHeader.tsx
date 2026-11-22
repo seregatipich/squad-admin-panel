@@ -403,12 +403,13 @@ export function ProfileHeader({
     </div>
   );
 
+  const steamHref = steamId64 ? `https://steamcommunity.com/profiles/${steamId64}` : null;
   /** Пункты мобильного «⋯»: те же действия и права, что у кнопок desktop; карающие — в конце. */
   const fromSheet = (pop: Exclude<OpenPop, null>) => () => {
     setSheetOpen(false);
     togglePop(pop);
   };
-  const sheetActions: { label: string; danger: boolean; run: () => void }[] = [];
+  const sheetActions: { label: string; danger: boolean; run: () => void; href?: string }[] = [];
   if (abilities.warn)
     sheetActions.push({
       label: 'Предупредить',
@@ -420,6 +421,13 @@ export function ProfileHeader({
     });
   if (banLine && canUnban)
     sheetActions.push({ label: 'Разбанить…', danger: false, run: fromSheet('unban') });
+  if (steamHref)
+    sheetActions.push({
+      label: 'Открыть в Steam',
+      danger: false,
+      href: steamHref,
+      run: () => setSheetOpen(false),
+    });
   sheetActions.push({
     label: linkCopied ? 'Ссылка скопирована' : 'Копировать ссылку на профиль',
     danger: false,
@@ -431,7 +439,6 @@ export function ProfileHeader({
     sheetActions.push({ label: 'Забанить ник…', danger: true, run: fromSheet('nick') });
   const firstDanger = sheetActions.findIndex((action) => action.danger);
 
-  const steamHref = steamId64 ? `https://steamcommunity.com/profiles/${steamId64}` : null;
   const dash = (value: string | null) => value ?? '—';
 
   return (
@@ -447,21 +454,8 @@ export function ProfileHeader({
       <div className={s.who}>
         <div className={s.whor}>
           <h1 className={s.name}>
-            {steamHref ? (
-              <a
-                className={s.steamlk}
-                href={steamHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Профиль в Steam"
-              >
-                {name}
-                <ExternalGlyph />
-                <span className={s.sr}> — профиль в Steam, откроется в новой вкладке</span>
-              </a>
-            ) : (
-              name
-            )}
+            {/* Ник — текст, не ссылка (макет, review-pkg4 RB1): путь в Steam — в «⋯» и в «Идентификаторах». */}
+            {name}
           </h1>
         </div>
         {steamId64 ? (
@@ -648,6 +642,20 @@ export function ProfileHeader({
                   Забанить ник…
                 </button>
               ) : null}
+              {steamHref ? (
+                <a
+                  className={s.mi}
+                  role="menuitem"
+                  href={steamHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpenPop(null)}
+                >
+                  Открыть в Steam
+                  <ExternalGlyph />
+                  <span className={s.sr}> — откроется в новой вкладке</span>
+                </a>
+              ) : null}
               <button
                 className={s.mi}
                 type="button"
@@ -665,18 +673,34 @@ export function ProfileHeader({
                   <DrawerTitle>{name}</DrawerTitle>
                 </DrawerHeader>
                 <div className="flex flex-col px-2">
-                  {sheetActions.map((action, index) => (
-                    <button
-                      key={action.label}
-                      type="button"
-                      className={`flex h-11 items-center rounded-ctl px-3 text-left text-sm hover:bg-raised ${
-                        action.danger ? 'text-crit-ink' : 'text-ink'
-                      } ${action.danger && index === firstDanger && index > 0 ? 'mt-1 border-t border-line pt-1' : ''}`}
-                      onClick={action.run}
-                    >
-                      {action.label}
-                    </button>
-                  ))}
+                  {sheetActions.map((action, index) => {
+                    const itemClass = `flex h-11 items-center gap-2 rounded-ctl px-3 text-left text-sm no-underline hover:bg-raised ${
+                      action.danger ? 'text-crit-ink' : 'text-ink'
+                    } ${action.danger && index === firstDanger && index > 0 ? 'mt-1 border-t border-line pt-1' : ''}`;
+                    return action.href ? (
+                      <a
+                        key={action.label}
+                        className={itemClass}
+                        href={action.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={action.run}
+                      >
+                        {action.label}
+                        <ExternalGlyph />
+                        <span className={s.sr}> — откроется в новой вкладке</span>
+                      </a>
+                    ) : (
+                      <button
+                        key={action.label}
+                        type="button"
+                        className={itemClass}
+                        onClick={action.run}
+                      >
+                        {action.label}
+                      </button>
+                    );
+                  })}
                 </div>
                 <DrawerFooter>
                   <DrawerClose className="h-10 rounded-ctl border border-line-2 text-sm text-ink">

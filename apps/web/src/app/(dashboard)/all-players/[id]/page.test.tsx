@@ -334,10 +334,12 @@ describe('player profile page', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('shows the name as a Steam link and the header stats from the player and the dossier', async () => {
+  it('shows the name, a Steam link in «Идентификаторы» and the header stats from the player and the dossier', async () => {
     stubFetch();
     await renderPage();
-    const link = screen.getByRole('link', { name: /CurrentNick/ });
+    // Ник в h1 — текст (макет, review-pkg4 RB1); путь в Steam — ссылка в «Идентификаторах».
+    expect(screen.getByRole('heading', { level: 1, name: /CurrentNick/ })).toBeTruthy();
+    const link = screen.getByRole('link', { name: /Открыть в Steam/ });
     expect(link.getAttribute('href')).toBe(`https://steamcommunity.com/profiles/${STEAM_ID}`);
     const header = screen.getByRole('banner');
     await waitFor(() => expect(within(header).getByText('248')).toBeTruthy());
@@ -351,7 +353,7 @@ describe('player profile page', () => {
     stubFetch();
     await renderPage();
     const header = screen.getByRole('banner');
-    const link = within(header).getByRole('link', { name: /CurrentNick/ });
+    const link = within(header).getByRole('heading', { level: 1, name: /CurrentNick/ });
     const kick = within(header).getByRole('button', { name: 'Ещё действия' });
     const avatar = within(header).getByTestId('player-avatar');
     expect(header.firstElementChild).toBe(avatar);
