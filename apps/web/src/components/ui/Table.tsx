@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -84,6 +85,69 @@ function useHorizontalOverflow(
   return { overflows, moreRight };
 }
 
+/**
+ * Широкая таблица на широком экране (review-pkg4 W3/Н3): своя область только вбок, по вертикали
+ * прокручивается страница — без двойной прокрутки колесом. Блок с `overflow-x: auto` сам становится
+ * опорой для `sticky`, поэтому шапка «липнет» к странице через сдвиг `--table-head-shift`, а полосу
+ * прокрутки вбок дублирует липкая к низу окна полоса (`mirrorRef`), чтобы не искать её под таблицей.
+ */
+function usePageStickyHead(
+  wrapperRef: RefObject<HTMLDivElement | null>,
+  mirrorRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+): void {
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const mirror = mirrorRef.current;
+    const table = wrapper?.firstElementChild;
+    if (!enabled || !wrapper || !(table instanceof HTMLElement)) return;
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const head = table.querySelector('thead');
+      const chrome =
+        Number.parseFloat(getComputedStyle(wrapper).getPropertyValue('--chrome-h')) || 0;
+      const rect = wrapper.getBoundingClientRect();
+      const room = rect.height - (head?.offsetHeight ?? 0);
+      const shift = Math.max(0, Math.min(chrome - rect.top, room));
+      wrapper.style.setProperty('--table-head-shift', `${shift}px`);
+      const spacer = mirror?.firstElementChild;
+      if (spacer instanceof HTMLElement) spacer.style.width = `${table.offsetWidth}px`;
+    };
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(place);
+    };
+    let syncing = false;
+    const sync = (from: HTMLElement, to: HTMLElement) => () => {
+      if (syncing) return;
+      syncing = true;
+      to.scrollLeft = from.scrollLeft;
+      requestAnimationFrame(() => {
+        syncing = false;
+      });
+    };
+    const fromWrapper = mirror ? sync(wrapper, mirror) : null;
+    const fromMirror = mirror ? sync(mirror, wrapper) : null;
+    place();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    if (fromWrapper && fromMirror && mirror) {
+      wrapper.addEventListener('scroll', fromWrapper, { passive: true });
+      mirror.addEventListener('scroll', fromMirror, { passive: true });
+    }
+    return () => {
+      if (frame !== 0) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (fromWrapper && fromMirror && mirror) {
+        wrapper.removeEventListener('scroll', fromWrapper);
+        mirror.removeEventListener('scroll', fromMirror);
+      }
+      wrapper.style.removeProperty('--table-head-shift');
+    };
+  }, [wrapperRef, mirrorRef, enabled]);
+}
+
 /** Затухание правого края, пока за ним спрятаны колонки: признак прокрутки вбок, не зависящий от фона. */
 const MORE_RIGHT_CUE =
   '[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]';
@@ -134,10 +198,14 @@ export function Table({
   const scrolls = maxHeight !== undefined;
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { overflows, moreRight } = useHorizontalOverflow(wrapperRef, true);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const wide = useWideScreen();
+  const pageSticky = !scrolls && overflows && wide;
+  usePageStickyHead(wrapperRef, mirrorRef, pageSticky);
   // A table in its own scroll area is a focusable named region: with nothing focusable past the
   // edge, the keyboard could not scroll to the hidden columns (recheck, condition 3).
   const ownScroller = scrolls || overflows;
-  return (
+  const wrapper = (
     <div
       ref={wrapperRef}
       style={scrolls ? ({ maxHeight, '--table-head-top': '0px' } as CSSProperties) : undefined}
@@ -147,13 +215,13 @@ export function Table({
       // `overflow-x: auto` становится скроллером и для `sticky`: смещение 48px от его же края
       // накрывало бы первую строку (BUG-1), поэтому там оно нулевое. Таблица, которая не влезла
       // в свою колонку и на широком экране, тоже получает свой скроллер, а не растягивает
-      // страницу вбок (BUG-6). На широком экране такая таблица ещё и ограничена высотой окна:
-      // шапка липнет к краю её скроллера, а полоса прокрутки вбок всегда на виду (хвост BUG-4).
+      // страницу вбок (BUG-6). На широком экране по вертикали её прокручивает страница, шапка
+      // сдвигается под панель, а полоса вбок липнет к низу окна (хвост BUG-4, W3/Н3).
       className={classes(
         scrolls
           ? 'overflow-auto'
           : overflows
-            ? 'overflow-x-auto [--table-head-top:0px] lg:max-h-[calc(100dvh-var(--chrome-h)-1.5rem)] lg:overflow-auto'
+            ? 'overflow-x-auto [--table-head-top:0px] lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden'
             : 'max-lg:overflow-x-auto [--table-head-top:var(--chrome-h)] max-lg:[--table-head-top:0px]',
         moreRight && MORE_RIGHT_CUE,
         overflows && STICKY_FIRST_COLUMN,
@@ -184,6 +252,34 @@ export function Table({
       </table>
     </div>
   );
+  if (!pageSticky) return wrapper;
+  return (
+    <>
+      {wrapper}
+      <div
+        ref={mirrorRef}
+        aria-hidden="true"
+        data-table-scrollbar=""
+        className="sticky bottom-0 z-20 overflow-x-auto overflow-y-hidden bg-surface"
+      >
+        <div className="h-px" />
+      </div>
+    </>
+  );
+}
+
+/** Широкий экран (от 1024px): страница прокручивает таблицу по вертикали сама. */
+function useWideScreen(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(min-width: 1024px)');
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return wide;
 }
 
 /**
@@ -207,7 +303,8 @@ export function TableHead({
   return (
     <thead
       className={classes(
-        sticky && 'sticky top-[var(--table-head-top,0px)] z-20 bg-surface',
+        sticky &&
+          'sticky top-[var(--table-head-top,0px)] z-20 translate-y-[var(--table-head-shift,0px)] bg-surface',
         className,
       )}
     >
