@@ -794,3 +794,21 @@ body:has([data-slot="fab"]) {
 body:has([data-slot="fab"]):not(:has([data-slot="bottom-nav"])) {
   --toast-offset: calc(env(safe-area-inset-bottom) + 60px);
 }
+
+/* Touch target for small inline links (nicks, hashes, names in feed rows): on touch screens an
+   invisible ::after band makes the hit area 40px tall without changing the text layout (§1.7, 4a).
+   Desktop (pointer: fine) is unchanged. */
+@utility touch-hit {
+  @media (pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: calc(50% - 20px);
+      right: -4px;
+      bottom: calc(50% - 20px);
+      left: -4px;
+    }
+  }
+}
