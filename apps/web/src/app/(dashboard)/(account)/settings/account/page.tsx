@@ -13,6 +13,7 @@ import {
   InlineBanner,
   PageContainer,
   PageHeader,
+  SegmentedControl,
   Skeleton,
   SkeletonTable,
   Table,
@@ -53,7 +54,11 @@ interface ActiveSession {
 /** Какую сессию оператор попросил завершить: одну конкретную или все сразу. */
 type PendingRevoke = { kind: 'one'; id: string } | { kind: 'all' };
 
+type AccountTab = 'stats' | 'profile';
+
 export default function AccountSettings() {
+  const [tab, setTab] = useState<AccountTab>('stats');
+  const [permsOpen, setPermsOpen] = useState(false);
   const { me } = useMe();
   const [names, setNames] = useState<AccountNames | null>(null);
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
@@ -194,106 +199,149 @@ export default function AccountSettings() {
           />
         ) : null}
 
-        {/* Статистика стоит выше профиля намеренно: SteamID64 и число ключей
-          оператор смотрит раз в жизни, а свои цифры — постоянно. Блоки те же,
-          что и на карточке игрока: маршрут досье пропускает владельца сессии
-          без `combat:view`, а «Последние матчи» и так открыты любому, у кого
-          есть доступ в панель. */}
+        {/* §2.G: две вкладки вместо простыни. Статистика — первая и открыта
+          по умолчанию намеренно: SteamID64 и число ключей оператор смотрит раз
+          в жизни, а свои цифры — постоянно. Обе панели смонтированы (запросы
+          прежние), неактивная скрыта. */}
+        <SegmentedControl
+          ariaLabel="Разделы аккаунта"
+          value={tab}
+          onChange={(value) => setTab(value as AccountTab)}
+          items={[
+            { value: 'stats', label: 'Моя игровая статистика' },
+            { value: 'profile', label: 'Профиль и вход' },
+          ]}
+        />
+
+        {/* Блоки те же, что и на карточке игрока: маршрут досье пропускает
+          владельца сессии без `combat:view`, а «Последние матчи» и так открыты
+          любому, у кого есть доступ в панель. */}
         {me === null ? null : (
-          <>
+          <div hidden={tab !== 'stats'} className="space-y-4">
             <DossierSection
               playerId={me.player_id}
               title="Игровая статистика"
               serverFilter={false}
             />
             <RecentMatchesSection playerId={me.player_id} />
-          </>
+          </div>
         )}
 
-        {me === null ? (
-          <Skeleton variant="card" count={2} label="Загрузка профиля" />
-        ) : (
-          <GroupedList title="Профиль">
-            <GroupedRow
-              label="SteamID64"
-              control={<span className="font-mono text-xs text-ink-2">{me.steam_id64 ?? '—'}</span>}
-            />
-            <GroupedRow
-              label="Права"
-              description="Набор ключей, которые даёт выданная вам роль."
-              control={
-                <span className="text-xs tabular-nums text-ink-2">
-                  {formatPermissionCount(me.permissions.length)}
-                </span>
+        <div hidden={tab !== 'profile'} className="space-y-4">
+          {me === null ? (
+            <Skeleton variant="card" count={2} label="Загрузка профиля" />
+          ) : (
+            <GroupedList title="Профиль">
+              <GroupedRow
+                label="SteamID64"
+                control={
+                  <span className="font-mono text-xs text-ink-2">{me.steam_id64 ?? '—'}</span>
+                }
+              />
+              <GroupedRow
+                label="Права"
+                description={
+                  permsOpen
+                    ? 'Набор ключей, которые даёт выданная вам роль. Нажмите, чтобы свернуть.'
+                    : 'Набор ключей, которые даёт выданная вам роль. Нажмите, чтобы раскрыть список.'
+                }
+                onClick={() => setPermsOpen((v) => !v)}
+                control={
+                  <span className="inline-flex items-center gap-1 text-xs tabular-nums text-ink-2">
+                    {formatPermissionCount(me.permissions.length)}
+                    {me.permissions.length > 0 ? (
+                      <span aria-hidden className="text-ink-4">
+                        {permsOpen ? '▴' : '▾'}
+                      </span>
+                    ) : null}
+                  </span>
+                }
+              />
+              {permsOpen && me.permissions.length > 0 ? (
+                <GroupedRow
+                  label="Ключи прав"
+                  description={
+                    <span className="flex flex-wrap gap-1 pt-1">
+                      {[...me.permissions].sort().map((key) => (
+                        <code
+                          key={key}
+                          className="rounded-ctl border border-line bg-raised px-1.5 py-0.5 font-mono text-2xs text-ink-2"
+                        >
+                          {key}
+                        </code>
+                      ))}
+                    </span>
+                  }
+                />
+              ) : null}
+            </GroupedList>
+          )}
+
+          <Card padding="none">
+            <CardHeader
+              title="Активные сессии"
+              count={sessions.length > 0 ? sessions.length : undefined}
+              description="Устройства, с которых сейчас открыта панель."
+              actions={
+                /* «Завершить все» разлогинивает устройства, но ничего не разрушает
+               безвозвратно — войти можно снова, поэтому кнопка вторичная (§5). */
+                <Button
+                  disabled={revokingAll || sessions.length <= 1}
+                  onClick={() => setPendingRevoke({ kind: 'all' })}
+                >
+                  Завершить все
+                </Button>
               }
             />
-          </GroupedList>
-        )}
-
-        <Card padding="none">
-          <CardHeader
-            title="Активные сессии"
-            count={sessions.length > 0 ? sessions.length : undefined}
-            description="Устройства, с которых сейчас открыта панель."
-            actions={
-              /* «Завершить все» разлогинивает устройства, но ничего не разрушает
-               безвозвратно — войти можно снова, поэтому кнопка вторичная (§5). */
-              <Button
-                disabled={revokingAll || sessions.length <= 1}
-                onClick={() => setPendingRevoke({ kind: 'all' })}
-              >
-                Завершить все
-              </Button>
-            }
-          />
-          {!sessionsLoaded ? (
-            <div className="p-3">
-              <SkeletonTable rows={3} cols={5} label="Загрузка списка сессий" />
-            </div>
-          ) : (
-            <Table ariaLabel="Активные сессии">
-              <TableHead>
-                <tr>
-                  <Th>IP</Th>
-                  <Th>Устройство</Th>
-                  <Th>Последнее действие</Th>
-                  <Th>Истекает</Th>
-                  <Th align="right" width="9rem">
-                    Действие
-                  </Th>
-                </tr>
-              </TableHead>
-              <TableBody>
-                {sessions.map((s) => (
-                  <TableRow key={s.id} interactive>
-                    <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
-                    <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
-                    <Td className="text-xs text-ink-3">{formatDateOrDash(s.last_activity_at)}</Td>
-                    <Td className="text-xs text-ink-3">
-                      {formatDateOrDash(s.expires_at)}{' '}
-                      <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
-                    </Td>
-                    <Td align="right">
-                      {s.current ? (
-                        <Badge tone="good" size="sm">
-                          текущая
-                        </Badge>
-                      ) : (
-                        <Button
-                          size="sm"
-                          loading={busyId === s.id}
-                          onClick={() => setPendingRevoke({ kind: 'one', id: s.id })}
-                        >
-                          Завершить
-                        </Button>
-                      )}
-                    </Td>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </Card>
+            {!sessionsLoaded ? (
+              <div className="p-3">
+                <SkeletonTable rows={3} cols={5} label="Загрузка списка сессий" />
+              </div>
+            ) : (
+              <Table ariaLabel="Активные сессии">
+                <TableHead>
+                  <tr>
+                    <Th>IP</Th>
+                    <Th>Устройство</Th>
+                    <Th>Последнее действие</Th>
+                    <Th>Истекает</Th>
+                    <Th align="right" width="9rem">
+                      Действие
+                    </Th>
+                  </tr>
+                </TableHead>
+                <TableBody>
+                  {sessions.map((s) => (
+                    <TableRow key={s.id} interactive>
+                      <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
+                      <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
+                      <Td className="text-xs text-ink-3">{formatDateOrDash(s.last_activity_at)}</Td>
+                      <Td className="text-xs text-ink-3">
+                        {formatDateOrDash(s.expires_at)}{' '}
+                        <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
+                      </Td>
+                      <Td align="right">
+                        {s.current ? (
+                          <Badge tone="good" size="sm">
+                            текущая
+                          </Badge>
+                        ) : (
+                          <Button
+                            size="sm"
+                            loading={busyId === s.id}
+                            onClick={() => setPendingRevoke({ kind: 'one', id: s.id })}
+                          >
+                            Завершить
+                          </Button>
+                        )}
+                      </Td>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
+        </div>
       </PageContainer>
 
       {/* Завершение сессии обратимо — оператор входит заново тем же Steam-логином, —
