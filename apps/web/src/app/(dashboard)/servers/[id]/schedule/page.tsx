@@ -291,7 +291,10 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                       Разово:{' '}
                       {task.scheduled_at ? (
                         <span title={utcTitle(task.scheduled_at)}>
-                          <DateTime value={task.scheduled_at} fallback={task.scheduled_at} />
+                          <DateTime value={task.scheduled_at} fallback={task.scheduled_at} />{' '}
+                          <span className="text-ink-4" suppressHydrationWarning>
+                            {localZoneLabel()}
+                          </span>
                         </span>
                       ) : (
                         '—'
@@ -302,7 +305,10 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                     <span className="text-ink-3">
                       · последний запуск{' '}
                       <span title={utcTitle(task.last_executed_at)}>
-                        <DateTime value={task.last_executed_at} fallback={task.last_executed_at} />
+                        <DateTime value={task.last_executed_at} fallback={task.last_executed_at} />{' '}
+                        <span className="text-ink-4" suppressHydrationWarning>
+                          {localZoneLabel()}
+                        </span>
                       </span>
                     </span>
                   ) : null}
@@ -442,6 +448,17 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
 }
 
 /** «2026-11-21 04:15:00 UTC» для подсказки; нераспознанное значение — как пришло. */
+/**
+ * Подпись пояса зрителя рядом со временем запуска (§1.2, ревью П5 W20): расписание задано в UTC,
+ * а время запуска показано по-местному — без подписи «07:15» читалось как сдвиг на 3 часа.
+ */
+function localZoneLabel(): string {
+  const part = new Intl.DateTimeFormat('ru-RU', { timeZoneName: 'short' })
+    .formatToParts(new Date())
+    .find((p) => p.type === 'timeZoneName');
+  return part?.value ?? '';
+}
+
 function utcTitle(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
