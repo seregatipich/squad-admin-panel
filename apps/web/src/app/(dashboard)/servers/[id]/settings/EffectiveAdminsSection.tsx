@@ -21,6 +21,7 @@ import {
 import { formatDateOrDash } from '@/lib/format';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { HowItWorks } from './sections';
 
 const POLL_MS = 60_000;
 
@@ -208,12 +209,14 @@ export function EffectiveAdminsSection({ serverId }: { serverId: string }) {
           count={admins.length > 0 ? admins.length : undefined}
         />
         <CardBody>
-          <p className="text-sm text-ink-2">
-            Список панели собран из ролей и админов панели и времени запросов токена списка,
-            привязанного к серверу, а не из чтения Admins.cfg. Записи Admins.cfg вне блока панели
-            (добавлены вручную или другим инструментом) показаны отдельно ниже у серверов панели.
-            Админы чужих списков и файл внешнего сервера здесь не видны.
-          </p>
+          <HowItWorks summary="Кого сервер получает админом из списка панели и чего нет в нём.">
+            <p>
+              Список панели собран из ролей и админов панели и времени запросов токена списка,
+              привязанного к серверу, а не из чтения Admins.cfg. Записи Admins.cfg вне блока панели
+              (добавлены вручную или другим инструментом) показаны отдельно ниже у серверов панели.
+              Админы чужих списков и файл внешнего сервера здесь не видны.
+            </p>
+          </HowItWorks>
         </CardBody>
         {me !== null && !canView ? (
           <EmptyState
