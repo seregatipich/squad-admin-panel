@@ -40,6 +40,7 @@ import {
   isSameOrder,
   isValidSlug,
   type MarkType,
+  markIconLabel,
   moveItem,
   requestFailureText,
   severityLabel,
@@ -367,7 +368,7 @@ export default function MarkTypesPage() {
                 >
                   {MARK_TYPE_ICONS.map((icon) => (
                     <option key={icon} value={icon}>
-                      {icon}
+                      {markIconLabel(icon)}
                     </option>
                   ))}
                 </Select>
@@ -508,7 +509,7 @@ export default function MarkTypesPage() {
                           >
                             {MARK_TYPE_ICONS.map((icon) => (
                               <option key={icon} value={icon}>
-                                {icon}
+                                {markIconLabel(icon)}
                               </option>
                             ))}
                           </Select>
@@ -536,10 +537,10 @@ export default function MarkTypesPage() {
                           <div>{type.label_ru}</div>
                           <div className="text-xs text-ink-3">{type.label_en}</div>
                         </Td>
-                        <Td className="font-mono text-xs text-ink-2">
-                          <span className="inline-flex items-center gap-1.5">
+                        <Td className="text-xs text-ink-2">
+                          <span className="inline-flex items-center gap-1.5" title={type.icon}>
                             <MarkIconGlyph icon={type.icon} className="size-3.5" />
-                            {type.icon}
+                            {markIconLabel(type.icon)}
                           </span>
                         </Td>
                         <Td className="text-ink-2">
