@@ -1,6 +1,7 @@
 'use client';
 import { use, useMemo, useState } from 'react';
 import { RelativeTime } from '@/app/(dashboard)/dashboard/RelativeTime';
+import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
 import { DetailHeader } from '@/components/templates';
 import {
   ArchiveIcon,
@@ -152,9 +153,7 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
               <span>{server.slug}</span>
               <span>
                 Удалён <RelativeTime ts={server.deleted_at} />
-                {server.deleted_by_steam_id64
-                  ? ` · ${server.deleted_by_steam_id64}`
-                  : ' · системой'}
+                {server.deleted_by_steam_id64 ? ' · оператором панели' : ' · системой'}
               </span>
             </>
           ) : undefined
@@ -236,9 +235,15 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
             <GroupedRow
               label="Кто удалил"
               control={
-                <Value>
-                  {server?.deleted_by_steam_id64 ?? 'система или запись не сохранилась'}
-                </Value>
+                server?.deleted_by_steam_id64 ? (
+                  // Ника оператора в записи архива нет: подпись словами, SteamID64 — второй строкой (W11).
+                  <PlayerIdentityCell
+                    name="Оператор панели"
+                    playerId={server.deleted_by_steam_id64}
+                  />
+                ) : (
+                  <Value>система или запись не сохранилась</Value>
+                )
               }
             />
             <GroupedRow

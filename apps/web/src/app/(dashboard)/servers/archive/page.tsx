@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { RelativeTime } from '@/app/(dashboard)/dashboard/RelativeTime';
+import { PlayerIdLine } from '@/components/PlayerIdentityCell';
 import {
   ArchiveIcon,
   Badge,
@@ -387,8 +388,9 @@ function ArchiveListCard({ row }: { row: ArchiveRow }) {
               size="sm"
             />
             {row.deleted_by_steam_id64 ? (
-              <span title="Steam ID64 оператора, удалившего сервер">
-                удалил {row.deleted_by_steam_id64}
+              <span className="inline-flex min-w-0 items-center gap-1">
+                удалил оператор
+                <PlayerIdLine value={row.deleted_by_steam_id64} />
               </span>
             ) : (
               <span>удалён системой</span>
