@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { EntitySheet } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -13,7 +14,6 @@ import {
   FieldRow,
   IconButton,
   InlineBanner,
-  Modal,
   PageHeader,
   SegmentedControl,
   Select,
@@ -90,7 +90,6 @@ type DiscordTab = 'bot' | 'webhooks' | 'templates' | 'roles' | 'status';
 export default function DiscordIntegrationPage() {
   const [tab, setTab] = useState<DiscordTab>('bot');
   const [createOpen, setCreateOpen] = useState(false);
-  const createFormId = useId();
   // A 403 stops the poll and replaces the page with a notice. Background
   // polls keep the last answer when one fails, so only a failure of the first
   // load reaches the banner.
@@ -175,8 +174,7 @@ export default function DiscordIntegrationPage() {
     }
   }
 
-  async function createWebhook(e: React.SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  async function createWebhook() {
     if (!looksLikeWebhookUrl(newUrl)) {
       setBanner({ kind: 'err', text: 'Укажите корректный Discord webhook URL.' });
       return;
@@ -499,25 +497,23 @@ export default function DiscordIntegrationPage() {
       </div>
 
       {integration && createOpen ? (
-        <Modal
+        <EntitySheet
           open
-          onClose={() => {
+          onOpenChange={(open) => {
+            if (open) return;
             setCreateOpen(false);
             setBanner(null);
           }}
           title="Новый вебхук"
-          size="md"
-          mobileFullscreen
-          closeLabel="Закрыть окно"
-          footer={
-            <Button type="submit" form={createFormId} variant="primary" loading={creating}>
-              Добавить вебхук
-            </Button>
-          }
+          description="Discord"
+          submitLabel="Добавить вебхук"
+          cancelLabel="Отмена"
+          onSubmit={() => void createWebhook()}
+          submitting={creating}
         >
-          <form id={createFormId} onSubmit={createWebhook} className="space-y-4">
+          <div className="space-y-4">
             {banner?.kind === 'err' ? <InlineBanner tone="crit" title={banner.text} /> : null}
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4">
               <FieldRow label="Тип события">
                 <Select
                   value={newEventType}
@@ -554,8 +550,8 @@ export default function DiscordIntegrationPage() {
               checked={newMention}
               onChange={(e) => setNewMention(e.target.checked)}
             />
-          </form>
-        </Modal>
+          </div>
+        </EntitySheet>
       ) : null}
 
       <AlertDialog

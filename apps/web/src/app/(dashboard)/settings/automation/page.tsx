@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { RuleRowControls } from '@/components/RuleRowControls';
+import { EntitySheet } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -12,7 +13,6 @@ import {
   FieldRow,
   GroupedRow,
   InlineBanner,
-  Modal,
   PageHeader,
   Select,
   Skeleton,
@@ -236,7 +236,6 @@ export default function AutomationPage() {
   const [form, setForm] = useState<Form>({ ...EMPTY_FORM });
   const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
-  const createFormId = useId();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AutomationRule | null>(null);
 
@@ -244,8 +243,7 @@ export default function AutomationPage() {
 
   const canManage = hasPermission(me, 'trigger:edit');
 
-  async function createRule(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createRule() {
     if (!form.name.trim()) {
       setError('Укажите имя правила.');
       return;
@@ -520,28 +518,20 @@ export default function AutomationPage() {
       )}
 
       {canManage ? (
-        <Modal
+        <EntitySheet
           open={createOpen}
-          onClose={() => {
-            if (!creating) setCreateOpen(false);
+          onOpenChange={(open) => {
+            if (!open && !creating) setCreateOpen(false);
           }}
           title="Новое правило"
-          size="md"
-          mobileFullscreen
-          closeLabel="Закрыть"
-          footer={
-            <>
-              <Button onClick={() => setCreateOpen(false)} disabled={creating}>
-                Отмена
-              </Button>
-              <Button type="submit" form={createFormId} variant="primary" loading={creating}>
-                Добавить правило
-              </Button>
-            </>
-          }
+          description="Автоматизация"
+          submitLabel="Добавить правило"
+          cancelLabel="Отмена"
+          onSubmit={() => void createRule()}
+          submitting={creating}
         >
           {createOpen ? (
-            <form id={createFormId} onSubmit={createRule} className="space-y-4">
+            <div className="space-y-4">
               {error ? <InlineBanner tone="crit" title={error} /> : null}
               <FieldRow label="Имя">
                 <TextInput
@@ -551,7 +541,7 @@ export default function AutomationPage() {
                 />
               </FieldRow>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4">
                 <FieldRow label="Условие">
                   <Select
                     value={form.conditionType}
@@ -588,7 +578,7 @@ export default function AutomationPage() {
               ) : null}
 
               {form.conditionType === 'player_count' ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4">
                   <FieldRow label="Оператор">
                     <Select
                       value={form.operator}
@@ -658,7 +648,7 @@ export default function AutomationPage() {
               ) : null}
 
               {form.actionType === 'rcon_command' ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4">
                   <FieldRow label="Команда">
                     <Select
                       value={form.command}
@@ -698,9 +688,9 @@ export default function AutomationPage() {
                   />
                 </FieldRow>
               ) : null}
-            </form>
+            </div>
           ) : null}
-        </Modal>
+        </EntitySheet>
       ) : null}
 
       <AlertDialog
