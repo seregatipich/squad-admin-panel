@@ -375,14 +375,20 @@ export default function DiscordIntegrationPage() {
                       }
                     />
                   </FieldRow>
-                  <Checkbox
-                    label="Интеграция включена"
-                    checked={enabled}
-                    onChange={(e) => {
-                      formDirtyRef.current = true;
-                      setEnabled(e.target.checked);
-                    }}
-                  />
+                  {/* Вкл./выкл. интеграции — Switch, как у остальных переключателей (§1.5, ревью П5). */}
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      label="Интеграция включена"
+                      checked={enabled}
+                      onChange={(next) => {
+                        formDirtyRef.current = true;
+                        setEnabled(next);
+                      }}
+                    />
+                    <span aria-hidden="true" className="text-sm text-ink">
+                      Интеграция включена
+                    </span>
+                  </div>
                 </CardBody>
                 <CardFooter>
                   <Button type="submit" variant="primary" loading={savingIntegration}>
