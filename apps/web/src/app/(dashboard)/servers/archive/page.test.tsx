@@ -2,13 +2,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/servers/archive'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import ArchivePage from './page';
 
 const ROW = {
@@ -21,7 +14,7 @@ const ROW = {
   created_at: '2026-06-01T00:00:00.000Z',
   deleted_at: '2026-07-01T00:00:00.000Z',
   deleted_by_steam_id64: '76561198000000000',
-  deletion_backup_marker_id: 'mark-1',
+  deletion_backup_marker_id: 'mark-1' as string | null,
 };
 
 const ROW_NO_BACKUP = {

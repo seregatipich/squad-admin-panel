@@ -3,11 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const pushMock = vi.fn();
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock, refresh: vi.fn() }),
-}));
-
+import { router } from '@/test-navigation';
 import ClanSettingsPanel, { type ClanSettingsInitial } from './ClanSettingsPanel';
 
 const INITIAL: ClanSettingsInitial = {
@@ -40,7 +36,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
-  pushMock.mockClear();
 });
 
 describe('ClanSettingsPanel', () => {
@@ -223,6 +218,6 @@ describe('ClanSettingsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Расформировать навсегда' }));
     await act(() => vi.advanceTimersByTimeAsync(0));
 
-    expect(pushMock).toHaveBeenCalledWith('/clans');
+    expect(router.push).toHaveBeenCalledWith('/clans');
   });
 });

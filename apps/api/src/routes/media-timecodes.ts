@@ -5,7 +5,9 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { v7 as uuidv7 } from 'uuid';
 import { z } from 'zod';
+import { forbiddenBody } from '../lib/forbidden.js';
 import { idParam } from '../lib/id-param.js';
+import { loadActiveMediaFile } from '../lib/media-files.js';
 import {
   canEditTimecode,
   loadTimecodesByMedia,
@@ -13,7 +15,6 @@ import {
   type TimecodeViewer,
 } from '../lib/media-timecodes.js';
 import { requestUser } from '../lib/request-user.js';
-import { loadActiveMediaFile } from './media.js';
 
 const timecodeParams = z.object({ id: z.guid(), timecodeId: z.guid() });
 
@@ -50,7 +51,7 @@ async function loadVideoOrReply(
  *
  * - Reading and adding need `player:view`, like viewing and attaching evidence.
  * - Changing or deleting a timecode is for its author and for a
- *   `can_manage_media` holder (`403 { error: 'forbidden', required: 'can_manage_media' }`
+ *   `can_manage_media` holder (`403 { error: 'forbidden', required: ['can_manage_media'] }`
  *   otherwise), the same rule as deleting a media file or detaching a link.
  * - Only `kind = 'video'` files carry timecodes; anything else is
  *   `422 timecodes_require_video`. A soft-deleted file is `404 media_not_found`.
@@ -130,7 +131,7 @@ const mediaTimecodesRoutes: FastifyPluginAsync = async (app) => {
       return null;
     }
     if (!canEditTimecode(row, viewerOf(req))) {
-      await reply.code(403).send({ error: 'forbidden', required: 'can_manage_media' });
+      await reply.code(403).send(forbiddenBody(['can_manage_media']));
       return null;
     }
     return row;

@@ -1,6 +1,7 @@
+import type { ServerListItem, ServerListResponse } from '@squad/shared-types';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { LogList, type ServersResponse } from '@/components/LogList';
+import { LogList } from '@/components/LogList';
 import { InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { requireSession, SESSION_COOKIE } from '@/lib/dal';
@@ -17,10 +18,10 @@ export default async function LogsPage() {
   }
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  let servers: ServersResponse['items'] = [];
+  let servers: ServerListItem[] = [];
   let serversFailed = false;
   try {
-    const data = await apiFetch<ServersResponse>('/api/v1/servers', {
+    const data = await apiFetch<ServerListResponse>('/api/v1/servers', {
       cookie: token ? `${SESSION_COOKIE}=${token}` : '',
     });
     servers = data.items ?? [];

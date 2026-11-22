@@ -2,7 +2,7 @@
 
 ```bash
 pnpm --filter @squad/workers build
-pnpm --filter @squad/workers exec vitest run --project presence-daily
+pnpm --filter @squad/workers exec vitest run --project 'presence-daily*'
 ```
 
 - `test/presence-daily/tick.test.ts` needs no Postgres or Redis (`@squad/db`, `ioredis`, `postgres`, `@squad/diag` are mocked).

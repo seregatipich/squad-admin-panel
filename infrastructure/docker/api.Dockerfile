@@ -119,10 +119,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends wget ca-certifi
 COPY --from=prod-deps /app /app
 COPY --from=builder /out/api /app
 WORKDIR /app/apps/api
-# Exports NAME from the file NAME_FILE names (Docker secrets on the stand) and
-# execs the command; with no NAME_FILE it only execs. See the script.
-COPY --chmod=0755 infrastructure/docker/load-secrets-entrypoint.sh /usr/local/bin/load-secrets
-ENTRYPOINT ["/usr/local/bin/load-secrets"]
+# The services read their secrets from the file <NAME>_FILE names (Docker secrets)
+# themselves, with readSecretEnv of @squad/shared-config, so no value is in the process
+# environment. infrastructure/operations/deploy-stand.sh refuses a release without this label.
+LABEL panel.secret-files=true
 # Unprivileged by default (#47): the migrator runs as `node`. Compose sets the
 # api's user to `<uid>:<panel gid>` (a bridge client), and says why there.
 USER node

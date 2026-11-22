@@ -40,7 +40,11 @@ export interface ConfirmAdminsCfgReloadOptions {
  * The command is enqueued onto worker-rcon's per-server command stream with
  * `enqueueRconCommand`. It is gated on `rcon:status:<serverId>.state === 'connected'`: when no connected
  * listener exists the reload is skipped rather than piling commands onto a stopped
- * server (worker-rcon replays the current config on its next connect anyway).
+ * server. Nothing re-sends the reload when RCON comes back (worker-rcon issues no
+ * `AdminReloadServerConfig` on connect): the game picks the written file up at its
+ * next restart or next reload, and the audit row says `skipped_rcon_disconnected`.
+ * The outbox delivery does not rely on this: it retries {@link confirmAdminsCfgReload} until
+ * the reload is confirmed.
  *
  * Strictly best-effort — it never throws. Any error (including a Redis write
  * failure) is caught, logged at warn level, and reported as `failed` so the

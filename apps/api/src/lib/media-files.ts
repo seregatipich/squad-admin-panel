@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises';
 import type { DatabaseClient } from '@squad/db';
 import { type MediaFileRow, mediaFiles, type NewMediaFile } from '@squad/db/schema';
+import type { MediaFileResponse } from '@squad/shared-types';
 import { and, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { resolveMediaPath, type StoredMediaFile } from './media-storage.js';
 
@@ -123,4 +124,34 @@ export async function softDeleteMedia(
   // A missing file is fine: the database no longer references the bytes.
   await rm(resolveMediaPath(baseDir, storagePath), { force: true });
   return true;
+}
+
+export function serializeMediaFile(row: MediaFileRow): MediaFileResponse {
+  return {
+    id: row.id,
+    uploader_player_id: row.uploaderPlayerId,
+    upload_token_id: row.uploadTokenId,
+    kind: row.kind as MediaFileResponse['kind'],
+    original_filename: row.originalFilename,
+    mime_type: row.mimeType,
+    size_bytes: row.sizeBytes,
+    sha256: row.sha256,
+    external_url: row.externalUrl,
+    title: row.title,
+    description: row.description,
+    created_at: row.createdAt.toISOString(),
+    deleted_at: row.deletedAt?.toISOString() ?? null,
+  };
+}
+
+export async function loadActiveMediaFile(
+  db: DatabaseClient,
+  id: string,
+): Promise<MediaFileRow | null> {
+  const rows = await db
+    .select()
+    .from(mediaFiles)
+    .where(and(eq(mediaFiles.id, id), isNull(mediaFiles.deletedAt)))
+    .limit(1);
+  return rows[0] ?? null;
 }

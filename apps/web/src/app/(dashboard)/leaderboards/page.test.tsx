@@ -1,11 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/leaderboards'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
+import { describe, expect, it } from 'vitest';
 
 import LeaderboardsPage from './page';
 

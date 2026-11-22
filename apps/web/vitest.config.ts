@@ -1,5 +1,19 @@
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+import { listTestFiles, partitionByIsolation } from '../../.config/vitest.shared.js';
+
+/**
+ * Source pattern that makes a file run isolated: it replaces or reloads a module, which
+ * `isolate: false` would leave in place for the next file of the worker. Stubbed globals
+ * (`vi.stubGlobal`) stay shared because `src/test-setup.ts` resets `fetch` for every file.
+ */
+const MODULE_MOCK = /vi\.(mock|doMock|unmock|resetModules|hoisted|importActual)\(/;
+
+const { shared, isolated } = partitionByIsolation(
+  __dirname,
+  listTestFiles(__dirname, ['e2e/', 'test/e2e/']),
+  MODULE_MOCK,
+);
 
 export default defineConfig({
   esbuild: {
@@ -18,6 +32,20 @@ export default defineConfig({
     // about half their system CPU: ~20% less wall time for the full suite,
     // a few percent under --coverage, where instrumentation dominates.
     pool: 'threads',
+    // A file that mocks no module shares its worker's module graph (`isolate: false`), saving the
+    // environment and import cost of a fresh one per file; the files that mock modules are
+    // isolated and run after the shared group, because mixing the two in the same workers cost
+    // more CPU than the split saved.
+    projects: [
+      {
+        extends: true,
+        test: { name: 'shared', include: shared, isolate: false, sequence: { groupOrder: 0 } },
+      },
+      {
+        extends: true,
+        test: { name: 'isolated', include: isolated, isolate: true, sequence: { groupOrder: 1 } },
+      },
+    ],
     // Tests run in node unless the file opts into a DOM with
     // `// @vitest-environment happy-dom`, which sets up several times faster
     // than jsdom. A file falls back to `jsdom` only where happy-dom behaves

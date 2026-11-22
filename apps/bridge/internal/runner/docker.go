@@ -1181,7 +1181,12 @@ func (d *DockerRunner) listContainersNamed(ctx context.Context, prefix string) (
 // volumes that should be cleaned via directory_delete + soft-delete.
 // Images labelled panel.preserve=true are spared: the squad-server and
 // depot-init images, and every panel release image (api, web, workers,
-// caddy), so the previous release stays loaded for a rollback.
+// caddy), so the previous release stays loaded for a rollback. Networks,
+// containers and locally built images created in the last hour (until=1h)
+// are spared too, so a prune never deletes what a running CI job on the same
+// daemon has just made; 1 h exceeds any ci job timeout. until matches an
+// object's creation time, so an old image a job has only just pulled is not
+// spared.
 //
 // Streams stdout/stderr live like DepotUpdate; callers can use it to
 // drive a progress UI. Returns the docker exit code.
@@ -1194,6 +1199,7 @@ func (d *DockerRunner) SystemPrune(
 		"-a", // unused images, not just dangling
 		"-f", // no confirmation prompt
 		"--filter", "label!=panel.preserve=true",
+		"--filter", "until=1h", // spare what a running job just created
 	}
 	return d.R.Stream(ctx, d.Bin, args, nil, onStdout, onStderr)
 }

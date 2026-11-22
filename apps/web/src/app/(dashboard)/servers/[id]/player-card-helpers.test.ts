@@ -143,7 +143,7 @@ describe('sendUnban', () => {
 
 describe('describeUnbanError', () => {
   it('translates the revert route codes', () => {
-    expect(describeUnbanError(apiError(403, { error: 'forbidden', required: 'ban' }))).toBe(
+    expect(describeUnbanError(apiError(403, { error: 'forbidden', required: ['ban'] }))).toBe(
       'Недостаточно прав для разбана.',
     );
     expect(describeUnbanError(apiError(409, { error: 'already_reverted' }))).toBe('Бан уже снят.');

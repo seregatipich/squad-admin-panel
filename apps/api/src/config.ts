@@ -1,4 +1,4 @@
-import { resolveBridgeSocket } from '@squad/shared-config';
+import { readSecretEnv, resolveBridgeSocket } from '@squad/shared-config';
 import { parsePrivateHostAllowlist } from '@squad/shared-types';
 import { z } from 'zod';
 import { isRconSourceCidr } from './lib/rcon-firewall.js';
@@ -132,8 +132,22 @@ const envSchema = z
 
 export type AppConfig = z.infer<typeof envSchema>;
 
+/**
+ * Reads and validates the API configuration from the process environment.
+ *
+ * The secrets (`DATABASE_URL`, `REDIS_URL`, `APP_ENCRYPTION_KEY`, `SESSION_SECRET`) may be given
+ * as `<NAME>_FILE`; they are read from the file here and never put back into `process.env`.
+ *
+ * @throws Error when a secret is set both directly and as a file, or its file is unreadable.
+ */
 export function loadConfig(): AppConfig {
-  const parsed = envSchema.safeParse(process.env);
+  const parsed = envSchema.safeParse({
+    ...process.env,
+    DATABASE_URL: readSecretEnv('DATABASE_URL'),
+    REDIS_URL: readSecretEnv('REDIS_URL'),
+    APP_ENCRYPTION_KEY: readSecretEnv('APP_ENCRYPTION_KEY'),
+    SESSION_SECRET: readSecretEnv('SESSION_SECRET'),
+  });
   if (!parsed.success) {
     console.error('Invalid environment variables:');
     for (const issue of parsed.error.issues) {

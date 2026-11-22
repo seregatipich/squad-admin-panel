@@ -12,10 +12,13 @@
  * - network segmentation: which service sits on which of the five networks, that the
  *   databases are reachable only from the services that use them, that the edge carries no
  *   database client, and what is published on the host;
- * - secrets and least privilege (#1034, #1250, #32): required secrets fail fast, the api and
- *   workers use the least-privilege database login, the stand carries its secrets as Docker
- *   secret files instead of environment values, Redis requires a password and the third-party
- *   sidecar gets an ACL user limited to its own keys;
+ * - secrets and least privilege (#1034, #1250, #32, #152): required secrets fail fast, the api and
+ *   workers use the least-privilege database login, both deployments carry their secrets as
+ *   Docker secret files (the same twelve, written by infrastructure/operations/write-secrets.sh)
+ *   instead of environment values, Redis requires a password and the third-party sidecar gets
+ *   an ACL user limited to its own keys;
+ * - one workers image: every worker service of a deployment runs the same image and picks its
+ *   worker with WORKER at start-up;
  * - data safety: AOF persistence without eviction, logical backup dumps written owner-only,
  *   Postgres sized for the connection pools, and long enough stop grace periods;
  * - both deployments extend every base service; the stand runs the release images and matches
@@ -58,7 +61,7 @@ interface Mount {
 
 interface Service {
   image?: string;
-  build?: { args?: { WORKER?: string } };
+  build?: { context?: string; dockerfile?: string; args?: Record<string, string> };
   profiles?: string[];
   pull_policy?: string;
   restart?: string;
@@ -116,6 +119,8 @@ const INSTALL_VARIABLES: Record<string, string> = {
   PANEL_GID: '986',
   JOURNAL_GID: '998',
   DATA_DIR: '/srv/panel-data',
+  PANEL_SECRETS_DIR: '/srv/panel-secrets',
+  SECRETS_SHA: 'abc123',
 };
 
 const STAND_VARIABLES: Record<string, string> = {
@@ -128,8 +133,6 @@ const STAND_VARIABLES: Record<string, string> = {
   PANEL_PUBLIC_URL: 'https://stand.example',
   ACME_EMAIL: 'ops@stand.example',
   DUCKDNS_TOKEN: 'fake-duckdns-token-0008',
-  PANEL_SECRETS_DIR: '/srv/panel-secrets',
-  SECRETS_SHA: 'abc123',
 };
 
 /**
@@ -220,16 +223,16 @@ function shellWords(statement: string): string[] {
 }
 
 /**
- * The `redis-server` arguments: the exec-form command of infrastructure/docker/compose.yml, or the final
- * `exec docker-entrypoint.sh redis-server ...` statement of the stand's `sh -c` bootstrap,
- * which first converts an existing RDB into the AOF.
+ * The `redis-server` arguments: the final `exec docker-entrypoint.sh redis-server ...` statement
+ * of the `sh -c` bootstrap both deployments share, which first converts an existing RDB into the
+ * AOF and reads the passwords from their Docker secret files.
  */
 function redisServerArguments(service: Service): string[] {
   const command = (service.command ?? []).map(unescaped);
-  if (command[0] !== 'sh') return command;
+  assert.equal(command[0], 'sh', 'the redis service no longer starts through the sh bootstrap');
   const script = command[2] ?? '';
   const start = script.indexOf('exec docker-entrypoint.sh redis-server');
-  assert.ok(start >= 0, 'the stand redis bootstrap no longer execs redis-server');
+  assert.ok(start >= 0, 'the redis bootstrap no longer execs redis-server');
   const statement = script.slice(start).split(/(?<!\\)\n/)[0] ?? '';
   const words = shellWords(statement);
   return words.slice(words.indexOf('redis-server'));
@@ -477,7 +480,7 @@ for (const file of COMPOSE_FILES) {
     it('pins every third-party image by digest', () => {
       for (const [name, service] of entries) {
         const image = service.image;
-        if (!image || /^squad-(panel\/|server:)/.test(image)) continue;
+        if (!image || /^squad-(panel\/|server:|admin-panel-workers$)/.test(image)) continue;
         assert.match(image, /@sha256:[0-9a-f]{64}$/, name);
       }
     });
@@ -583,14 +586,14 @@ for (const file of COMPOSE_FILES) {
     const isStand = file.includes('stand');
     const variables = isStand ? STAND_VARIABLES : INSTALL_VARIABLES;
 
-    it('refuses to render without the database login, the secrets and the Redis passwords', () => {
+    it('refuses to render without the database login, the secrets directory and what the backup reads', () => {
+      // The other secrets reach the services as files, so their values are not compose variables:
+      // write-secrets.sh refuses to run without them (scripts/write-secrets.test.ts).
       const required = [
         'POSTGRES_PASSWORD',
         'PANEL_DB_USER',
-        'PANEL_DB_PASSWORD',
-        ...(isStand
-          ? ['PANEL_SECRETS_DIR']
-          : ['APP_ENCRYPTION_KEY', 'SESSION_SECRET', 'REDIS_PASSWORD', 'REDIS_SIDECAR_PASSWORD']),
+        'PANEL_SECRETS_DIR',
+        'REDIS_PASSWORD',
       ];
       for (const variable of required) {
         const result = renderResult(file, variables, [variable]);
@@ -612,25 +615,20 @@ for (const file of COMPOSE_FILES) {
       const owners: string[] = [];
       for (const [name, service] of entries) {
         const environment = environmentOf(service);
-        if (isStand) {
-          assert.equal(environment.DATABASE_URL, undefined, `${name}: inline DATABASE_URL`);
-          continue;
-        }
-        const url = environment.DATABASE_URL;
-        if (!url) continue;
-        if (url.startsWith('postgres://admin:')) owners.push(name);
-        else assert.ok(url.startsWith('postgres://panel_app:'), `${name}: ${url}`);
+        assert.equal(environment.DATABASE_URL, undefined, `${name}: inline DATABASE_URL`);
+        const secret = environment.DATABASE_URL_FILE;
+        if (!secret) continue;
+        if (secret === '/run/secrets/database_owner_url') owners.push(name);
+        else assert.match(secret, /^\/run\/secrets\/database_url(_host)?$/, name);
       }
-      if (!isStand) assert.deepEqual(owners.sort(), ['migrator', 'worker-event-partition']);
+      assert.deepEqual(owners.sort(), ['migrator', 'worker-event-partition']);
       // The migrator provisions the login the others connect as.
       assert.equal(environmentOf(stack.services.migrator).PANEL_DB_USER, 'panel_app');
     });
 
     it('requires REDIS_PASSWORD and limits the sidecar ACL user to its own keys and commands', () => {
       const args = redisServerArguments(stack.services.redis as Service);
-      const password = argumentAfter(args, '--requirepass') ?? '';
-      if (isStand) assert.equal(password, '$REDISCLI_AUTH');
-      else assert.equal(password, SECRET_VALUES.REDIS_PASSWORD);
+      assert.equal(argumentAfter(args, '--requirepass'), '$REDISCLI_AUTH');
 
       const userAt = args.findIndex((arg, i) => arg === '--user' && args[i + 1] === 'rnsquadjs');
       assert.ok(userAt >= 0, 'no rnsquadjs ACL user');
@@ -640,7 +638,7 @@ for (const file of COMPOSE_FILES) {
       assert.ok(rules.includes('on') && rules.includes('resetchannels'));
       assert.equal(
         rules.find((rule) => rule.startsWith('>')),
-        isStand ? '>$sidecar_password' : `>${SECRET_VALUES.REDIS_SIDECAR_PASSWORD}`,
+        '>$sidecar_password',
       );
       assert.deepEqual(rules.filter((rule) => rule.startsWith('~')).sort(), [
         '~events:server:*',
@@ -667,31 +665,16 @@ for (const file of COMPOSE_FILES) {
       }
     });
 
-    it('puts credentials in every redis:// URL an install carries, and none in the stand', () => {
-      const urls = entries.flatMap(([name, service]) =>
-        Object.entries(environmentOf(service))
-          .filter(([, value]) => value.startsWith('redis://'))
-          .map(([key, value]) => ({ name, key, value })),
-      );
-      if (isStand) {
-        assert.deepEqual(urls, []);
-        return;
-      }
-      assert.ok(urls.length > 0);
-      for (const { name, value } of urls) {
-        assert.match(
-          value,
-          new RegExp(
-            `^redis://(:${SECRET_VALUES.REDIS_PASSWORD}|rnsquadjs:${SECRET_VALUES.REDIS_SIDECAR_PASSWORD})@`,
-          ),
-          name,
+    it('carries no redis:// URL and no Redis password in the environment of any service but backup', () => {
+      for (const [name, service] of entries) {
+        const environment = environmentOf(service);
+        const urls = Object.entries(environment).filter(([, value]) =>
+          value.startsWith('redis://'),
         );
+        assert.deepEqual(urls, [], name);
+        if (name !== 'backup') assert.equal(environment.REDISCLI_AUTH, undefined, name);
       }
-      assert.match(
-        environmentOf(stack.services.api).SIDECAR_REDIS_URL ?? '',
-        /^redis:\/\/rnsquadjs:fake-sidecar-password-0006@127\.0\.0\.1:/,
-      );
-      assert.equal(environmentOf(stack.services.redis).REDISCLI_AUTH, SECRET_VALUES.REDIS_PASSWORD);
+      // The backup service's redis-cli --rdb authenticates from its environment.
       assert.equal(
         environmentOf(stack.services.backup).REDISCLI_AUTH,
         SECRET_VALUES.REDIS_PASSWORD,
@@ -870,29 +853,9 @@ for (const file of COMPOSE_FILES) {
   });
 }
 
-describe(
-  'infrastructure/docker/compose.yml keeps secrets in the environment',
-  { skip: !COMPOSE_AVAILABLE },
-  () => {
-    it('declares no Docker secret and no *_FILE variable: an install is configured by .env alone', () => {
-      const install = stackOf('infrastructure/docker/compose.yml');
-      assert.equal(install.secrets, undefined);
-      for (const [name, service] of Object.entries(install.services)) {
-        assert.equal(service.secrets, undefined, name);
-        const fileVariables = Object.keys(environmentOf(service)).filter((key) =>
-          key.endsWith('_FILE'),
-        );
-        assert.deepEqual(fileVariables, [], name);
-      }
-    });
-  },
-);
-
-describe(
-  'infrastructure/docker/compose.stand.yml Docker secrets',
-  { skip: !COMPOSE_AVAILABLE },
-  () => {
-    const stand = stackOf('infrastructure/docker/compose.stand.yml');
+for (const file of COMPOSE_FILES) {
+  describe(`${file} Docker secrets`, { skip: !COMPOSE_AVAILABLE }, () => {
+    const stand = stackOf(file);
     const entries = Object.entries(stand.services);
     const dockerSecretDirectory = '/run/secrets/';
     /** Services that keep an inline secret because a host script reads it from their environment. */
@@ -960,9 +923,10 @@ describe(
       assert.equal(stand.services.redis?.environment?.REDISCLI_AUTH, undefined);
     });
 
-    it('is read by the images through the variables their entrypoint loads', () => {
-      const loader = read('infrastructure/docker/load-secrets-entrypoint.sh');
-      const loaded = (/^for name in (.+); do$/m.exec(loader)?.[1] ?? '').split(' ').sort();
+    it('is read by the images through the variables readSecretEnv resolves from files', () => {
+      const reader = read('packages/shared-config/src/secret-env.ts');
+      const names = /SECRET_ENV_NAMES = \[([^\]]+)\]/.exec(reader)?.[1] ?? '';
+      const loaded = [...names.matchAll(/'([A-Z_]+)'/g)].map((match) => match[1]).sort();
       const used = new Set<string>();
       for (const [name, service] of entries) {
         for (const key of Object.keys(environmentOf(service))) {
@@ -999,8 +963,8 @@ describe(
         assert.match(service.user ?? '', /^\d+:986$/, name);
       }
     });
-  },
-);
+  });
+}
 
 describe(
   'infrastructure/docker/compose.stand.yml against infrastructure/docker/compose.yml',
@@ -1030,11 +994,15 @@ describe(
     ] as const;
     const ENVIRONMENT_ONLY_IN_COMPOSE: Record<string, string[]> = {
       caddy: ['APP_IP', 'TLS_ISSUER'],
-      // The stand's redis-cli reads the password file instead.
-      redis: ['REDISCLI_AUTH'],
     };
     const ENVIRONMENT_ONLY_IN_STAND: Record<string, string[]> = {
-      caddy: ['CADDYFILE_SHA', 'CADDY_PROFILE', 'DUCKDNS_TOKEN', 'SQUADCALC_UPSTREAM'],
+      caddy: [
+        'CADDYFILE_SHA',
+        'CADDY_PROFILE',
+        'DUCKDNS_TOKEN',
+        'PUREPATH_UPSTREAM',
+        'SQUADCALC_UPSTREAM',
+      ],
     };
 
     /** The variable names of a service's environment, `NAME_FILE` counted as NAME. */
@@ -1065,15 +1033,10 @@ describe(
         for (const key of SHARED_KEYS) {
           assert.deepEqual(counterpart[key], reference[key], `${name}.${key}`);
         }
-        const worker = reference.build?.args?.WORKER;
         const here = variableNames(reference, ENVIRONMENT_ONLY_IN_COMPOSE[name] ?? []);
-        const there = variableNames(counterpart, [
-          ...(ENVIRONMENT_ONLY_IN_STAND[name] ?? []),
-          ...(worker ? ['WORKER'] : []),
-        ]);
+        const there = variableNames(counterpart, ENVIRONMENT_ONLY_IN_STAND[name] ?? []);
         assert.deepEqual(there.sort(), here.sort(), `${name} environment`);
-        // The stand runs one shared workers image and picks the worker at start-up.
-        if (worker) assert.equal(environmentOf(counterpart).WORKER, worker, name);
+        assert.deepEqual(counterpart.secrets, reference.secrets, `${name} secrets`);
         if (!INFRASTRUCTURE.has(name)) {
           const mounts = (service: Service): string[] =>
             (service.volumes ?? []).map((mount) => `${mount.source}:${mount.target}`);
@@ -1109,7 +1072,7 @@ describe(
 
     it('lists every worker where scripts/smoke-test-images.sh looks for them', () => {
       const listed = [
-        ...read('infrastructure/docker/compose.stand.yml').matchAll(/^ {6}WORKER: ([a-z0-9-]+)$/gm),
+        ...read('infrastructure/docker/compose.base.yml').matchAll(/^ {6}WORKER: ([a-z0-9-]+)$/gm),
       ]
         .map((match) => `worker-${match[1]}`)
         .sort();
@@ -1118,6 +1081,66 @@ describe(
     });
   },
 );
+
+describe('the Docker secret files of both deployments', { skip: !COMPOSE_AVAILABLE }, () => {
+  it('are the files infrastructure/operations/write-secrets.sh writes, the same in both layouts', () => {
+    const written = [
+      ...read('infrastructure/operations/write-secrets.sh').matchAll(/^write_secret ([a-z_]+) /gm),
+    ]
+      .map((match) => match[1])
+      .sort();
+    assert.equal(written.length, 12);
+    for (const file of COMPOSE_FILES) {
+      assert.deepEqual(Object.keys(stackOf(file).secrets ?? {}).sort(), written, file);
+    }
+  });
+});
+
+describe('one workers image', { skip: !COMPOSE_AVAILABLE }, () => {
+  /** The long-running worker services of FILE, by service name. */
+  function workersOf(file: string): [string, Service][] {
+    return Object.entries(stackOf(file).services).filter(([name]) => name.startsWith('worker-'));
+  }
+
+  it('is built once for an install: every worker names the same image and the same build, with no WORKER argument', () => {
+    const workers = workersOf('infrastructure/docker/compose.yml');
+    assert.ok(workers.length > 0);
+    assert.deepEqual(
+      [...new Set(workers.map(([, service]) => service.image))],
+      ['squad-admin-panel-workers'],
+    );
+    for (const [name, service] of workers) {
+      assert.equal(service.build?.dockerfile, 'infrastructure/docker/worker.Dockerfile', name);
+      assert.equal(service.build?.args, undefined, `${name} builds its own variant`);
+    }
+    assert.equal(
+      new Set(workers.map(([, service]) => JSON.stringify(service.build))).size,
+      1,
+      'the workers build different contexts',
+    );
+  });
+
+  it('is the release image on the stand, built nowhere on the host', () => {
+    const workers = workersOf('infrastructure/docker/compose.stand.yml');
+    assert.deepEqual(
+      [...new Set(workers.map(([, service]) => service.image))],
+      ['squad-panel/workers:img-test'],
+    );
+    for (const [name, service] of workers) assert.equal(service.build, undefined, name);
+  });
+
+  it('starts the worker its service is named for, in both layouts', () => {
+    for (const file of COMPOSE_FILES) {
+      for (const [name, service] of workersOf(file)) {
+        assert.equal(
+          environmentOf(service).WORKER,
+          name.slice('worker-'.length),
+          `${file} ${name}`,
+        );
+      }
+    }
+  });
+});
 
 describe(
   'infrastructure/docker/compose.yml for several checkouts on one machine',
@@ -1130,10 +1153,8 @@ describe(
           .flatMap((service) => service.ports ?? [])
           .map((port) => Number(port.published))
           .sort((a, b) => a - b),
-        rconDatabase: environmentOf(rendered.services['worker-rcon']).DATABASE_URL,
-        rconRedis: environmentOf(rendered.services['worker-rcon']).REDIS_URL,
-        sidecarRedis: environmentOf(rendered.services.api).SIDECAR_REDIS_URL,
         postgresVolume: rendered.volumes.postgres18_data?.name,
+        workersImage: rendered.services['worker-rcon']?.image,
       };
     }
 
@@ -1141,14 +1162,12 @@ describe(
       assert.deepEqual(summary(stackOf('infrastructure/docker/compose.yml')), {
         name: 'squad-admin-panel',
         ports: [80, 443, 5432, 6379],
-        rconDatabase: 'postgres://panel_app:fake-panel-db-password-0004@127.0.0.1:5432/admin',
-        rconRedis: 'redis://:fake-redis-password-0005@127.0.0.1:6379',
-        sidecarRedis: 'redis://rnsquadjs:fake-sidecar-password-0006@127.0.0.1:6379',
         postgresVolume: 'squad-admin-panel_postgres18_data',
+        workersImage: 'squad-admin-panel-workers',
       });
     });
 
-    it('moves the project name, ports and loopback URLs with the isolation variables', () => {
+    it('moves the project name and ports with the isolation variables', () => {
       const rendered = render('infrastructure/docker/compose.yml', {
         ...INSTALL_VARIABLES,
         COMPOSE_PROJECT_NAME: 'wt-two',
@@ -1160,10 +1179,8 @@ describe(
       assert.deepEqual(summary(rendered), {
         name: 'wt-two',
         ports: [8080, 8443, 15432, 16379],
-        rconDatabase: 'postgres://panel_app:fake-panel-db-password-0004@127.0.0.1:15432/admin',
-        rconRedis: 'redis://:fake-redis-password-0005@127.0.0.1:16379',
-        sidecarRedis: 'redis://rnsquadjs:fake-sidecar-password-0006@127.0.0.1:16379',
         postgresVolume: 'wt-two_postgres18_data',
+        workersImage: 'wt-two-workers',
       });
       // The networks follow the project name too, so two checkouts never share a database network.
       assert.equal(rendered.networks.data?.name, 'wt-two_data');
@@ -1177,12 +1194,11 @@ describe(
         POSTGRES_HOST_PORT: '15432',
         REDIS_HOST_PORT: '16379',
       });
-      const { ports, sidecarRedis, name } = summary(rendered);
+      const { ports, name } = summary(rendered);
       assert.deepEqual(
-        { ports, sidecarRedis, name },
+        { ports, name },
         {
           ports: [443, 5432, 6379],
-          sidecarRedis: undefined,
           name: 'squad-admin-panel',
         },
       );
@@ -1231,11 +1247,13 @@ describe('Caddy', () => {
   );
   const standSite = site('stand-sites', '{$APP_DOMAIN}');
   const calcSite = site('stand-sites', 'calc.{$APP_DOMAIN}');
+  const purepathSite = site('stand-sites', 'purepath.{$APP_DOMAIN}');
 
   it('serves the same panel routes on the panel site of both profiles, and nowhere else', () => {
     assert.match(installSite, /^\t\timport panel$/m);
     assert.match(standSite, /^\t\timport panel$/m);
     assert.doesNotMatch(calcSite, /import panel|api:3000|web:3000/);
+    assert.doesNotMatch(purepathSite, /import panel|api:3000|web:3000/);
     assert.equal(source.match(/^\s*import panel$/gm)?.length, 2);
   });
 
@@ -1271,13 +1289,14 @@ describe('Caddy', () => {
   it('issues install certificates through TLS_ISSUER and stand certificates through DuckDNS', () => {
     assert.match(installSite, /^\t\ttls \{\n\t\t\tissuer \{\$TLS_ISSUER:internal\}\n\t\t\}$/m);
     assert.match(snippet('install-global'), /^\tdefault_sni \{\$APP_DOMAIN:admin\.localhost\}$/m);
-    assert.doesNotMatch(snippet('install-sites'), /duckdns|calc\.|SQUADCALC/);
+    assert.doesNotMatch(snippet('install-sites'), /duckdns|calc\.|SQUADCALC|purepath|PUREPATH/);
     assert.match(
       snippet('duckdns-tls'),
       /^\ttls \{\n\t\tdns duckdns \{env\.DUCKDNS_TOKEN\}\n\t\tresolvers 1\.1\.1\.1 8\.8\.8\.8\n\t\}$/m,
     );
     assert.match(standSite, /^\t\timport duckdns-tls$/m);
     assert.match(calcSite, /^\t\timport duckdns-tls$/m);
+    assert.match(purepathSite, /^\t\timport duckdns-tls$/m);
     assert.equal(snippet('stand-global').trim(), '');
   });
 
@@ -1292,6 +1311,32 @@ describe('Caddy', () => {
       const caddy = stackOf('infrastructure/docker/compose.stand.yml').services.caddy as Service;
       assert.equal(environmentOf(caddy).SQUADCALC_UPSTREAM, 'host.docker.internal:9910');
       assert.deepEqual(caddy.extra_hosts, ['host.docker.internal=host-gateway']);
+    },
+  );
+
+  it(
+    'proxies purepath.APP_DOMAIN on the stand to PUREPATH_UPSTREAM through the host alias, and not on an install',
+    { skip: !COMPOSE_AVAILABLE },
+    () => {
+      assert.match(
+        purepathSite,
+        /^\t\treverse_proxy \{\$PUREPATH_UPSTREAM:host\.docker\.internal:3010\} \{\n\t\t\tflush_interval -1\n\t\t\}$/m,
+      );
+      assert.match(purepathSite, /^\t\tencode zstd gzip$/m);
+      assert.match(purepathSite, /^\t\t\tX-Content-Type-Options nosniff$/m);
+      assert.match(purepathSite, /^\t\t\tReferrer-Policy strict-origin-when-cross-origin$/m);
+      assert.match(purepathSite, /^\t\t\tX-Frame-Options DENY$/m);
+      const siteHeaders = snippet('stand-sites')
+        .split('\n')
+        .filter((line) => /^\tpurepath\..* \{$/.test(line));
+      assert.deepEqual(siteHeaders, ['\tpurepath.{$APP_DOMAIN} {']);
+      const stand = stackOf('infrastructure/docker/compose.stand.yml').services.caddy as Service;
+      assert.equal(environmentOf(stand).PUREPATH_UPSTREAM, 'host.docker.internal:3010');
+      assert.equal(
+        environmentOf(stackOf('infrastructure/docker/compose.yml').services.caddy)
+          .PUREPATH_UPSTREAM,
+        undefined,
+      );
     },
   );
 
@@ -1322,5 +1367,18 @@ describe('Caddy', () => {
     ] as const) {
       assert.equal(redactReferer(referer), expected);
     }
+  });
+
+  it('masks the overlay relay session code in the calc access log', () => {
+    const redactUri = fieldRedaction(calcSite, 'request>uri');
+    for (const [uri, expected] of [
+      ['/relay/ABCD2345?role=page', '/relay/[REDACTED]?role=page'],
+      ['/relay/abcd2345?role=overlay', '/relay/[REDACTED]?role=overlay'],
+      ['/relay/health', '/relay/[REDACTED]'],
+      ['/?map=x', '/?map=x'],
+    ] as const) {
+      assert.equal(redactUri(uri), expected);
+    }
+    assert.match(calcSite, /^\t\t\tformat filter \{\n\t\t\t\twrap json$/m);
   });
 });

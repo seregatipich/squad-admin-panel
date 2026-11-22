@@ -204,7 +204,7 @@ describeIfDb('POST /api/v1/servers/:serverId/players/:eosId/team-change', () => 
     });
 
     expect(resp.statusCode).toBe(403);
-    expect(resp.json()).toEqual({ error: 'forbidden', required: 'forceteamchange' });
+    expect(resp.json()).toEqual({ error: 'forbidden', required: ['forceteamchange'] });
     expect(worker?.requests).toEqual([]);
   });
 

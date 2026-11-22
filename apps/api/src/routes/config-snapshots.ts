@@ -9,7 +9,10 @@ import { z } from 'zod';
 import { extractBearerToken } from '../lib/api-tokens.js';
 import { writeAuditEntry } from '../lib/audit.js';
 import {
+  CONFIG_SNAPSHOT_BODY_LIMIT_BYTES,
   CONFIG_SNAPSHOT_INGEST_PATH,
+  CONFIG_SNAPSHOT_PUSHES_PER_MINUTE,
+  CONFIG_SNAPSHOT_RATE_LIMIT_PREFIX,
   configSnapshotInstallSnippet,
   hashConfigSnapshotToken,
   isSnapshotFile,
@@ -22,18 +25,6 @@ import { hitFixedWindow } from '../lib/fixed-window-rate-limit.js';
 import { requestUser } from '../lib/request-user.js';
 import { sha256 } from '../lib/server-configs/common.js';
 import { isExternalRuntime } from '../lib/server-runtime.js';
-
-/** Pushes allowed from one IP per minute; a host pushes each server once every 2 minutes. */
-export const CONFIG_SNAPSHOT_PUSHES_PER_MINUTE = 60;
-export const CONFIG_SNAPSHOT_RATE_LIMIT_PREFIX = 'config-snapshots:push-rl:';
-
-/**
- * Request body cap of the ingest, in bytes. Every allowlisted file of a real
- * server together stays far below it; `Bans.cfg` is the only file that grows
- * with use (one line per ban), and 2 MiB of JSON still holds tens of thousands
- * of ban lines. A larger push is answered 413 and stores nothing.
- */
-export const CONFIG_SNAPSHOT_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 
 /** Largest single file content, in characters (the editor's cap). */
 const MAX_FILE_CHARS = 1024 * 1024;

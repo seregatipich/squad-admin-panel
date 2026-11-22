@@ -458,7 +458,7 @@ describeIfDb('combat:view delegates combat_view to an API token (#256)', () => {
     for (const url of COMBAT_READS) {
       const res = await get(url, token);
       expect(res.statusCode, url).toBe(403);
-      expect(res.json()).toEqual({ error: 'forbidden', required: 'combat_view' });
+      expect(res.json()).toEqual({ error: 'forbidden', required: ['combat_view'] });
     }
   });
 

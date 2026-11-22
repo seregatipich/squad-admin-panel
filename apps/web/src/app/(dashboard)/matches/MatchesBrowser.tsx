@@ -20,6 +20,7 @@ import {
   buildListApiQuery,
   buildQueryString,
   clearMatchListScroll,
+  hasNonServerFilters,
   isOpenMatch,
   type MatchListItem,
   type MatchListScrollSnapshot,
@@ -205,11 +206,7 @@ export function MatchesBrowser() {
 
   const exportUrl = useMemo(() => buildExportUrl(filters), [filters]);
 
-  const filtersApplied =
-    filters.layer.trim() !== '' ||
-    filters.servers.length > 0 ||
-    filters.playerId !== '' ||
-    filters.preset !== 'all';
+  const filtersApplied = hasNonServerFilters(filters) || filters.servers.length > 0;
 
   return (
     <PageContainer>

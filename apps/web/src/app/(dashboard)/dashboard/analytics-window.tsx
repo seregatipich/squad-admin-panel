@@ -1,4 +1,5 @@
 'use client';
+import type { ServerOption } from '@squad/shared-types';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { SegmentedControl, Select, Toolbar } from '@/components/ui';
 import {
@@ -10,11 +11,6 @@ import {
 } from '@/lib/analytics-window';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-
-export interface AnalyticsServerOption {
-  id: string;
-  display_name: string;
-}
 
 /**
  * Aggregations over a multi-day window are heavier than usual reads, so they get the generous
@@ -181,7 +177,7 @@ export function AnalyticsToolbar<T>({
   servers,
   window: state,
 }: {
-  servers: AnalyticsServerOption[];
+  servers: ServerOption[];
   window: AnalyticsWindow<T>;
 }) {
   const serverSelectId = useId();

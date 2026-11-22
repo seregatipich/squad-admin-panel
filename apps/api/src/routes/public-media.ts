@@ -23,11 +23,12 @@ import {
   loadUploadTokenByRaw,
   redeemUploadToken,
 } from '../lib/media-upload-tokens.js';
+import {
+  PUBLIC_MEDIA_RATE_LIMIT_PREFIX,
+  PUBLIC_MEDIA_UPLOADS_PER_HOUR,
+} from '../lib/public-media.js';
 import { auditRequestInTransaction } from '../lib/request-audit.js';
 
-/** Anonymous uploads allowed from one IP per hour before the endpoint answers 429. */
-export const PUBLIC_MEDIA_UPLOADS_PER_HOUR = 10;
-export const PUBLIC_MEDIA_RATE_LIMIT_PREFIX = 'public-media:upload-rl:';
 const RATE_LIMIT_WINDOW_SECONDS = 3600;
 
 /** Audit actor label for uploads that arrive with no panel identity at all. */

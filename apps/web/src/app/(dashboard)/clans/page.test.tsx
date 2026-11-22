@@ -3,13 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/clans'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
 import ClansPage from './page';
 
 const CLANS_RESPONSE = {

@@ -3,6 +3,7 @@ import { and, asc, eq, gt, isNotNull, lte, type SQL, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { ROLE_ASSIGNMENTS_LIMIT_MAX } from '../lib/role-assignments.js';
 
 /**
  * VIP/role registry: a read-only roster of every
@@ -14,9 +15,6 @@ import { z } from 'zod';
  * the response stays a plain array and the unpaged total is returned in the
  * `x-total-count` header.
  */
-
-/** Largest page `GET /api/v1/role-assignments` returns, and its default size. */
-export const ROLE_ASSIGNMENTS_LIMIT_MAX = 1000;
 
 /** Window `expiring_soon` uses when the caller does not send `within_days`. */
 const EXPIRING_SOON_DEFAULT_DAYS = 7;

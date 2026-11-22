@@ -29,6 +29,7 @@ import { describeKnownError } from '@/lib/api-error-text';
 import { formatDateOrDash } from '@/lib/format';
 import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
+import { useLatestRequest } from '@/lib/use-latest-request';
 import { PublicationSection } from './PublicationSection';
 
 interface BanSource {
@@ -140,9 +141,12 @@ export default function BanSourcesPage() {
 
   const formId = useId();
 
+  const startRequest = useLatestRequest();
   const refresh = useCallback(async () => {
+    const request = startRequest();
     try {
-      const sourcesRes = await apiResult<BanSource[]>('/api/v1/ban-sources');
+      const sourcesRes = await apiResult<BanSource[]>('/api/v1/ban-sources', request);
+      if (request.signal.aborted) return;
       if (sourcesRes.ok) {
         setSources(sourcesRes.data);
         setError(null);
@@ -150,9 +154,10 @@ export default function BanSourcesPage() {
         setError(`Не удалось загрузить источники: ${describeHttpStatus(sourcesRes.error.status)}`);
       }
     } catch (err) {
+      if (request.signal.aborted) return;
       setError(`Не удалось загрузить источники: ${describeLoadError(err)}`);
     }
-  }, []);
+  }, [startRequest]);
 
   useEffect(() => {
     void refresh();

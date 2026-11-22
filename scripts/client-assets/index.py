@@ -20,7 +20,7 @@ for dp, dn, fn in os.walk(WORK + 'out/json'):
         for e in data:
             props = e.get('Properties') or {}
             small = {k: v for k, v in props.items() if len(json.dumps(v)) < 4000}
-            entry['exports'].append({'type': e.get('Type'), 'name': e.get('Name'), 'super': (e.get('Super') or {}).get('ObjectPath'), 'template': (e.get('Template') or {}).get('ObjectPath'), 'props': small})
+            entry['exports'].append({'type': e.get('Type'), 'name': e.get('Name'), 'super': (e.get('Super') or e.get('SuperStruct') or {}).get('ObjectPath'), 'template': (e.get('Template') or {}).get('ObjectPath'), 'props': small})
         index[p] = entry
 pickle.dump(index, open(WORK + 'index.pkl', 'wb'))
 print(len(index))

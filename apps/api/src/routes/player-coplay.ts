@@ -35,7 +35,7 @@ type ServerRow = {
 };
 
 /**
- * Co-play graph routes. Serves the "часто играет с" list for a player:
+ * Co-play graph routes. Serves the "often plays with" list for a player:
  * the top `?limit` (default and maximum {@link TOP_PARTNERS_LIMIT}) co-play
  * partners over the rolling {@link COPLAY_WINDOW_DAYS}-day window, aggregated
  * across all servers and filtered by the configurable noise-floor thresholds.

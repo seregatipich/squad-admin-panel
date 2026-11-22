@@ -319,7 +319,7 @@ describe('PATCH /api/v1/media/:id/timecodes/:timecodeId', () => {
     const { videoId, timecode } = await seedTimecode();
     const res = await patch(otherCookie, videoId, timecode.id, { note: 'чужая' });
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden', required: 'can_manage_media' });
+    expect(res.json()).toEqual({ error: 'forbidden', required: ['can_manage_media'] });
     const [row] = await h.db
       .select()
       .from(mediaTimecodes)

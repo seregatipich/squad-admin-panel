@@ -1,14 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/settings/ban-sources'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-
+import { deferred } from '@/test-support';
 import BanSourcesPage from './page';
 
 const TEST_TIMEOUT_MS = 15_000;
@@ -379,6 +373,71 @@ describe('BanSourcesPage', () => {
         (await screen.findAllByText(/Не удалось связаться с сервером/)).length,
       ).toBeGreaterThan(0);
       expect(screen.queryByText(/network down/)).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps the list of the newest read when an older retry answers last',
+    async () => {
+      const base = mockFetch().fn;
+      const slowRetry = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input) !== '/api/v1/ban-sources') return base(input, init);
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return base(input, init);
+        }),
+      );
+      render(<BanSourcesPage />);
+
+      const banner = (await screen.findByText('Не удалось выполнить запрос')).closest('[role]');
+      const retry = within(banner as HTMLElement).getByRole('button', { name: 'Повторить' });
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+      expect(await screen.findByText('Ру-Баны')).toBeInTheDocument();
+      slowRetry.resolve(
+        new Response(JSON.stringify([{ ...SOURCE, name: 'Старый список' }]), { status: 200 }),
+      );
+      await act(async () => {});
+
+      expect(screen.getByText('Ру-Баны')).toBeInTheDocument();
+      expect(screen.queryByText('Старый список')).not.toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'does not report the network failure of an older retry once a newer read succeeded',
+    async () => {
+      const base = mockFetch().fn;
+      const slowRetry = deferred<Response>();
+      let reads = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input) !== '/api/v1/ban-sources') return base(input, init);
+          reads += 1;
+          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
+          if (reads === 2) return slowRetry.promise;
+          return base(input, init);
+        }),
+      );
+      render(<BanSourcesPage />);
+
+      const banner = (await screen.findByText('Не удалось выполнить запрос')).closest('[role]');
+      const retry = within(banner as HTMLElement).getByRole('button', { name: 'Повторить' });
+      fireEvent.click(retry);
+      fireEvent.click(retry);
+      await screen.findByText('Ру-Баны');
+      slowRetry.reject(new Error('offline'));
+      await act(async () => {});
+
+      expect(screen.queryByText('Не удалось выполнить запрос')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

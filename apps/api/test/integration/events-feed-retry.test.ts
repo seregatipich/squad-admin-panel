@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import diagPlugin from '../../src/lib/diag.js';
 import eventsFeedPlugin from '../../src/plugins/events-feed.js';
 import liveBusPlugin, { type LiveEvent } from '../../src/plugins/live-bus.js';
+import { waitFor } from '../helpers/wait-for.js';
 import { hostDbUrl } from './isolated-db.js';
 
 /**
@@ -51,14 +52,6 @@ function startProxy(port: number, target: URL): Promise<Server> {
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
 }
 
-async function waitFor(predicate: () => boolean, timeoutMs = 5000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error('condition not met in time');
-    await new Promise((r) => setTimeout(r, 20));
-  }
-}
-
 describe('events feed LISTEN retry (#73)', () => {
   it('recovers the live feed when Postgres comes up after boot', async () => {
     const target = new URL(hostDbUrl());
@@ -86,9 +79,13 @@ describe('events feed LISTEN retry (#73)', () => {
     const frames: LiveEvent[] = [];
     app.liveBus.subscribe((event) => frames.push(event));
 
-    await waitFor(() => diagEvents.some((e) => e.kind === 'events_feed.listen_failed'));
+    await waitFor(() => diagEvents.some((e) => e.kind === 'events_feed.listen_failed'), 5_000, 20);
     proxy = await startProxy(port, target);
-    await waitFor(() => diagEvents.some((e) => e.kind === 'events_feed.listen_recovered'));
+    await waitFor(
+      () => diagEvents.some((e) => e.kind === 'events_feed.listen_recovered'),
+      5_000,
+      20,
+    );
 
     const sql = postgres(hostDbUrl(), { max: 1, onnotice: () => undefined });
     try {
@@ -106,8 +103,11 @@ describe('events feed LISTEN retry (#73)', () => {
         actorKind: 'system',
         payload: {},
       });
-      await waitFor(() =>
-        frames.some((f) => f.type === 'server.events.appended' && f.data.server_id === serverId),
+      await waitFor(
+        () =>
+          frames.some((f) => f.type === 'server.events.appended' && f.data.server_id === serverId),
+        5_000,
+        20,
       );
     } finally {
       await sql.end();

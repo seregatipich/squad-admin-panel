@@ -20,7 +20,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint:types": "eslint --max-warnings 0 src",
     "generate": "tsc -p tsconfig.build.json && tsx src/generate-migration.ts",
-    "migrate": "tsx src/migrate.ts",
+    "migrate": "pnpm --filter @squad/shared-config... build && tsx src/migrate.ts",
     "dossier:reconcile": "tsx src/dossier/reconcile-cli.ts",
     "combat:bleed-out-weapons": "tsx src/combat/bleed-out-weapon-backfill-cli.ts",
     "combat:non-vehicle-pawns": "tsx src/combat/non-vehicle-pawn-repair-cli.ts",

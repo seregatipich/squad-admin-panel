@@ -1,16 +1,8 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const replace = vi.fn();
-let mockSearchParams = new URLSearchParams();
-
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ replace, push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/external-bans'),
-  useSearchParams: vi.fn(() => mockSearchParams),
-}));
+import { router, setPathname, setSearchParams } from '@/test-navigation';
 
 import { ExternalBansBrowser } from './ExternalBansBrowser';
 
@@ -52,11 +44,13 @@ function stubFetch(rows: unknown[], total = rows.length, ok = true) {
   });
 }
 
+beforeEach(() => {
+  setPathname('/external-bans');
+});
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  replace.mockReset();
-  mockSearchParams = new URLSearchParams();
 });
 
 describe('ExternalBansBrowser', () => {
@@ -99,7 +93,7 @@ describe('ExternalBansBrowser', () => {
   });
 
   it('tells an empty registry apart from an empty filter result', async () => {
-    mockSearchParams = new URLSearchParams('q=никого');
+    setSearchParams('q=никого');
     vi.stubGlobal('fetch', stubFetch([], 0));
     render(<ExternalBansBrowser />);
 
@@ -108,13 +102,13 @@ describe('ExternalBansBrowser', () => {
   });
 
   it('resets the filters back to a bare URL', async () => {
-    mockSearchParams = new URLSearchParams('q=никого');
+    setSearchParams('q=никого');
     vi.stubGlobal('fetch', stubFetch([], 0));
     render(<ExternalBansBrowser />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Сбросить фильтр' }));
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/external-bans'));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/external-bans'));
   });
 
   it('offers a retry when the registry request fails', async () => {

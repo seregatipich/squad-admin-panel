@@ -32,7 +32,7 @@
 
 ## Secrets and TLS
 
-Secrets live in `.env` (an install) or `.env.stand` (the dev stand), never in git. On the stand `infrastructure/operations/deploy-stand.sh` turns them into Docker secret files in a `0700` directory outside the synced tree (`0640`, panel group), and the services get `<NAME>_FILE` variables instead of the values, so `docker inspect` and `docker compose config` show none of the database, Redis, encryption or session secrets ([environment-variables.md](../operations/environment-variables.md#docker-secrets)). The database login is least-privilege on both: `PANEL_DB_USER` / `PANEL_DB_PASSWORD` are required, and only the migrator and `worker-event-partition` hold the owner's URL.
+Secrets live in `.env` (an install) or `.env.stand` (the dev stand), never in git. `infrastructure/operations/bootstrap.sh` (an install, through `provision-secrets.sh`) and `infrastructure/operations/deploy-stand.sh` (the stand) turn them into Docker secret files in a `0700` directory outside the synced tree (`0640`, panel group), and the services get `<NAME>_FILE` variables instead of the values, and the api and workers read the files themselves, so `docker inspect`, `docker compose config` and the process environment (`/proc/<pid>/environ`) show none of the database, Redis, encryption or session secrets ([environment-variables.md](../operations/environment-variables.md#docker-secrets)). The database login is least-privilege on both: `PANEL_DB_USER` / `PANEL_DB_PASSWORD` are required, and only the migrator and `worker-event-partition` hold the owner's URL.
 
 | Variable | Purpose | Rotation |
 |---|---|---|

@@ -31,7 +31,6 @@ const harness = vi.hoisted(() => ({
   publishCalls: vi.fn(),
   combatFlushes: vi.fn(),
   matchCommands: vi.fn(),
-  chatCalls: vi.fn(),
   log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
 }));
 
@@ -129,16 +128,6 @@ vi.mock('../../src/log-ingest/match/store.js', async (importOriginal) => {
     }),
   };
 });
-vi.mock('@squad/chat-ingest', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@squad/chat-ingest')>();
-  return {
-    ...original,
-    handleChat: vi.fn((...args: Parameters<typeof original.handleChat>) => {
-      harness.chatCalls();
-      return original.handleChat(...args);
-    }),
-  };
-});
 
 /** Ids of this run only: the connect creates a player row, which other files' fixtures must not meet. */
 const EOS = randomBytes(16).toString('hex');
@@ -157,7 +146,6 @@ const game = {
     '[2026.10.29-10.00.00:000][0]LogWorld: Bringing World /Game/Maps/Harju/Gameplay_Layers/Harju_RAAS_v1 up for play (max tick rate 50) at 2026.10.29',
   matchStart:
     '[2026.10.29-10.00.00:500][110]LogGameState: Match State Changed from WaitingToStart to InProgress',
-  chat: `[2026.10.29-10.00.03:485][123]LogSquad: ChatMessage: ${STEAM} [Online IDs: EOS: ${EOS} steam: ${STEAM}] ShyGuy : ChatAll : hello everyone`,
   fatal:
     '[2026.10.29-10.00.04:500][123]Fatal error: Array index out of bounds: 5 from an array of size 3',
   malformed: '[not a squad log line',
@@ -254,7 +242,6 @@ describeIfDbAndRedis('log-ingest resume rebuilds parser context before the curso
       harness.publishCalls,
       harness.combatFlushes,
       harness.matchCommands,
-      harness.chatCalls,
     ]) {
       spy.mockClear();
     }
@@ -327,14 +314,12 @@ describeIfDbAndRedis('log-ingest resume rebuilds parser context before the curso
       game.postLogin,
       game.join,
       game.enterVehicle,
-      game.chat,
       game.kill,
       game.fatal,
       game.malformed,
     ];
     await deliverAndStop(serverId, lines, async () => {
       expect(harness.matchCommands).toHaveBeenCalled();
-      expect(harness.chatCalls).toHaveBeenCalled();
       expect(harness.persistCalls).toHaveBeenCalledWith('player.connected');
       expect((await storedCombat(serverId)).length).toBeGreaterThan(0);
       const kinds = harness.diagEmit.mock.calls.map(([event]) => event.kind);
@@ -350,7 +335,6 @@ describeIfDbAndRedis('log-ingest resume rebuilds parser context before the curso
       harness.publishCalls,
       harness.combatFlushes,
       harness.matchCommands,
-      harness.chatCalls,
     ]) {
       spy.mockClear();
     }
@@ -372,7 +356,6 @@ describeIfDbAndRedis('log-ingest resume rebuilds parser context before the curso
     expect(harness.publishCalls.mock.calls).toEqual([['player.disconnected']]);
     expect(harness.combatFlushes).not.toHaveBeenCalled();
     expect(harness.matchCommands).not.toHaveBeenCalled();
-    expect(harness.chatCalls).not.toHaveBeenCalled();
     expect((await storedCombat(serverId)).length).toBe(before.combat);
     const parserDiag = harness.diagEmit.mock.calls
       .map(([event]) => event)

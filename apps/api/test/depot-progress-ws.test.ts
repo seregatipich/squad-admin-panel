@@ -11,7 +11,9 @@ import Redis from 'ioredis';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { publishDepotProgressDone, publishDepotProgressLine } from '../src/lib/depot-progress.js';
-import depotRoutes, { DEPOT_STREAMS_PER_CALLER } from '../src/routes/depot.js';
+import { DEPOT_STREAMS_PER_CALLER } from '../src/lib/ws-stream-limit.js';
+import depotRoutes from '../src/routes/depot.js';
+import { waitFor } from './helpers/wait-for.js';
 import { wsRoundTrip } from './helpers/ws-round-trip.js';
 import { hostRedisUrl } from './integration/isolated-db.js';
 
@@ -58,14 +60,6 @@ function connect(): { ws: WebSocket; frames: unknown[] } {
   const frames: unknown[] = [];
   ws.on('message', (raw) => frames.push(JSON.parse(raw.toString())));
   return { ws, frames };
-}
-
-async function waitFor(pred: () => boolean, timeoutMs = 2000) {
-  const start = Date.now();
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error('waitFor timeout');
-    await new Promise((r) => setTimeout(r, 10));
-  }
 }
 
 function waitForClose(ws: WebSocket): Promise<void> {

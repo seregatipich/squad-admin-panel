@@ -5,7 +5,7 @@ Read this before running any DB-backed test. The rules in [`CLAUDE.md`](../../.c
 The local stack runs in Docker (`postgres`, `redis`, `api`, `web`). Getting an isolated, migrated test database right is the #1 time-sink for agents; the facts:
 
 - **The Postgres password is NOT `admin`.** It is the `POSTGRES_PASSWORD` token in `.env`. From the host, Postgres is at **`127.0.0.1:5432`** (the `.env` `DATABASE_URL` uses the docker-internal host `postgres`, which does not resolve on the host).
-- **Two env vars, one DB.** Workers and `@squad/db migrate` read `DATABASE_URL`; the API integration harness (`reusePublicSchema`) reads **`TEST_DATABASE_URL`**. Point BOTH at your isolated DB or tests silently hit the shared `admin` database (every mutating route then 500s).
+- **Two env vars, one DB.** Workers and `@squad/db migrate` read `DATABASE_URL` (`migrate` builds `@squad/shared-config` and its dependencies first, because it reads the variable through that package's `readSecretEnv`, so it also works in a fresh checkout); the API integration harness (`reusePublicSchema`) reads **`TEST_DATABASE_URL`**. Point BOTH at your isolated DB or tests silently hit the shared `admin` database (every mutating route then 500s).
 - **Just run the helper** — it does all of the above (real password, `127.0.0.1`, create + migrate, exports both vars):
   ```bash
   eval "$(bash scripts/new-test-db.sh <slug>)"   # sets DATABASE_URL, TEST_DATABASE_URL and TEST_REDIS_URL
