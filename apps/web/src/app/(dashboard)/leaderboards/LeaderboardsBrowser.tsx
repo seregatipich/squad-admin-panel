@@ -323,13 +323,16 @@ function PeriodPicker({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <SegmentedControl
-        ariaLabel="Период"
-        value={filters.period}
-        onChange={(value) => selectPeriod(value as Period)}
-        items={PERIODS.map((period) => ({ value: period.value, label: period.label }))}
-      />
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+      {/* На телефоне пять сегментов шире экрана — ряд прокручивается, а не вылезает за карточку. */}
+      <div className="max-w-full overflow-x-auto">
+        <SegmentedControl
+          ariaLabel="Период"
+          value={filters.period}
+          onChange={(value) => selectPeriod(value as Period)}
+          items={PERIODS.map((period) => ({ value: period.value, label: period.label }))}
+        />
+      </div>
 
       {seasonMode ? (
         orderedSeasons.length === 0 ? (
