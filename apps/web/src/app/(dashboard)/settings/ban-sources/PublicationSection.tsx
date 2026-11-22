@@ -1,7 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-
+import { useCallback, useEffect, useId, useState } from 'react';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '@/components/shadcn/input-group';
 import {
   Button,
   Card,
@@ -46,6 +51,20 @@ export function PublicationSection() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const urlId = useId();
+  const [copied, setCopied] = useState(false);
+  const [origin, setOrigin] = useState('');
+  useEffect(() => setOrigin(window.location.origin), []);
+  const banlistUrl = `${origin}/api/v1/public/banlist?format=squad_cfg`;
+  async function copyBanlistUrl() {
+    try {
+      await navigator.clipboard.writeText(banlistUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Буфер недоступен (нет HTTPS или разрешения) — адрес можно выделить в поле вручную.
+    }
+  }
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -201,14 +220,35 @@ export function PublicationSection() {
         </CardFooter>
       </Card>
 
-      <p className="px-1 text-xs text-ink-3">
-        Список читается запросом{' '}
-        <span className="break-all font-mono">
-          GET /api/v1/public/banlist?format=squad_cfg|json
-        </span>{' '}
-        с API-токеном, имеющим scope <span className="font-mono">banlist:read</span> (Настройки →
-        Токены).
-      </p>
+      {/* Адрес списка — полем с «Копировать» (§2.G, ревью П5 W7). Тот же эндпоинт, что и раньше
+          в подсказке; хост — адрес этой панели, через который идут все запросы к API. */}
+      <div className="space-y-1.5 px-1">
+        <label htmlFor={urlId} className="text-xs text-ink-2">
+          Адрес списка для другого инстанса
+        </label>
+        <InputGroup className="h-9 pointer-coarse:h-10">
+          <InputGroupInput
+            id={urlId}
+            readOnly
+            value={banlistUrl}
+            className="font-mono text-xs"
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              variant="ghost"
+              className="h-7 px-2 text-xs pointer-coarse:h-9"
+              onClick={() => void copyBanlistUrl()}
+            >
+              {copied ? 'Скопировано' : 'Копировать'}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+        <p className="text-xs text-ink-3">
+          Формат JSON — <span className="font-mono">format=json</span>. Нужен API-токен со scope{' '}
+          <span className="font-mono">banlist:read</span> (Настройки → API-токены).
+        </p>
+      </div>
     </section>
   );
 }
