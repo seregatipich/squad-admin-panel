@@ -22,7 +22,7 @@ import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import { EnvelopeModal } from './EnvelopeModal';
-import { FilterPanel } from './EventFilterPanel';
+import { FilterBar, FilterPanel } from './EventFilterPanel';
 import { EventList } from './EventList';
 import {
   buildCountApiQuery,
@@ -296,9 +296,21 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
           />
         }
         filters={
-          <Button className="lg:hidden" onClick={() => setDrawerOpen(true)}>
-            Фильтры
-          </Button>
+          <>
+            {/* §2.D: фильтры строкой в тулбаре вместо левой колонки; на телефоне — шторка. */}
+            <div className="hidden flex-wrap items-center gap-2 lg:flex">
+              <FilterBar
+                filters={filters}
+                servers={serverOptions}
+                kinds={kindOptions}
+                lockedServerId={lockedServerId}
+                onChange={navigate}
+              />
+            </div>
+            <Button className="lg:hidden" onClick={() => setDrawerOpen(true)}>
+              Фильтры
+            </Button>
+          </>
         }
         {...resetProps}
         summary={total === null ? 'Всего: …' : `Всего: ${totalEstimated ? '≈' : ''}${total}`}
@@ -325,10 +337,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         </div>
       ) : null}
 
-      <div className="flex gap-6">
-        <aside className="hidden w-64 shrink-0 lg:block">{filterPanel}</aside>
-
-        <div className="min-w-0 flex-1">
+      <div>
+        <div className="min-w-0">
           <Card padding="none">
             <EventList
               items={items}
