@@ -144,9 +144,9 @@ export function MembersTable({
                   />
                 ) : undefined
               }
+              subtitle={m.steam_id64 ? <PlayerIdLine value={m.steam_id64} /> : undefined}
               meta={
                 <>
-                  {m.steam_id64 ? <PlayerIdLine value={m.steam_id64} /> : null}
                   <span>{new Date(m.last_seen_at).toLocaleString('ru-RU')}</span>
                   {m.role_comment ? <span className="truncate">{m.role_comment}</span> : null}
                 </>

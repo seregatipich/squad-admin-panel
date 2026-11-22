@@ -361,6 +361,7 @@ function PlayersList() {
                             href={`/all-players/${p.id}`}
                             nameClassName="font-medium text-accent no-underline hover:brightness-110"
                             playerId={p.steam_id64}
+                            eosId={p.eos_id}
                             playerIdHref={
                               p.steam_id64
                                 ? `https://steamcommunity.com/profiles/${p.steam_id64}`
@@ -405,9 +406,16 @@ function PlayersList() {
                       <PlayerMarkBadge marks={markSummary[p.id] ?? []} />
                     </span>
                   }
+                  subtitle={
+                    p.steam_id64 ? (
+                      <PlayerIdLine
+                        value={p.steam_id64}
+                        title={p.eos_id ? `EOS ID: ${p.eos_id}` : undefined}
+                      />
+                    ) : undefined
+                  }
                   meta={
                     <>
-                      {p.steam_id64 ? <PlayerIdLine value={p.steam_id64} /> : null}
                       <span>{fmtDuration(p.total_time_played_seconds)}</span>
                       {online ? (
                         <span className="text-good">сейчас на сервере</span>

@@ -299,9 +299,11 @@ export function SuspectsBrowser() {
                       </Badge>
                     ) : undefined
                   }
+                  subtitle={
+                    suspect.steam_id64 ? <PlayerIdLine value={suspect.steam_id64} /> : undefined
+                  }
                   meta={
                     <>
-                      {suspect.steam_id64 ? <PlayerIdLine value={suspect.steam_id64} /> : null}
                       <span>{formatDateOrDash(suspect.last_seen_at)}</span>
                       {suspect.marks.map((mark) => (
                         <span key={mark.mark_type_id}>{mark.label_ru}</span>
