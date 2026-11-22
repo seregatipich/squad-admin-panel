@@ -120,16 +120,18 @@ describe('SettingsPage resources section', () => {
     const user = userEvent.setup();
     await renderPage();
 
-    expect(screen.getByRole('button', { name: 'Сохранить лимиты' })).toBeDisabled();
+    // Сохранение — общей полосой страницы: без изменений её нет (§1.5).
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument();
     await user.type(screen.getByRole('spinbutton', { name: 'Лимит памяти' }), '8192');
     await user.type(screen.getByRole('spinbutton', { name: 'Лимит процессов' }), '2048');
-    await user.click(screen.getByRole('button', { name: 'Сохранить лимиты' }));
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() => expect(putBodies(fetchMock)).toHaveLength(1));
     expect(putBodies(fetchMock)[0]).toEqual({ memory_max_mb: 8192, pids_limit: 2048 });
     expect(await screen.findByText('Сохранено')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Лимит памяти' })).toHaveValue(8192);
-    expect(screen.getByRole('button', { name: 'Сохранить лимиты' })).toBeDisabled();
+    // Сохранение — общей полосой страницы: без изменений её нет (§1.5).
+    expect(screen.queryByRole('button', { name: 'Сохранить' })).not.toBeInTheDocument();
   });
 
   it('sends null for an emptied field, which removes the limit', async () => {
@@ -139,7 +141,7 @@ describe('SettingsPage resources section', () => {
     await renderPage();
 
     await user.clear(screen.getByRole('spinbutton', { name: 'Лимит процессов' }));
-    await user.click(screen.getByRole('button', { name: 'Сохранить лимиты' }));
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() => expect(putBodies(fetchMock)).toHaveLength(1));
     expect(putBodies(fetchMock)[0]).toEqual({ pids_limit: null });
@@ -154,7 +156,7 @@ describe('SettingsPage resources section', () => {
     await renderPage();
 
     await user.type(screen.getByRole('spinbutton', { name: 'Лимит процессов' }), '10');
-    await user.click(screen.getByRole('button', { name: 'Сохранить лимиты' }));
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(
       await screen.findByText(/«Лимит процессов»: введите целое число от 64 до 32768/),
@@ -169,7 +171,7 @@ describe('SettingsPage resources section', () => {
     await renderPage();
 
     await user.type(screen.getByRole('spinbutton', { name: 'Мягкий лимит памяти' }), '8192');
-    await user.click(screen.getByRole('button', { name: 'Сохранить лимиты' }));
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(
       await screen.findByText('Мягкий лимит памяти не может быть больше жёсткого.'),
@@ -195,7 +197,7 @@ describe('SettingsPage resources section', () => {
     await renderPage();
 
     await user.type(screen.getByRole('spinbutton', { name: 'Лимит памяти' }), '4096');
-    await user.click(screen.getByRole('button', { name: 'Сохранить лимиты' }));
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(await screen.findByText('Мягкий лимит выше жёсткого.')).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Лимит памяти' })).toHaveValue(4096);

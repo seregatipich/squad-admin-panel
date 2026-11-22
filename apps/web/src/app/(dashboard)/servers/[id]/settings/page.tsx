@@ -11,7 +11,7 @@ import {
 } from '@squad/shared-types';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { TagInput } from '@/components/TagInput';
-import { SettingRow, SettingsCard, UnsavedChangesBar } from '@/components/templates';
+import { SettingRow, SettingsCard } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
@@ -44,6 +44,8 @@ import { RemoteListsSection } from './RemoteListsSection';
 import { ResourcesSection } from './ResourcesSection';
 import { SeedingSection } from './SeedingSection';
 import { ServerControls } from './ServerControls';
+import { SECTION_TITLE, SectionNav, SectionPicker, SettingsSection } from './sections';
+import { RegisterUnsaved, UnsavedRegistry } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
 type Settings = ServerSettingsView;
@@ -119,6 +121,8 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     started_at: string | null;
   } | null>(null);
   const [sidecar, setSidecar] = useState<SidecarIntegration | null>(null);
+  // Место для «Опасной зоны» в конце страницы: её выводит ServerControls.
+  const [dangerSlot, setDangerSlot] = useState<HTMLDivElement | null>(null);
 
   // `resetDraft` is false for a reload after an unrelated save (license attach/detach): it must not discard other fields' unsaved edits.
   const load = useCallback(
@@ -283,209 +287,251 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
     draft[key] !== undefined ? draft[key] : settings[key];
 
   const numberValue = (key: NumberKey) => numberDraft[key] ?? String(settings[key]);
-  const dirty = Object.keys(draft).length > 0 || Object.keys(numberDraft).length > 0;
+  // Изменённым считается поле, значение которого отличается от сохранённого: вернули как было —
+  // полоса пропадает (ревью пакета 2, W9). Отправляется при этом тот же черновик, что и раньше.
+  const changedKeys = [
+    ...(Object.keys(draft) as (keyof Settings)[]).filter((key) => draft[key] !== settings[key]),
+    ...(Object.keys(numberDraft) as NumberKey[]).filter(
+      (key) => numberDraft[key] !== String(settings[key]),
+    ),
+  ];
+  const changedAreas = [
+    changedKeys.some((key) => PORT_FIELDS.some(([port]) => port === key)) ? 'Сеть' : null,
+    changedKeys.some((key) => key === 'max_players' || key === 'tickrate') ? 'Игра' : null,
+    changedKeys.includes('archive_logs_to_backup') ? 'Архив логов' : null,
+  ].filter((area): area is string => area !== null);
   const external = serverInfo?.runtime === 'external';
 
   return (
-    <PageContainer width="reading">
-      {err ? <InlineBanner tone="crit" title={err} /> : null}
-      {saved ? <InlineBanner tone="good" title="Сохранено" /> : null}
-      {readOnly ? (
-        <InlineBanner
-          tone="info"
-          title="Настройки доступны только для чтения. Не хватает права server:edit_settings."
-        />
-      ) : null}
-
-      <ServerControls serverId={id} />
-
-      <SettingsCard title="Теги" description="Теги помогают фильтровать серверы в списке.">
-        <div className="px-4 py-3">
-          {readOnly ? (
-            <div className="flex flex-wrap gap-1">
-              {tags.length === 0 ? <span className="text-[13px] text-ink-3">Тегов нет</span> : null}
-              {tags.map((tag) => (
-                <Badge key={tag}>{tag}</Badge>
-              ))}
-            </div>
-          ) : (
-            <TagInput
-              tags={tags}
-              onChange={async (newTags) => {
-                const seq = ++tagSaveSeq.current;
-                setTags(newTags);
-                try {
-                  await apiSend(`/api/v1/servers/${id}`, {
-                    method: 'PATCH',
-                    json: { tags: newTags },
-                  });
-                  if (seq > confirmedTagsRef.current.seq) {
-                    confirmedTagsRef.current = { tags: newTags, seq };
-                  }
-                } catch (e) {
-                  // A newer edit is already on screen and in flight, and carries
-                  // the full tag list: its outcome decides what stays.
-                  if (seq === tagSaveSeq.current) setTags(confirmedTagsRef.current.tags);
-                  setErr(`Не удалось сохранить теги: ${describeSettingsError(e)}`);
-                }
+    <PageContainer width="wide">
+      <div className="flex items-start gap-8">
+        <aside className="hidden w-[200px] shrink-0 lg:block">
+          <SectionNav />
+        </aside>
+        <UnsavedRegistry readOnly={readOnly}>
+          <div data-slot="settings-content" className="w-full min-w-0 max-w-3xl flex-1 space-y-6">
+            <SectionPicker />
+            <RegisterUnsaved
+              entryKey="server-settings"
+              entry={{
+                label: changedAreas.join(', '),
+                dirty: changedAreas.length > 0,
+                busy,
+                save: saveSettings,
+                reset: () => {
+                  setDraft({});
+                  setNumberDraft({});
+                },
               }}
             />
-          )}
-        </div>
-      </SettingsCard>
-
-      {external ? (
-        <>
-          <ConnectionSection
-            serverId={id}
-            rconHost={serverInfo?.connection?.rcon_host ?? null}
-            rconPort={settings.rcon_port}
-            queryPort={settings.query_port}
-            gamePort={settings.game_port}
-            onSaved={applyConnection}
-          />
-          <LogSourceSection serverId={id} />
-          <ConfigSnapshotSection serverId={id} />
-        </>
-      ) : (
-        <SettingsCard
-          title="Сеть"
-          description={
-            isRunning
-              ? 'Порты меняются только на остановленном сервере — остановите его, чтобы поля стали доступны.'
-              : 'Порты применяются при следующем запуске сервера.'
-          }
-        >
-          {PORT_FIELDS.map(([key, label]) => (
-            <SettingRow key={key} label={label}>
-              <div className="w-28">
-                <TextInput
-                  type="number"
-                  aria-label={label}
-                  value={numberValue(key)}
-                  onChange={(e) => setNumberField(key, e.target.value)}
-                  disabled={!!isRunning || readOnly}
-                  min={1024}
-                  max={65535}
+            {err ? <InlineBanner tone="crit" title={err} /> : null}
+            {saved ? <InlineBanner tone="good" title="Сохранено" /> : null}
+            {readOnly ? (
+              <InlineBanner
+                tone="info"
+                title="Настройки доступны только для чтения. Не хватает права server:edit_settings."
+              />
+            ) : null}
+            <SettingsSection section="connection" title={SECTION_TITLE.connection}>
+              <ServerControls serverId={id} dangerSlot={dangerSlot} />
+              {external ? (
+                <ConnectionSection
+                  serverId={id}
+                  rconHost={serverInfo?.connection?.rcon_host ?? null}
+                  rconPort={settings.rcon_port}
+                  queryPort={settings.query_port}
+                  gamePort={settings.game_port}
+                  onSaved={applyConnection}
                 />
-              </div>
-            </SettingRow>
-          ))}
-        </SettingsCard>
-      )}
+              ) : (
+                <SettingsCard
+                  title="Сеть"
+                  description={
+                    isRunning
+                      ? 'Порты меняются только на остановленном сервере — остановите его, чтобы поля стали доступны.'
+                      : 'Порты применяются при следующем запуске сервера.'
+                  }
+                >
+                  {PORT_FIELDS.map(([key, label]) => (
+                    <SettingRow key={key} label={label}>
+                      <div className="w-28">
+                        <TextInput
+                          type="number"
+                          aria-label={label}
+                          value={numberValue(key)}
+                          onChange={(e) => setNumberField(key, e.target.value)}
+                          disabled={!!isRunning || readOnly}
+                          min={1024}
+                          max={65535}
+                        />
+                      </div>
+                    </SettingRow>
+                  ))}
+                </SettingsCard>
+              )}
+              <RconPauseSection serverId={id} />
 
-      <SettingsCard title="Игра">
-        <SettingRow label="Максимум игроков">
-          <div className="w-28">
-            <TextInput
-              type="number"
-              aria-label="Максимум игроков"
-              value={numberValue('max_players')}
-              onChange={(e) => setNumberField('max_players', e.target.value)}
-              disabled={readOnly}
-              min={1}
-              max={100}
-            />
+              {sidecar ? (
+                <SettingsCard
+                  title="Интеграция SquadJS"
+                  description="Переключение режима выполняется отдельным правом server:stop; эта секция только показывает состояние."
+                >
+                  <SettingRow label="Движок сайдкара">
+                    <Badge>{sidecarEngineLabel(sidecar.mode)}</Badge>
+                  </SettingRow>
+                  <SettingRow
+                    label="Источник событий"
+                    description={sidecarModeLabel(sidecar.mode).hint}
+                  >
+                    <Badge>{sidecarModeLabel(sidecar.mode).title}</Badge>
+                  </SettingRow>
+                  <SettingRow label="Связь сайдкара">
+                    <Badge tone={SIDECAR_PILL_TONE[sidecarStatusPill(sidecar.status).tone]}>
+                      {sidecarStatusPill(sidecar.status).text}
+                    </Badge>
+                  </SettingRow>
+                  <SettingRow label="Переключён на сайдкар">
+                    <span className="text-[13px] text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>
+                  </SettingRow>
+                  <SettingRow label="Последнее изменение связи">
+                    <span className="text-[13px] tabular-nums text-ink">
+                      {sidecar.status
+                        ? new Date(sidecar.status.last_change).toLocaleString('ru-RU')
+                        : '—'}
+                    </span>
+                  </SettingRow>
+                </SettingsCard>
+              ) : null}
+
+              {external ? null : (
+                <LicenseSection
+                  serverId={id}
+                  license={license}
+                  container={container}
+                  onChanged={() => load(false)}
+                />
+              )}
+            </SettingsSection>
+            <SettingsSection section="logs" title={SECTION_TITLE.logs}>
+              {external ? (
+                <>
+                  <LogSourceSection serverId={id} />
+                  <ConfigSnapshotSection serverId={id} />
+                </>
+              ) : null}
+              {external ? null : (
+                <SettingsCard
+                  title="Архив логов"
+                  description="Перед удалением по 10-дневному retention ротированный SquadGame*.log копируется в restic-бэкап (хранение 7д/4н/6м). По умолчанию отключено."
+                >
+                  <SettingRow label="Архивировать в backup перед удалением">
+                    <Switch
+                      checked={val('archive_logs_to_backup')}
+                      onChange={(next) => setField('archive_logs_to_backup', next)}
+                      disabled={readOnly}
+                      label="Архивировать в backup перед удалением"
+                    />
+                  </SettingRow>
+                </SettingsCard>
+              )}
+            </SettingsSection>
+            <SettingsSection section="game" title={SECTION_TITLE.game} titleHidden>
+              <SettingsCard title="Игра">
+                <SettingRow label="Максимум игроков">
+                  <div className="w-28">
+                    <TextInput
+                      type="number"
+                      aria-label="Максимум игроков"
+                      value={numberValue('max_players')}
+                      onChange={(e) => setNumberField('max_players', e.target.value)}
+                      disabled={readOnly}
+                      min={1}
+                      max={100}
+                    />
+                  </div>
+                </SettingRow>
+                <SettingRow label="Тикрейт">
+                  <div className="w-28">
+                    <TextInput
+                      type="number"
+                      aria-label="Тикрейт"
+                      value={numberValue('tickrate')}
+                      onChange={(e) => setNumberField('tickrate', e.target.value)}
+                      disabled={readOnly}
+                      min={10}
+                      max={60}
+                    />
+                  </div>
+                </SettingRow>
+              </SettingsCard>
+
+              {external ? null : (
+                <ResourcesSection serverId={id} limits={settings} onSaved={applyResources} />
+              )}
+
+              <SeedingSection
+                serverId={id}
+                seedLiveAt={settings.seed_live_at}
+                seedHysteresis={settings.seed_hysteresis}
+                onSaved={applySeeding}
+              />
+            </SettingsSection>
+            <SettingsSection section="admins" title={SECTION_TITLE.admins}>
+              <RemoteListsSection serverId={id} />
+              <EffectiveBansSection serverId={id} />
+              <EffectiveAdminsSection serverId={id} />
+            </SettingsSection>
+            <SettingsSection section="tags" title={SECTION_TITLE.tags} titleHidden>
+              <SettingsCard title="Теги" description="Теги помогают фильтровать серверы в списке.">
+                <div className="px-4 py-3">
+                  {readOnly ? (
+                    <div className="flex flex-wrap gap-1">
+                      {tags.length === 0 ? (
+                        <span className="text-[13px] text-ink-3">Тегов нет</span>
+                      ) : null}
+                      {tags.map((tag) => (
+                        <Badge key={tag}>{tag}</Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <TagInput
+                      tags={tags}
+                      onChange={async (newTags) => {
+                        const seq = ++tagSaveSeq.current;
+                        setTags(newTags);
+                        try {
+                          await apiSend(`/api/v1/servers/${id}`, {
+                            method: 'PATCH',
+                            json: { tags: newTags },
+                          });
+                          if (seq > confirmedTagsRef.current.seq) {
+                            confirmedTagsRef.current = { tags: newTags, seq };
+                          }
+                        } catch (e) {
+                          // A newer edit is already on screen and in flight, and carries
+                          // the full tag list: its outcome decides what stays.
+                          if (seq === tagSaveSeq.current) setTags(confirmedTagsRef.current.tags);
+                          setErr(`Не удалось сохранить теги: ${describeSettingsError(e)}`);
+                        }
+                      }}
+                    />
+                  )}
+                </div>
+              </SettingsCard>
+            </SettingsSection>
+            {/* Опасная зона — последней (§1.2): карточку сюда выводит ServerControls; без прав на
+                её действия раздел пуст и скрыт. */}
+            <SettingsSection
+              section="danger"
+              title={SECTION_TITLE.danger}
+              titleHidden
+              className="has-[[data-slot=danger-slot]:empty]:hidden"
+            >
+              <div data-slot="danger-slot" ref={setDangerSlot} />
+            </SettingsSection>
           </div>
-        </SettingRow>
-        <SettingRow label="Тикрейт">
-          <div className="w-28">
-            <TextInput
-              type="number"
-              aria-label="Тикрейт"
-              value={numberValue('tickrate')}
-              onChange={(e) => setNumberField('tickrate', e.target.value)}
-              disabled={readOnly}
-              min={10}
-              max={60}
-            />
-          </div>
-        </SettingRow>
-      </SettingsCard>
-
-      {external ? null : (
-        <ResourcesSection serverId={id} limits={settings} onSaved={applyResources} />
-      )}
-
-      {sidecar ? (
-        <SettingsCard
-          title="Интеграция SquadJS"
-          description="Переключение режима выполняется отдельным правом server:stop; эта секция только показывает состояние."
-        >
-          <SettingRow label="Движок сайдкара">
-            <Badge>{sidecarEngineLabel(sidecar.mode)}</Badge>
-          </SettingRow>
-          <SettingRow label="Источник событий" description={sidecarModeLabel(sidecar.mode).hint}>
-            <Badge>{sidecarModeLabel(sidecar.mode).title}</Badge>
-          </SettingRow>
-          <SettingRow label="Связь сайдкара">
-            <Badge tone={SIDECAR_PILL_TONE[sidecarStatusPill(sidecar.status).tone]}>
-              {sidecarStatusPill(sidecar.status).text}
-            </Badge>
-          </SettingRow>
-          <SettingRow label="Переключён на сайдкар">
-            <span className="text-[13px] text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>
-          </SettingRow>
-          <SettingRow label="Последнее изменение связи">
-            <span className="text-[13px] tabular-nums text-ink">
-              {sidecar.status ? new Date(sidecar.status.last_change).toLocaleString('ru-RU') : '—'}
-            </span>
-          </SettingRow>
-        </SettingsCard>
-      ) : null}
-
-      {external ? null : (
-        <SettingsCard
-          title="Архив логов"
-          description="Перед удалением по 10-дневному retention ротированный SquadGame*.log копируется в restic-бэкап (хранение 7д/4н/6м). По умолчанию отключено."
-        >
-          <SettingRow label="Архивировать в backup перед удалением">
-            <Switch
-              checked={val('archive_logs_to_backup')}
-              onChange={(next) => setField('archive_logs_to_backup', next)}
-              disabled={readOnly}
-              label="Архивировать в backup перед удалением"
-            />
-          </SettingRow>
-        </SettingsCard>
-      )}
-
-      <RemoteListsSection serverId={id} />
-      <EffectiveBansSection serverId={id} />
-      <EffectiveAdminsSection serverId={id} />
-
-      <SeedingSection
-        serverId={id}
-        seedLiveAt={settings.seed_live_at}
-        seedHysteresis={settings.seed_hysteresis}
-        onSaved={applySeeding}
-      />
-
-      <RconPauseSection serverId={id} />
-
-      {external ? null : (
-        <LicenseSection
-          serverId={id}
-          license={license}
-          container={container}
-          onChanged={() => load(false)}
-        />
-      )}
-
-      {/* Сеть, «Игра» и «Архив логов» сохраняются вместе: полоса появляется, как только что-то
-          изменено, и висит у низа экрана, пока изменения не сохранены или не отменены. */}
-      <UnsavedChangesBar
-        dirty={dirty && !readOnly}
-        message="Есть несохранённые изменения: сеть, игра, архив логов."
-        cancelLabel="Отменить"
-        saveLabel="Сохранить"
-        saving={busy}
-        onCancel={() => {
-          setDraft({});
-          setNumberDraft({});
-        }}
-        onSave={saveSettings}
-      />
+        </UnsavedRegistry>
+      </div>
     </PageContainer>
   );
 }

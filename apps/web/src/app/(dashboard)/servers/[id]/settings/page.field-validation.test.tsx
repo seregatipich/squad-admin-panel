@@ -157,7 +157,7 @@ describe('SettingsPage — пороги сидинга', () => {
     await screen.findByText('Пороги сидинга');
 
     fireEvent.change(screen.getByLabelText('Порог live (игроков)'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить пороги' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(await screen.findByText('«Порог live»: поле не заполнено.')).toBeInTheDocument();
     expect(writes(calls, 'PUT')).toHaveLength(0);
@@ -170,7 +170,7 @@ describe('SettingsPage — пороги сидинга', () => {
 
     fireEvent.change(screen.getByLabelText('Порог live (игроков)'), { target: { value: '40' } });
     fireEvent.change(screen.getByLabelText('Гистерезис (игроков)'), { target: { value: '45' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить пороги' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(
       await screen.findByText('Гистерезис должен быть меньше порога live.'),
@@ -186,7 +186,7 @@ describe('SettingsPage — внешний сервер', () => {
     await screen.findByText('RCON-подключение');
 
     fireEvent.change(screen.getByLabelText('Порт RCON'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Сохранить подключение' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     expect(await screen.findByText('«Порт RCON»: поле не заполнено.')).toBeInTheDocument();
     expect(writes(calls, 'PUT')).toHaveLength(0);
