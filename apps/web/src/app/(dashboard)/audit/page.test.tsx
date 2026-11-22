@@ -91,8 +91,8 @@ describe('AuditPage — verify chain', () => {
     stubFetch({ ok: true, checked: 1, broken_at: null, reason: null });
     render(<AuditPage />);
 
-    const actionCell = await screen.findByText('server.create');
-    fireEvent.click(actionCell);
+    const details = await screen.findByRole('button', { name: /Технические детали/ });
+    fireEvent.click(details);
 
     await waitFor(() => expect(document.body.textContent).toContain('a'.repeat(64)));
   });
@@ -102,7 +102,9 @@ describe('AuditPage — verify chain', () => {
     try {
       const fetchMock = stubFetch({ ok: true, checked: 1, broken_at: null, reason: null });
       render(<AuditPage />);
-      await vi.waitFor(() => expect(screen.getByText('server.create')).toBeInTheDocument());
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: /Технические детали/ })).toBeInTheDocument(),
+      );
 
       const listCallsBefore = fetchMock.mock.calls.filter(([u]) =>
         String(u).startsWith('/api/v1/audit?'),

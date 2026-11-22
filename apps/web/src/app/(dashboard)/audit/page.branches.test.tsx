@@ -112,85 +112,90 @@ afterEach(() => {
 });
 
 describe('AuditPage — branch coverage', () => {
-  it('renders status tones, actor and target fallbacks for varied rows', async () => {
+  it('renders human phrases, refusal badges and the raw code only on refused rows (BUG-13)', async () => {
     render(<AuditPage />);
-    await screen.findByText('alpha.action');
+    await screen.findByText(/«alpha action»/);
 
-    // Класс кода ответа назван словом, а не только цветом (StatusCode).
-    expect(screen.getByText('201 · успех')).toBeInTheDocument();
-    expect(screen.getByText('301 · переход')).toBeInTheDocument();
-    expect(screen.getByText('404 · отказ')).toBeInTheDocument();
-    expect(screen.getByText('500 · сбой')).toBeInTheDocument();
-    // Код, которого нет, остаётся прочерком.
-    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
+    // Код действия и ответ видны в строке только у отказов (4xx/5xx), «отказ» — бейджем.
+    expect(screen.getByText('sync · 404')).toBeInTheDocument();
+    expect(screen.getByText('cleanup · 500')).toBeInTheDocument();
+    expect(screen.queryByText('alpha.action')).not.toBeInTheDocument();
+    expect(screen.getAllByText('✕ отказ')).toHaveLength(2);
 
-    // Actor cell: a steam actor with a resolved player id links to the card (8-char slice); without it
-    // falls back to '—'; a system actor shows its label or the bare kind.
-    const actorLink = screen.getByRole('link', { name: 'deltause' });
+    // A steam actor with a resolved player id links to the card; a system actor reads as «Панель».
+    const actorLink = screen.getByRole('link', { name: 'Оператор' });
     expect(actorLink).toHaveAttribute('href', '/all-players/deltauser1234567');
-    expect(screen.getByText('sync-worker')).toBeInTheDocument();
-    expect(screen.getAllByText('system').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Панель').length).toBe(3);
 
-    // Target cell: truthy target_type with sliced id, and '—' fallbacks
-    expect(screen.getByText(/beta gamma-id-000/)).toBeInTheDocument();
+    // The target id stays in the phrase.
+    expect(screen.getByText(/gamma-id-0001/)).toBeInTheDocument();
+  });
+
+  it('narrows the feed to refusals with the «Отказы» segment', async () => {
+    render(<AuditPage />);
+    await screen.findByText(/«alpha action»/);
+    fireEvent.click(screen.getByRole('tab', { name: 'Отказы 2' }));
+    await waitFor(() => expect(screen.queryByText(/«alpha action»/)).not.toBeInTheDocument());
+    expect(screen.getByText(/«sync»/)).toBeInTheDocument();
+    expect(screen.getByText(/«cleanup»/)).toBeInTheDocument();
   });
 
   it('filters on the action_type operand', async () => {
     render(<AuditPage />);
-    await screen.findByText('alpha.action');
-    fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
+    await screen.findByText(/«alpha action»/);
+    fireEvent.change(screen.getByPlaceholderText(/Действие, цель/), {
       target: { value: 'alpha' },
     });
     // Поле поиска отправляет запрос по паузе в наборе — фильтр применяется
     // не в том же такте, что и ввод.
-    await waitFor(() => expect(screen.queryByText('ban')).not.toBeInTheDocument());
-    expect(screen.getByText('alpha.action')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/забанил/)).not.toBeInTheDocument());
+    expect(screen.getByText(/«alpha action»/)).toBeInTheDocument();
   });
 
   it('filters on the target_type operand', async () => {
     render(<AuditPage />);
-    await screen.findByText('alpha.action');
-    fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
+    await screen.findByText(/«alpha action»/);
+    fireEvent.change(screen.getByPlaceholderText(/Действие, цель/), {
       target: { value: 'beta' },
     });
-    await waitFor(() => expect(screen.queryByText('cleanup')).not.toBeInTheDocument());
-    expect(screen.getByText('alpha.action')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/«cleanup»/)).not.toBeInTheDocument());
+    expect(screen.getByText(/«alpha action»/)).toBeInTheDocument();
   });
 
   it('filters on the target_id operand', async () => {
     render(<AuditPage />);
-    await screen.findByText('alpha.action');
-    fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
+    await screen.findByText(/«alpha action»/);
+    fireEvent.change(screen.getByPlaceholderText(/Действие, цель/), {
       target: { value: 'gamma' },
     });
-    await waitFor(() => expect(screen.queryByText('noop')).not.toBeInTheDocument());
-    expect(screen.getByText('alpha.action')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/«noop»/)).not.toBeInTheDocument());
+    expect(screen.getByText(/«alpha action»/)).toBeInTheDocument();
   });
 
   it('filters on the actor_player_id operand', async () => {
     render(<AuditPage />);
-    await screen.findByText('alpha.action');
-    fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
+    await screen.findByText(/«alpha action»/);
+    fireEvent.change(screen.getByPlaceholderText(/Действие, цель/), {
       target: { value: 'deltauser' },
     });
-    await waitFor(() => expect(screen.queryByText('sync')).not.toBeInTheDocument());
-    expect(screen.getByText('alpha.action')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/«sync»/)).not.toBeInTheDocument());
+    expect(screen.getByText(/«alpha action»/)).toBeInTheDocument();
   });
 
   it('filters on the actor_system_label operand (#484)', async () => {
     render(<AuditPage />);
-    await screen.findByText('alpha.action');
-    fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
+    await screen.findByText(/«alpha action»/);
+    fireEvent.change(screen.getByPlaceholderText(/Действие, цель/), {
       target: { value: 'sync-worker' },
     });
-    await waitFor(() => expect(screen.queryByText('cleanup')).not.toBeInTheDocument());
-    expect(screen.getByText('sync')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/«cleanup»/)).not.toBeInTheDocument());
+    expect(screen.getByText(/«sync»/)).toBeInTheDocument();
   });
 
   it('shows the no-match empty state when a filter matches nothing', async () => {
     render(<AuditPage />);
-    await screen.findByText('alpha.action');
-    fireEvent.change(screen.getByPlaceholderText(/Фильтр по действию/), {
+    await screen.findByText(/«alpha action»/);
+    fireEvent.change(screen.getByPlaceholderText(/Действие, цель/), {
       target: { value: 'zzzz-no-match' },
     });
     await waitFor(() => expect(screen.getByText('Нет совпадений.')).toBeInTheDocument());
@@ -231,7 +236,7 @@ describe('AuditPage — branch coverage', () => {
     failing = false;
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
 
-    await waitFor(() => expect(screen.getByText('alpha.action')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/«alpha action»/)).toBeInTheDocument());
   });
 
   it('does not render the empty-journal state when the first load fails', async () => {
@@ -249,7 +254,7 @@ describe('AuditPage — branch coverage', () => {
 
   it('expands a row with hashes and collapses it again', async () => {
     render(<AuditPage />);
-    const disclosure = await screen.findByRole('button', { name: 'alpha.action' });
+    const disclosure = await screen.findByRole('button', { name: /«alpha action»/ });
     expect(disclosure).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(disclosure);
@@ -264,7 +269,7 @@ describe('AuditPage — branch coverage', () => {
 
   it('expands a row without a row_hash (no hash detail block)', async () => {
     render(<AuditPage />);
-    const banCell = await screen.findByRole('button', { name: 'ban' });
+    const banCell = await screen.findByRole('button', { name: /забанил/ });
     fireEvent.click(banCell);
     // Row expands (context shown) but there is no row_hash dl block.
     await waitFor(() => {
