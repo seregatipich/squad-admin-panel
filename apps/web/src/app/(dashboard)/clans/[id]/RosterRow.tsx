@@ -55,7 +55,7 @@ export function RosterRow({
       <Td>
         <Link
           href={`/all-players/${member.player_id}`}
-          className="text-accent no-underline hover:brightness-110"
+          className="inline-flex items-center text-accent no-underline hover:brightness-110 pointer-coarse:min-h-10"
         >
           {member.canonical_name}
         </Link>
