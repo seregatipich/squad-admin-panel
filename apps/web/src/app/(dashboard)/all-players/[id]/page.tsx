@@ -2,7 +2,15 @@
 
 import 'flag-icons/css/flag-icons.min.css';
 import { use, useState } from 'react';
-import { Button, InlineBanner, PageContainer, PageHeader, Skeleton } from '@/components/ui';
+import { RoleBadge } from '@/components/RoleBadge';
+import {
+  Button,
+  InlineBanner,
+  PageContainer,
+  PageHeader,
+  Skeleton,
+  StatusBadge,
+} from '@/components/ui';
 import { describeLoadError } from '@/lib/load-error';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
@@ -78,6 +86,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   // Счётчики вкладок «Заметки» и «Доказательства» приходят от самих карточек (W4в).
   const [notesTotal, setNotesTotal] = useState<number | undefined>(undefined);
   const [evidenceCount, setEvidenceCount] = useState<number | undefined>(undefined);
+  const [live, setLive] = useState(false);
   const actions = useApiResource<{ actions: ActivityAction[] }>(
     validPlayerId ? `/api/v1/players/${playerId}/moderation-actions?limit=${ACTIONS_LIMIT}` : null,
   );
@@ -144,8 +153,10 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
       playerId={playerId}
       steamId64={player.steam_id64}
       name={player.canonical_name}
+      onLiveChange={setLive}
     />
   );
+  const playerRole = role.data?.role ?? null;
   const skill = dossier.data?.skill;
   const actionRows = actions.data?.actions;
 
@@ -172,6 +183,14 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           (me?.squad_permissions?.includes('chat') ?? false) && hasPermission(me, 'server:message')
         }
         onModerationChanged={() => void actions.refresh()}
+        badges={
+          playerRole || live ? (
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {playerRole ? <RoleBadge name={playerRole.name} color={playerRole.color} /> : null}
+              {live ? <StatusBadge state="good" size="sm" pulse label="в игре" /> : null}
+            </span>
+          ) : null
+        }
       />
       {/* §2.C: «Сейчас в игре» — полосой сразу под шапкой, до вкладок, на любой ширине (review-pkg4 W2). */}
       <div className={s.nowTop}>{nowPlaying}</div>

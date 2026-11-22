@@ -85,10 +85,13 @@ export function NowPlayingCard({
   playerId,
   steamId64,
   name,
+  onLiveChange,
 }: {
   playerId: string;
   steamId64: string | null;
   name: string;
+  /** Есть ли открытая сессия — для бейджа «в игре» у ника; из того же ответа, без нового запроса. */
+  onLiveChange?: (live: boolean) => void;
 }) {
   const read = useApiResource<PresenceResponse>(
     `/api/v1/players/${encodeURIComponent(playerId)}/presence`,
@@ -98,6 +101,10 @@ export function NowPlayingCard({
   );
   const [copied, copy] = useCopyFlash();
   const session = read.data?.sessions.find((row) => row.disconnected_at === null);
+  const live = read.data ? Boolean(session) : null;
+  useEffect(() => {
+    if (live !== null) onLiveChange?.(live);
+  }, [live, onLiveChange]);
   const roster = useApiResource<RosterResponse>(
     session?.server_id ? `/api/v1/servers/${session.server_id}/roster` : null,
     { intervalMs: 60_000 },
