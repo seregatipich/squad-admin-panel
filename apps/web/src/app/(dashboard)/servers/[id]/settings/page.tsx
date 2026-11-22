@@ -377,7 +377,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
               {sidecar ? (
                 <SettingsCard
                   title="Интеграция SquadJS"
-                  description="Переключение режима выполняется отдельным правом server:stop; эта секция только показывает состояние."
+                  description="Переключение режима выполняется отдельным правом «Остановка сервера»; эта секция только показывает состояние."
                 >
                   <SettingRow label="Движок сайдкара">
                     <Badge>{sidecarEngineLabel(sidecar.mode)}</Badge>
