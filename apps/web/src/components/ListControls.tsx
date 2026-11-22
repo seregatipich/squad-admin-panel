@@ -1,10 +1,21 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Button, Checkbox, DateField, FieldRow, Modal, Select } from '@/components/ui';
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/shadcn/drawer';
+import { Button, Checkbox, DateField, FieldRow, Select } from '@/components/ui';
 import { toggleValue } from '@/lib/list-filters';
 
-/** Phone-sized drawer that holds the filter panel the list pages show inline on wide screens. */
+/**
+ * Phone filter panel: a bottom `Drawer` (§1.9, ревью П3 W12), holding the same fields the list
+ * pages show inline on wide screens. Fields apply as they change; «Готово» only closes the sheet.
+ */
 export function FilterDrawer({
   open,
   onClose,
@@ -15,20 +26,30 @@ export function FilterDrawer({
   children: ReactNode;
 }) {
   return (
-    <Modal
+    <Drawer
       open={open}
-      onClose={onClose}
-      title="Фильтры"
-      closeLabel="Закрыть фильтры"
-      size="sm"
-      footer={
-        <Button variant="primary" onClick={onClose}>
-          Готово
-        </Button>
-      }
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
     >
-      {children}
-    </Modal>
+      <DrawerContent>
+        <DrawerHeader className="flex-row items-center justify-between gap-2">
+          <DrawerTitle>Фильтры</DrawerTitle>
+          <DrawerClose
+            aria-label="Закрыть фильтры"
+            className="inline-flex size-10 items-center justify-center rounded-ctl text-ink-3 hover:text-ink"
+          >
+            <span aria-hidden="true">✕</span>
+          </DrawerClose>
+        </DrawerHeader>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-2">{children}</div>
+        <DrawerFooter className="pt-2">
+          <Button variant="primary" onClick={onClose}>
+            Готово
+          </Button>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
   );
 }
 
