@@ -341,11 +341,18 @@ describe('DashboardShell', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('hands a server page over to the server tabs instead of the global bottom bar', () => {
+  it('hands the server overview over to the server tabs instead of the global bottom bar', () => {
     mockUseIsMobile.mockReturnValue(true);
-    mockUsePathname.mockReturnValue('/servers/abc/monitoring');
+    mockUsePathname.mockReturnValue('/servers/abc');
     renderShell(['server:view']);
     expect(screen.queryByRole('navigation', { name: 'Быстрая навигация' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the global bottom bar on server sections without their own bottom tabs', () => {
+    mockUseIsMobile.mockReturnValue(true);
+    mockUsePathname.mockReturnValue('/servers/abc/settings');
+    renderShell(['server:view']);
+    expect(screen.getByRole('navigation', { name: 'Быстрая навигация' })).toBeInTheDocument();
   });
 
   it('keeps the server switcher in the narrow trail and drops the parent crumb', () => {
