@@ -74,7 +74,21 @@ export const FileList = memo(function FileList({
 }: FileListProps) {
   return (
     <Card padding="none">
-      <CardHeader title="Файлы" count={files.length} />
+      {/* §2.B: легенда бейджей режима применения — в подсказке под заголовком. */}
+      <CardHeader
+        title="Файлы"
+        count={files.length}
+        description={
+          <span
+            title={Object.values(BEHAVIOR_BADGE)
+              .map((b) => `${b.label} — ${b.hint}`)
+              .join('\n')}
+            className="cursor-help underline decoration-dotted underline-offset-2"
+          >
+            Когда применяется правка
+          </span>
+        }
+      />
       <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
         {files.map((f) => {
           const badge = BEHAVIOR_BADGE[f.behavior];
