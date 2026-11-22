@@ -109,6 +109,17 @@ describe('SettingsPage — разделы и одна полоса сохран�
     expect(sections.at(-1)).toBe('danger');
   });
 
+  it('highlights the clicked section even when it cannot reach the top of the window (recheck Н1)', async () => {
+    vi.stubGlobal('fetch', mockFetch());
+    await renderPage();
+    const nav = screen.getByRole('navigation', { name: 'Разделы настроек сервера' });
+    const danger = Array.from(nav.querySelectorAll('a')).find(
+      (link) => link.textContent === 'Опасная зона',
+    ) as HTMLAnchorElement;
+    await userEvent.click(danger);
+    await waitFor(() => expect(danger.getAttribute('aria-current')).toBe('location'));
+  });
+
   it('collects edits of several cards into one bar and saves them with the same requests', async () => {
     const fetchMock = mockFetch();
     vi.stubGlobal('fetch', fetchMock);
