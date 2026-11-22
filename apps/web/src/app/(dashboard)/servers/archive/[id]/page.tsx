@@ -1,6 +1,7 @@
 'use client';
 import { use, useMemo, useState } from 'react';
 import { RelativeTime } from '@/app/(dashboard)/dashboard/RelativeTime';
+import { DetailHeader } from '@/components/templates';
 import {
   ArchiveIcon,
   Badge,
@@ -15,7 +16,6 @@ import {
   InlineBanner,
   Modal,
   PageContainer,
-  PageHeader,
   SearchField,
   Skeleton,
   StatTile,
@@ -130,16 +130,16 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
 
   return (
     <PageContainer width="wide">
-      <PageHeader
+      <DetailHeader
         title={server ? server.display_name : 'Сервер из архива'}
-        subtitle={
+        description={
           server
             ? 'Снимок настроек и бэкап конфигов на момент удаления.'
             : 'Загружается запись архива…'
         }
         backHref="/servers/archive"
         backLabel="К архиву"
-        status={
+        badges={
           server ? (
             <Badge tone={hasBackupMarker ? 'good' : 'warn'}>
               {hasBackupMarker ? 'есть бэкап' : 'без бэкапа'}
@@ -149,7 +149,7 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
         meta={
           server ? (
             <>
-              <span className="font-mono">{server.slug}</span>
+              <span>{server.slug}</span>
               <span>
                 Удалён <RelativeTime ts={server.deleted_at} />
                 {server.deleted_by_steam_id64

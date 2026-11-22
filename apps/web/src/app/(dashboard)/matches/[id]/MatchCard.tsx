@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GameAssetIcon } from '@/components/GameAssetIcon';
+import { DetailHeader } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
@@ -208,15 +209,14 @@ export function MatchCard({
 
   return (
     <PageContainer width="wide">
-      <PageHeader
+      <DetailHeader
         title={match.layer ?? '—'}
-        subtitle={match.game_mode ?? undefined}
+        description={match.game_mode ?? undefined}
         backHref={listHref}
         backLabel="К списку матчей"
-        status={open ? <StatusBadge state="good" label="Идёт" pulse /> : undefined}
-        meta={
+        badges={
           <>
-            <span>{match.server_name ?? match.server_slug ?? '—'}</span>
+            {open ? <StatusBadge state="good" label="Идёт" pulse /> : null}
             {match.is_seed ? (
               <Badge tone="warn" size="sm">
                 Сидинг
@@ -229,6 +229,7 @@ export function MatchCard({
             ) : null}
           </>
         }
+        meta={<span>{match.server_name ?? match.server_slug ?? '—'}</span>}
       />
 
       <Card>

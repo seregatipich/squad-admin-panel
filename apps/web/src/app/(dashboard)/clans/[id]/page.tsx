@@ -4,6 +4,7 @@ import type { ServerListResponse, ServerOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
+import { DetailHeader } from '@/components/templates';
 import {
   Badge,
   Button,
@@ -296,11 +297,11 @@ export default function ClanDetailPage({ params }: { params: Promise<{ id: strin
 
   return (
     <PageContainer width="wide">
-      <PageHeader
+      <DetailHeader
         title={clan?.name ?? 'Клан'}
         backHref="/clans"
         backLabel="Все кланы"
-        meta={
+        badges={
           clan ? (
             <>
               {clan.tags.map((tag) => (

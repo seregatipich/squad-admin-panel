@@ -15,6 +15,7 @@ import { ChevronLeftIcon } from '@/components/ui/icons';
  * @param backLabel Доступное имя стрелки, например «К списку игроков».
  * @param avatar Аватар или значок сущности.
  * @param badges Статусы рядом с именем.
+ * @param description Одна строка о сущности обычным шрифтом (режим, назначение записи).
  * @param meta Мета-строка: ID, даты, счётчики.
  * @param actions Кнопки действий.
  * @param children Полоса состояния и вкладки под шапкой.
@@ -25,6 +26,7 @@ export function DetailHeader({
   backLabel,
   avatar,
   badges,
+  description,
   meta,
   actions,
   children,
@@ -34,6 +36,7 @@ export function DetailHeader({
   backLabel?: string;
   avatar?: ReactNode;
   badges?: ReactNode;
+  description?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
@@ -58,6 +61,7 @@ export function DetailHeader({
               <h1 className="truncate text-lg font-semibold text-ink">{title}</h1>
               {badges}
             </div>
+            {description && <p className="mt-0.5 text-[13px] text-ink-2">{description}</p>}
             {meta && (
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs text-ink-3">
                 {meta}
