@@ -2,6 +2,7 @@
 import { useMemo } from 'react';
 import { BackupTriggerButton } from '@/components/BackupTriggerButton';
 import { RestoreSnapshotButton } from '@/components/RestoreSnapshotButton';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   Badge,
   Button,
@@ -144,48 +145,75 @@ export default function BackupPage() {
               description="Ежедневный снимок делается по расписанию. Чтобы не ждать, нажмите «Создать бэкап»."
             />
           ) : (
-            <Table ariaLabel="Снимки бэкапов">
-              <TableHead>
-                <tr>
-                  <Th>Идентификатор</Th>
-                  <Th>Дата</Th>
-                  <Th>Хост</Th>
-                  <Th>Теги</Th>
-                  <Th align="right" width="12rem">
-                    Действие
-                  </Th>
-                </tr>
-              </TableHead>
-              <TableBody>
-                {state.snapshots.map((s) => (
-                  <TableRow key={s.id} interactive>
-                    <Td className="font-mono text-xs">{s.short_id}</Td>
-                    <Td className="text-xs text-ink-3">{formatDateOrDash(s.time, s.time)}</Td>
-                    <Td className="text-xs text-ink-3">{s.hostname}</Td>
-                    <Td>
-                      {s.tags.length === 0 ? (
-                        <span className="text-xs text-ink-3">—</span>
-                      ) : (
-                        <div className="flex flex-wrap gap-1">
-                          {s.tags.map((t) => (
-                            <Badge key={t} size="sm">
-                              {t}
-                            </Badge>
-                          ))}
-                        </div>
-                      )}
-                    </Td>
-                    <Td align="right">
-                      <RestoreSnapshotButton
-                        shortId={s.short_id}
-                        time={formatDateOrDash(s.time, s.time)}
-                        onRestored={() => void refresh()}
-                      />
-                    </Td>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ResponsiveList
+              label="Снимки бэкапов"
+              framed={false}
+              items={state.snapshots}
+              getKey={(s) => s.id}
+              renderCard={(s) => (
+                <ListCard
+                  title={formatDateOrDash(s.time, s.time)}
+                  meta={
+                    <>
+                      <span>{s.short_id}</span>
+                      <span>{s.hostname}</span>
+                      {s.tags.length > 0 ? <span>{s.tags.join(', ')}</span> : null}
+                    </>
+                  }
+                  actions={
+                    <RestoreSnapshotButton
+                      shortId={s.short_id}
+                      time={formatDateOrDash(s.time, s.time)}
+                      onRestored={() => void refresh()}
+                    />
+                  }
+                />
+              )}
+              table={
+                <Table ariaLabel="Снимки бэкапов">
+                  <TableHead>
+                    <tr>
+                      <Th>Идентификатор</Th>
+                      <Th>Дата</Th>
+                      <Th>Хост</Th>
+                      <Th>Теги</Th>
+                      <Th align="right" width="12rem">
+                        Действие
+                      </Th>
+                    </tr>
+                  </TableHead>
+                  <TableBody>
+                    {state.snapshots.map((s) => (
+                      <TableRow key={s.id} interactive>
+                        <Td className="font-mono text-xs">{s.short_id}</Td>
+                        <Td className="text-xs text-ink-3">{formatDateOrDash(s.time, s.time)}</Td>
+                        <Td className="text-xs text-ink-3">{s.hostname}</Td>
+                        <Td>
+                          {s.tags.length === 0 ? (
+                            <span className="text-xs text-ink-3">—</span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {s.tags.map((t) => (
+                                <Badge key={t} size="sm">
+                                  {t}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </Td>
+                        <Td align="right">
+                          <RestoreSnapshotButton
+                            shortId={s.short_id}
+                            time={formatDateOrDash(s.time, s.time)}
+                            onRestored={() => void refresh()}
+                          />
+                        </Td>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              }
+            />
           )}
         </Card>
       ) : null}
