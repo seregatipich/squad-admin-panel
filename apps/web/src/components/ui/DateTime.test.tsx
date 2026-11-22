@@ -122,7 +122,7 @@ describe('DateTime', () => {
     const element = timeElement(container);
 
     expect(element).toHaveAttribute('dateTime', MOMENT.toISOString());
-    expect(element).toHaveAttribute('title', MOMENT_TEXT);
+    expect(element.getAttribute('title')).toMatch(new RegExp(`^${MOMENT_TEXT}.* UTC$`));
     expect(element).toHaveTextContent(MOMENT_TEXT);
   });
 
@@ -140,7 +140,7 @@ describe('DateTime', () => {
 
     expect(element).toHaveTextContent('мин:5');
     expect(element).not.toHaveTextContent(MOMENT_TEXT);
-    expect(element).toHaveAttribute('title', MOMENT_TEXT);
+    expect(element.getAttribute('title')).toMatch(new RegExp(`^${MOMENT_TEXT}.* UTC$`));
   });
 
   it('shows both readings side by side in both mode', () => {
