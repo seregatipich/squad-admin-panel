@@ -457,22 +457,25 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
               />
             ) : null}
             {me === null || resource.loading ? (
-              <SkeletonTable rows={3} cols={8} label="Загрузка действующих банов" />
+              <SkeletonTable rows={3} cols={5} label="Загрузка действующих банов" />
             ) : data && bans.length === 0 ? (
               <p className="text-sm text-ink-2">Действующих банов на этом сервере нет.</p>
             ) : data ? (
               <Table ariaLabel="Действующие баны">
                 <TableHead>
                   <tr>
+                    {/* Пять колонок вместо девяти: путь и строка файла — под состоянием, дата
+                        выдачи и отказ во входе — под сроком. Так таблица помещается в колонку
+                        настроек без прокрутки вбок (ревью B4). */}
                     <Th>Игрок</Th>
-                    <Th>Состояние</Th>
-                    <Th>Путь</Th>
-                    <Th>Строка в Bans.cfg</Th>
+                    <Th>Состояние · путь</Th>
                     <Th>Причина</Th>
-                    <Th>Выдан</Th>
                     <Th>Срок</Th>
-                    <Th>Отказ во входе</Th>
-                    {canAdopt ? <Th>Действия</Th> : null}
+                    {canAdopt ? (
+                      <Th>
+                        <span className="sr-only">Действия</span>
+                      </Th>
+                    ) : null}
                   </tr>
                 </TableHead>
                 <TableBody>
@@ -494,32 +497,38 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                         {ban.steam_id64 && ban.eos_id ? <PlayerIdLine value={ban.eos_id} /> : null}
                       </Td>
                       <Td>
-                        <Badge
-                          tone={STATE_INFO[ban.state].tone}
-                          size="sm"
-                          title={STATE_INFO[ban.state].hint}
-                        >
-                          {STATE_INFO[ban.state].label}
-                        </Badge>
-                      </Td>
-                      <Td className="text-xs text-ink-3">
-                        {ban.enforced_via ? VIA_LABEL[ban.enforced_via] : '—'}
-                      </Td>
-                      <Td className="text-xs text-ink-3">
-                        <FileLineBadge ban={ban} fileObservation={data.file_observation} />
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge
+                            tone={STATE_INFO[ban.state].tone}
+                            size="sm"
+                            title={STATE_INFO[ban.state].hint}
+                          >
+                            {STATE_INFO[ban.state].label}
+                          </Badge>
+                          <span className="text-xs text-ink-3">
+                            {ban.enforced_via ? VIA_LABEL[ban.enforced_via] : '—'}
+                          </span>
+                          <span className="text-xs text-ink-3" title="Строка в Bans.cfg">
+                            <FileLineBadge ban={ban} fileObservation={data.file_observation} />
+                          </span>
+                        </div>
                       </Td>
                       <Td className="text-xs text-ink-2">{ban.reason ?? '—'}</Td>
-                      <Td className="text-xs text-ink-3">{formatDateOrDash(ban.issued_at)}</Td>
-                      <Td className="text-xs text-ink-3">
-                        {formatDateOrDash(ban.expires_at, 'навсегда')}
-                      </Td>
-                      <Td className="text-xs text-ink-3">
-                        {formatDateOrDash(ban.last_join_refused_at)}
+                      <Td className="text-xs whitespace-nowrap text-ink-3">
+                        <div className="text-ink-2">
+                          {formatDateOrDash(ban.expires_at, 'навсегда')}
+                        </div>
+                        <div title="Выдан">выдан {formatDateOrDash(ban.issued_at)}</div>
+                        {ban.last_join_refused_at ? (
+                          <div title="Последний отказ во входе">
+                            отказ во входе {formatDateOrDash(ban.last_join_refused_at)}
+                          </div>
+                        ) : null}
                       </Td>
                       {canAdopt ? (
                         <Td>
                           {adoptTargetOf(ban) ? (
-                            <div className="flex gap-1.5">
+                            <div className="flex flex-col items-stretch gap-1.5">
                               <Button
                                 size="sm"
                                 variant="secondary"
