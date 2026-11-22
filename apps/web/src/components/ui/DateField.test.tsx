@@ -37,4 +37,20 @@ describe('DateField (BUG-12)', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(input).toHaveAttribute('aria-invalid', 'true');
   });
+
+  it('picks a day from the calendar and reports the same ISO (review-pkg3 W4)', async () => {
+    const onChange = vi.fn();
+    render(<DateField aria-label="С даты" value="2026-11-01" onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Выбрать дату в календаре' }));
+    expect(await screen.findByText('Ноябрь 2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1 ноября 2026' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Следующий месяц' }));
+    fireEvent.click(await screen.findByRole('button', { name: '5 декабря 2026' }));
+    expect(onChange).toHaveBeenCalledWith('2026-12-05');
+    expect(screen.getByRole('textbox', { name: 'С даты' })).toHaveValue('05.12.2026');
+  });
 });
