@@ -108,6 +108,29 @@ describe('BulkActionsBar', () => {
   });
 });
 
+describe('ListCard', () => {
+  it('stretches its link over the whole card and keeps the id line above it', () => {
+    render(
+      <ListCard
+        title="Волк"
+        href="/p/a"
+        subtitle={<span>76561198000010001</span>}
+        actions={<button type="button">⋯</button>}
+      />,
+    );
+    // Тап в любом месте карточки открывает игрока (§1.7), а не только по нику.
+    expect(screen.getByRole('link', { name: 'Волк' })).toHaveClass(
+      'after:absolute',
+      'after:inset-0',
+    );
+    const subtitle = screen
+      .getByText('76561198000010001')
+      .closest('[data-slot="list-card-subtitle"]');
+    expect(subtitle).toHaveClass('relative', 'z-10');
+    expect(screen.getByRole('button', { name: '⋯' }).parentElement).toHaveClass('relative', 'z-10');
+  });
+});
+
 describe('ResponsiveList', () => {
   const rows = [{ id: 'a', name: 'Волк' }];
   const list = () => (
