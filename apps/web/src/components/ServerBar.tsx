@@ -137,7 +137,7 @@ export function ServerBar({ lead = false, trail = false }: { lead?: boolean; tra
             render={
               <Button
                 variant="ghost"
-                className="h-auto max-w-full min-w-0 gap-1 px-0 py-0 font-normal text-sm text-muted-foreground hover:bg-transparent hover:text-foreground dark:hover:bg-transparent"
+                className="h-auto max-w-full min-w-0 gap-1 px-0 py-0 font-normal text-sm text-muted-foreground hover:bg-transparent hover:text-foreground pointer-coarse:min-h-10 dark:hover:bg-transparent"
               />
             }
             aria-label={t('nav.serverSwitcher')}
