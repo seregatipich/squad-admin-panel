@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
@@ -16,6 +16,15 @@ vi.mock('next/link', () => ({
 }));
 
 import { UsersBrowser } from './UsersBrowser';
+
+/** «⋯» строки → «Снять роль…»: снятие живёт в меню действий строки (спека §2.F). */
+async function openRemove(name: string) {
+  const trigger = await screen.findByRole('button', { name: `Действия: ${name}` });
+  await act(async () => {
+    fireEvent.click(trigger);
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Снять роль…' }));
+}
 
 const TEST_TIMEOUT_MS = 15_000;
 
@@ -114,7 +123,8 @@ describe('UsersBrowser role assignment', () => {
     stubFetch([], ['user:manage_roles']);
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль игроку' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Дата…' }));
 
     expect(
       screen.getByRole('button', { name: 'Открыть календарь срока действия' }),
@@ -131,7 +141,7 @@ describe('UsersBrowser role removal', () => {
     const { roleDeletes } = stubFetch([userRow()], ['user:manage_roles']);
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
+    await openRemove('Связанный');
 
     const confirm = await screen.findByRole('button', { name: 'Снять роль' });
     expect(
@@ -149,7 +159,7 @@ describe('UsersBrowser role removal', () => {
     const { roleDeletes } = stubFetch([userRow()], ['user:manage_roles']);
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
+    await openRemove('Связанный');
     await screen.findByRole('button', { name: 'Снять роль' });
 
     const [cancel] = screen.getAllByRole('button', { name: 'Отмена' });
@@ -168,7 +178,7 @@ describe('UsersBrowser role removal', () => {
     });
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
+    await openRemove('Связанный');
     fireEvent.click(await screen.findByRole('button', { name: 'Снять роль' }));
 
     expect(
@@ -189,7 +199,7 @@ describe('UsersBrowser role removal', () => {
     );
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
+    await openRemove('Связанный');
     fireEvent.click(await screen.findByRole('button', { name: 'Снять роль' }));
 
     await waitFor(() => expect(roleDeletes).toEqual(['/api/v1/players/player-alpha/role']));
@@ -199,7 +209,7 @@ describe('UsersBrowser role removal', () => {
     stubFetch([userRow()], ['user:manage_roles'], { status: 500, body: { error: 'boom' } });
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
+    await openRemove('Связанный');
     fireEvent.click(await screen.findByRole('button', { name: 'Снять роль' }));
 
     expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
@@ -221,7 +231,7 @@ describe('UsersBrowser role removal over a dead network (#217)', () => {
     );
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Снять' }));
+    await openRemove('Связанный');
     fireEvent.click(await screen.findByRole('button', { name: 'Снять роль' }));
 
     expect(await screen.findByText('Не удалось снять роль')).toBeInTheDocument();
@@ -322,7 +332,7 @@ describe('UsersBrowser permission and input handling', () => {
     );
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль игроку' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль' }));
     fireEvent.change(screen.getByPlaceholderText('ник или SteamID64'), {
       target: { value: 'ab' },
     });
@@ -425,7 +435,7 @@ describe('AssignModal role list failures (#739)', () => {
     });
     render(<UsersBrowser />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль игроку' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Назначить роль' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Назначить роль' });
     expect(
