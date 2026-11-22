@@ -79,7 +79,7 @@ describe('NewServerPage', () => {
 
     fillName('Новый');
     clickNext();
-    expect(screen.getByLabelText('Game (UDP)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Игровой порт (UDP)')).toBeInTheDocument();
     clickNext();
     expect(screen.getByRole('button', { name: 'Установить' })).toHaveAttribute('type', 'submit');
     expect(screen.getByText('7787')).toBeInTheDocument();
@@ -302,10 +302,10 @@ describe('NewServerPage — проверка полей и сообщения о
     clickNext();
     fillName('Новый');
     clickNext();
-    fireEvent.change(screen.getByLabelText('Game (UDP)'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Игровой порт (UDP)'), { target: { value: '' } });
     clickNext();
 
-    expect(screen.getByText('«Game (UDP)»: поле не заполнено.')).toBeInTheDocument();
+    expect(screen.getByText('«Игровой порт (UDP)»: поле не заполнено.')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

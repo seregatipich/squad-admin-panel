@@ -40,9 +40,9 @@ interface ArchiveDetail {
 
 /** Порты, которые можно переопределить при восстановлении: ключ тела запроса и подпись поля. */
 const PORT_FIELDS = [
-  ['game_port', 'Game (UDP)'],
-  ['query_port', 'Query (UDP)'],
-  ['beacon_port', 'Beacon (UDP)'],
+  ['game_port', 'Игровой порт (UDP)'],
+  ['query_port', 'Порт запросов (UDP)'],
+  ['beacon_port', 'Порт beacon (UDP)'],
   ['rcon_port', 'RCON (TCP)'],
 ] as const;
 

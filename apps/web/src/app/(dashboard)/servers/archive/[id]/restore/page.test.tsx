@@ -459,10 +459,10 @@ describe('порты при восстановлении из архива', () 
     const user = userEvent.setup();
     await screen.findByLabelText(/^Идентификатор нового сервера/);
 
-    expect(screen.getByLabelText('Game (UDP)')).toHaveValue(7787);
+    expect(screen.getByLabelText('Игровой порт (UDP)')).toHaveValue(7787);
     expect(screen.getByLabelText('RCON (TCP)')).toHaveValue(21114);
 
-    fireEvent.change(screen.getByLabelText('Game (UDP)'), { target: { value: '7800' } });
+    fireEvent.change(screen.getByLabelText('Игровой порт (UDP)'), { target: { value: '7800' } });
     await user.click(screen.getByRole('button', { name: 'Создать новый сервер из бэкапа' }));
 
     await screen.findByRole('alert');
@@ -492,7 +492,7 @@ describe('порты при восстановлении из архива', () 
 
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(screen.queryByText(/English API text/)).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Game (UDP)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Игровой порт (UDP)')).toBeInTheDocument();
   });
 
   it('пустой порт не отправляется нулём', async () => {
@@ -501,10 +501,12 @@ describe('порты при восстановлении из архива', () 
     const user = userEvent.setup();
     await screen.findByLabelText(/^Идентификатор нового сервера/);
 
-    fireEvent.change(screen.getByLabelText('Query (UDP)'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Порт запросов (UDP)'), { target: { value: '' } });
     await user.click(screen.getByRole('button', { name: 'Создать новый сервер из бэкапа' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('«Query (UDP)»: поле не заполнено.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '«Порт запросов (UDP)»: поле не заполнено.',
+    );
     expect(bodies).toEqual([]);
   });
 });
