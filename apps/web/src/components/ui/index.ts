@@ -18,11 +18,11 @@ export { BottomSheet } from './BottomSheet';
 export { Button, ButtonLink, buttonClassName, IconButton } from './Button';
 
 export { Card, CardBody, CardFooter, CardGrid, CardHeader, Collapsible } from './Card';
+export type { DateFieldProps } from './DateField';
+export { DateField, isoToRuDate, parseRuDate } from './DateField';
 export type { RelativeLabels } from './DateTime';
 export { DateTime, formatAbsolute, formatClock, formatRelative } from './DateTime';
-
 export { EmptyState } from './EmptyState';
-
 export { Checkbox, FieldRow, Select, Switch, Textarea, TextInput } from './Field';
 
 export { GroupedList, GroupedRow } from './GroupedList';
