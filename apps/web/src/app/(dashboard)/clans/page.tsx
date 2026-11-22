@@ -34,7 +34,9 @@ import {
 import { ApiError, apiFetch, apiResult } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { pluralize } from '../dashboard/shared';
 import type { ClanSortField, SortOrder } from './helpers';
 import { clanErrorReason, priorityBadge } from './helpers';
 import { PRIORITY_TONE } from './priority-tone';
@@ -64,6 +66,13 @@ const PAGE_SIZE = 25;
 /** Подписи направления сортировки — часть доступного имени заголовка колонки. */
 const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
 
+/** Сортировка карточек на телефоне, где нет заголовков колонок: поле и естественный порядок. */
+const PHONE_SORTS: Array<{ value: ClanSortField; label: string; order: SortOrder }> = [
+  { value: 'name', label: 'По названию', order: 'asc' },
+  { value: 'members', label: 'По участникам', order: 'desc' },
+  { value: 'priority', label: 'По приоритету', order: 'desc' },
+];
+
 export default function ClansPage() {
   const router = useRouter();
   const [data, setData] = useState<ClansResponse | null>(null);
@@ -77,6 +86,8 @@ export default function ClansPage() {
   const [order, setOrder] = useState<SortOrder>('asc');
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
+  // §2.F (P3): на телефоне вместо таблицы — карточки «ВДВ Север · VDV · 8 участников · приоритет 3/12».
+  const phone = useMediaQuery('(max-width: 767px)', false);
 
   // Only the newest request may update the table, so a slow earlier response cannot overwrite a fresher one.
   const latestLoadRef = useRef(0);
@@ -178,6 +189,27 @@ export default function ClansPage() {
             clearLabel="Очистить поиск"
           />
         }
+        filters={
+          phone ? (
+            <Select
+              aria-label="Сортировка"
+              size="sm"
+              value={sort}
+              onChange={(event) => {
+                const next = PHONE_SORTS.find((entry) => entry.value === event.target.value);
+                if (!next) return;
+                setSort(next.value);
+                setOrder(next.order);
+              }}
+            >
+              {PHONE_SORTS.map((entry) => (
+                <option key={entry.value} value={entry.value}>
+                  {entry.label}
+                </option>
+              ))}
+            </Select>
+          ) : undefined
+        }
         {...resetProps}
         summary={data ? `Найдено ${data.total}` : undefined}
       />
@@ -200,6 +232,44 @@ export default function ClansPage() {
               searching ? <Button onClick={() => setQ('')}>Сбросить фильтр</Button> : undefined
             }
           />
+        </Card>
+      ) : phone ? (
+        <Card padding="none">
+          <ul aria-label="Кланы" className="divide-y divide-line">
+            {data.items.map((clan) => {
+              const badge = priorityBadge(clan.priority_expires_at);
+              return (
+                <li key={clan.id}>
+                  <Link
+                    href={`/clans/${clan.id}`}
+                    className="flex flex-col gap-1 px-4 py-3 text-ink no-underline hover:bg-raised"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-[13px] font-medium">{clan.name}</span>
+                      {clan.tags.map((tag) => (
+                        <Badge key={tag} size="sm">
+                          {tag}
+                        </Badge>
+                      ))}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
+                      <span className="tabular-nums">
+                        {clan.member_count}{' '}
+                        {pluralize(clan.member_count, 'участник', 'участника', 'участников')}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        приоритет {clan.priority_count}/{clan.max_priority_slots}
+                      </span>
+                      <Badge size="sm" tone={PRIORITY_TONE[badge.tone]}>
+                        {badge.label}
+                      </Badge>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         </Card>
       ) : (
         <Card padding="none">
