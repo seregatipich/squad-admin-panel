@@ -110,6 +110,14 @@ function openCreateForm() {
   fireEvent.click(screen.getByRole('button', { name: 'Новая задача' }));
 }
 
+/** Дата — русское поле (применяется при уходе из поля), время — «чч:мм». */
+function setOneOffMoment(date: string, time: string) {
+  const dateInput = screen.getByLabelText('Дата (UTC)');
+  fireEvent.change(dateInput, { target: { value: date } });
+  fireEvent.blur(dateInput);
+  fireEvent.change(screen.getByLabelText('Время (UTC)'), { target: { value: time } });
+}
+
 describe('SchedulePage', () => {
   it('is a valid React component', () => {
     expect(SchedulePage).toBeDefined();
@@ -210,9 +218,7 @@ describe('SchedulePage', () => {
     });
     expect(submit).toBeDisabled();
 
-    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2099-08-01T05:00' },
-    });
+    setOneOffMoment('01.08.2099', '05:00');
     expect(submit).toBeEnabled();
   });
 
@@ -247,9 +253,7 @@ describe('SchedulePage', () => {
     fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
       target: { value: 'UTC restart' },
     });
-    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2099-08-01T18:00' },
-    });
+    setOneOffMoment('01.08.2099', '18:00');
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
     });
@@ -379,9 +383,7 @@ describe('SchedulePage — ошибки, гонки и повторные наж
     fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
       target: { value: 'Late' },
     });
-    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2020-01-01T05:00' },
-    });
+    setOneOffMoment('01.01.2020', '05:00');
 
     expect(
       screen.getByText('Это время уже прошло: выберите момент в будущем.'),
