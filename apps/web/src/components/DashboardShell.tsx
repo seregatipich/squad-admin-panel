@@ -630,9 +630,14 @@ function pageCrumb(crumbs: ShellCrumb[]): ShellCrumb | null {
 
 /**
  * Narrow header: the open page only. A server page keeps the switcher,
- * because that control does not live anywhere else in the bar.
+ * because that control does not live anywhere else in the bar. On a phone the
+ * server's section crumb («Настройки», «Обзор») is dropped: the page repeats it right
+ * below as «Раздел: …», and the server name gets the room instead of «Северн…».
  */
-function NarrowTrail({ trail }: { trail: ReturnType<typeof shellTrail> }) {
+function NarrowTrail({ trail, phone }: { trail: ReturnType<typeof shellTrail>; phone: boolean }) {
+  if (trail.serverId && phone && trail.trailing.length <= 1) {
+    return <ServerBar fill />;
+  }
   if (trail.serverId) {
     return (
       <>
@@ -700,7 +705,7 @@ function ShellHeader({ groups, displayName }: { groups: NavGroup[]; displayName:
       >
         <BreadcrumbList className="min-w-0 flex-nowrap">
           {compactTrail ? (
-            <NarrowTrail trail={trail} />
+            <NarrowTrail trail={trail} phone={isMobile} />
           ) : (
             <>
               <Crumbs crumbs={trail.leading} pageAtEnd={trail.trailing.length === 0} />

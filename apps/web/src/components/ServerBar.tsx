@@ -83,7 +83,19 @@ function switcherHref(pathname: string, search: string, serverId: string): strin
   return `/servers/${serverId}`;
 }
 
-export function ServerBar({ lead = false, trail = false }: { lead?: boolean; trail?: boolean }) {
+/**
+ * @param fill Переключатель — единственная крошка (телефон на странице сервера): имя сервера
+ *   занимает всю ширину шапки, а не обрезается до `max-w-36`.
+ */
+export function ServerBar({
+  lead = false,
+  trail = false,
+  fill = false,
+}: {
+  lead?: boolean;
+  trail?: boolean;
+  fill?: boolean;
+}) {
   const pathname = usePathname() ?? '';
   const search = useSearchParams().toString();
   const serverId = serverIdFromLocation(pathname, search);
@@ -131,7 +143,9 @@ export function ServerBar({ lead = false, trail = false }: { lead?: boolean; tra
   return (
     <>
       {lead ? <Slash /> : null}
-      <BreadcrumbItem className="min-w-0 max-w-36 sm:max-w-56 lg:max-w-72">
+      <BreadcrumbItem
+        className={fill ? 'min-w-0 max-w-full' : 'min-w-0 max-w-36 sm:max-w-56 lg:max-w-72'}
+      >
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
