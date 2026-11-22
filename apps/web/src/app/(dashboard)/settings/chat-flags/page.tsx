@@ -342,9 +342,9 @@ export default function ChatFlagsPage() {
               <tr>
                 <Th>Паттерн</Th>
                 <Th>Тип</Th>
-                <Th>Язык</Th>
+                <Th className="max-sm:hidden">Язык</Th>
                 <Th>Статус</Th>
-                <Th>Кто добавил</Th>
+                <Th className="max-sm:hidden">Кто добавил</Th>
                 {canEdit ? (
                   <Th align="right">
                     <span className="sr-only">Действия</span>
@@ -361,7 +361,7 @@ export default function ChatFlagsPage() {
                   <Td>
                     <Badge size="sm">{PATTERN_TYPE_LABELS[rule.pattern_type]}</Badge>
                   </Td>
-                  <Td className="text-ink-2">{LOCALE_LABELS[rule.locale]}</Td>
+                  <Td className="text-ink-2 max-sm:hidden">{LOCALE_LABELS[rule.locale]}</Td>
                   <Td>
                     {canEdit ? (
                       <span className="inline-flex items-center gap-2">
@@ -371,7 +371,7 @@ export default function ChatFlagsPage() {
                           label={`${rule.enabled ? 'Выключить' : 'Включить'} правило «${rule.pattern}»`}
                           onChange={(enabled) => void setRuleEnabled(rule, enabled)}
                         />
-                        <span className="text-xs text-ink-3">
+                        <span className="text-xs text-ink-3 max-sm:sr-only">
                           {rule.enabled ? 'включено' : 'отключено'}
                         </span>
                       </span>
@@ -381,7 +381,7 @@ export default function ChatFlagsPage() {
                       <Badge tone="neutral">отключено</Badge>
                     )}
                   </Td>
-                  <Td className="text-ink-3">{rule.author_name ?? 'Система'}</Td>
+                  <Td className="text-ink-3 max-sm:hidden">{rule.author_name ?? 'Система'}</Td>
                   {canEdit ? (
                     <Td align="right" className="whitespace-nowrap">
                       <RowActions
