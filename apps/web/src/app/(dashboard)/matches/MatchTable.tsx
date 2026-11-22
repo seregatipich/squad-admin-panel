@@ -206,7 +206,9 @@ const MatchRow = memo(
     const duration = open ? liveDurationSeconds(match.started_at, now) : match.duration_seconds;
     return (
       <TableRow interactive>
-        <Td>
+        {/* Server and times stay on one line: squeezed into the card they broke into a
+            three-line column; a table wider than the card scrolls inside it instead (BUG-6). */}
+        <Td className="whitespace-nowrap">
           <Link
             href={buildMatchDetailHref(match.id, listHref)}
             onClick={() => onOpen(match.id)}
@@ -217,8 +219,10 @@ const MatchRow = memo(
           </Link>
         </Td>
         <Td>{match.layer ?? '—'}</Td>
-        <Td className="text-xs text-ink-3">{formatDateTimeRu(match.started_at)}</Td>
-        <Td className="text-xs text-ink-3">
+        <Td className="whitespace-nowrap text-xs text-ink-3">
+          {formatDateTimeRu(match.started_at)}
+        </Td>
+        <Td className="whitespace-nowrap text-xs text-ink-3">
           {open ? (
             <StatusBadge state="good" label="Идёт" pulse />
           ) : (
