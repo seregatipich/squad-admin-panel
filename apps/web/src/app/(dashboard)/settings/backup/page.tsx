@@ -81,7 +81,11 @@ export default function BackupPage() {
     <>
       <PageHeader
         title="Бэкапы"
-        subtitle="Резервные копии Postgres и Redis снимаются восстановимыми логическими дампами (pg_dump + RDB) и хранятся в зашифрованном restic-репозитории. Ежедневный снимок делается по расписанию; здесь можно снять внеочередной бэкап или восстановить панель из выбранного снимка."
+        subtitle={
+          <span title="Резервные копии Postgres и Redis снимаются восстановимыми логическими дампами (pg_dump + RDB) и хранятся в зашифрованном restic-репозитории.">
+            Ежедневный снимок базы панели. Восстановление — из выбранного снимка.
+          </span>
+        }
         actions={
           <BackupTriggerButton
             disabled={state.kind === 'forbidden'}
@@ -111,6 +115,17 @@ export default function BackupPage() {
         />
       ) : null}
 
+      {state.kind === 'error' ? (
+        // Вместо пустоты под ошибкой — что здесь будет, когда мост ответит (§2.G).
+        <Card padding="none">
+          <CardHeader title="Снимки" />
+          <EmptyState
+            title="Список снимков недоступен"
+            description="Ежедневный снимок делается по расписанию, даже когда список не загрузился. Повторите запрос, чтобы увидеть снимки."
+          />
+        </Card>
+      ) : null}
+
       {state.kind === 'loading' ? (
         <Card padding="sm">
           <SkeletonTable rows={4} cols={5} label="Загрузка списка снимков" />
@@ -126,7 +141,7 @@ export default function BackupPage() {
           {state.snapshots.length === 0 ? (
             <EmptyState
               title="Снимков пока нет"
-              description="Нажмите «Создать бэкап», чтобы сделать первый."
+              description="Ежедневный снимок делается по расписанию. Чтобы не ждать, нажмите «Создать бэкап»."
             />
           ) : (
             <Table ariaLabel="Снимки бэкапов">
