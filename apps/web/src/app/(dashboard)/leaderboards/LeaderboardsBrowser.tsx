@@ -10,14 +10,12 @@ import {
   toLogSourceServers,
 } from '@/components/LogSourceNotice';
 import {
-  Badge,
   type BadgeTone,
   Button,
   Card,
   ChevronLeftIcon,
   ChevronRightIcon,
   EmptyState,
-  FieldRow,
   IconButton,
   InlineBanner,
   PageContainer,
@@ -25,6 +23,7 @@ import {
   Pagination,
   type PaginationLabels,
   SearchField,
+  SegmentedControl,
   Select,
   SkeletonTable,
   SortableTh,
@@ -38,6 +37,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import type { ServerOption } from '@/lib/list-filters';
+import { useMediaQuery } from '@/lib/use-media-query';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import {
@@ -63,7 +63,6 @@ import {
   pageInfoLabel,
   parseFilters,
   periodRangeLabel,
-  rankBadgeTone,
   type Season,
   seasonOptionLabel,
   seasonPeriodStart,
@@ -143,8 +142,15 @@ export function LeaderboardsBrowser() {
   // The API always answers `combat_available: true` today; defaulting to `true` here avoids
   // flashing the «недоступны» banner before `data` has been set.
   const combatAvailable = data?.combat_available ?? true;
-  const columns = useMemo(() => visibleColumns(combatAvailable), [combatAvailable]);
   const rows = Array.isArray(data?.rows) ? data.rows : [];
+  // §2.D: «Буст» скрывается, если во всей выборке он нулевой (и сортировка не по нему).
+  const boostEmpty =
+    filters.metric !== 'boost' && rows.every((row) => !row.secondary.boost_seconds);
+  const columns = useMemo(
+    () =>
+      visibleColumns(combatAvailable).filter((column) => !(boostEmpty && column.key === 'boost')),
+    [combatAvailable, boostEmpty],
+  );
   const totalRows = data?.total_rows ?? 0;
   const totalPages = Math.max(1, data?.total_pages ?? 1);
   const filtersApplied = filters.search !== '' || filters.serverId !== 'all';
@@ -170,7 +176,8 @@ export function LeaderboardsBrowser() {
         meta={<span>всего: {error && !data ? '—' : formatCount(totalRows)}</span>}
       />
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      {/* §2.D: фильтры строкой над таблицей вместо левой колонки — таблица во всю ширину. */}
+      <div className="space-y-3">
         <FilterRail
           filters={filters}
           servers={servers}
@@ -179,7 +186,7 @@ export function LeaderboardsBrowser() {
           onChange={navigate}
         />
 
-        <div className="min-w-0 flex-1 space-y-3">
+        <div className="min-w-0 space-y-3">
           {error ? (
             <InlineBanner
               tone="crit"
@@ -246,9 +253,9 @@ function FilterRail({
   onChange: (partial: Partial<LeaderboardFilters>) => void;
 }) {
   return (
-    <aside className="w-full shrink-0 lg:sticky lg:top-4 lg:w-72">
-      <Card className="space-y-4">
-        <FieldRow label="Поиск">
+    <search aria-label="Фильтры лидерборда">
+      <Card className="flex flex-wrap items-center gap-2">
+        <div className="min-w-56 flex-1">
           <SearchField
             value={filters.search}
             onCommit={(value) => onChange({ search: value.trim(), page: 1 })}
@@ -256,10 +263,11 @@ function FilterRail({
             placeholder="Ник, SteamID64 или EOS ID…"
             clearLabel="Очистить поиск"
           />
-        </FieldRow>
+        </div>
 
-        <FieldRow label="Сервер">
+        <div className="w-full sm:w-48">
           <Select
+            aria-label="Сервер"
             value={filters.serverId}
             onChange={(event) => onChange({ serverId: event.target.value, page: 1 })}
           >
@@ -270,7 +278,7 @@ function FilterRail({
               </option>
             ))}
           </Select>
-        </FieldRow>
+        </div>
 
         <PeriodPicker
           filters={filters}
@@ -279,7 +287,7 @@ function FilterRail({
           onChange={onChange}
         />
       </Card>
-    </aside>
+    </search>
   );
 }
 
@@ -315,26 +323,21 @@ function PeriodPicker({
   }
 
   return (
-    <div className="space-y-2">
-      <FieldRow label="Период">
-        <Select
-          value={filters.period}
-          onChange={(event) => selectPeriod(event.target.value as Period)}
-        >
-          {PERIODS.map((period) => (
-            <option key={period.value} value={period.value}>
-              {period.label}
-            </option>
-          ))}
-        </Select>
-      </FieldRow>
+    <div className="flex flex-wrap items-center gap-2">
+      <SegmentedControl
+        ariaLabel="Период"
+        value={filters.period}
+        onChange={(value) => selectPeriod(value as Period)}
+        items={PERIODS.map((period) => ({ value: period.value, label: period.label }))}
+      />
 
       {seasonMode ? (
         orderedSeasons.length === 0 ? (
           <p className="text-xs text-ink-3">Сезоны не заданы.</p>
         ) : (
-          <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
             <Select
+              className="w-56"
               aria-label="Сезон"
               value={seasonStart}
               onChange={(event) => onChange({ periodStart: event.target.value, page: 1 })}
@@ -356,7 +359,7 @@ function PeriodPicker({
       ) : null}
 
       {navigable ? (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
           <IconButton
             label="Предыдущий период"
             icon={<ChevronLeftIcon />}
@@ -367,7 +370,7 @@ function PeriodPicker({
               })
             }
           />
-          <span className="min-w-0 flex-1 truncate text-center text-xs text-ink-2">
+          <span className="min-w-32 whitespace-nowrap text-center text-xs text-ink-2">
             {periodRangeLabel(filters.period, filters.periodStart)}
           </span>
           <IconButton
@@ -408,6 +411,7 @@ function LeaderboardTable({
   failed: boolean;
   onSort: (column: ColumnKey) => void;
 }) {
+  const phone = useMediaQuery('(max-width: 767px)', false);
   if (loading && rows.length === 0) {
     return (
       <div className="p-3">
@@ -437,6 +441,46 @@ function LeaderboardTable({
       <LogSourceEmptyState servers={logSourceServers} fallback={noPlayers} />
     ) : (
       noPlayers
+    );
+  }
+
+  if (phone) {
+    // §2.D mobile: карточки «#1 · ник» и под ником онлайн, K/D и метрика сортировки.
+    const hasKd = columns.some((column) => column.key === 'kd');
+    const extra = filters.metric !== 'online' && filters.metric !== 'kd' ? filters.metric : null;
+    const extraLabel = extra ? columns.find((column) => column.metric === extra)?.label : null;
+    return (
+      <ol aria-label="Лидерборд" className="divide-y divide-line">
+        {rows.map((row) => (
+          <li key={row.player_id} className="flex items-center gap-3 px-3 py-2.5">
+            <span
+              className={
+                row.rank <= 3
+                  ? 'inline-grid size-7 shrink-0 place-items-center rounded-ctl border border-line bg-raised text-xs font-medium tabular-nums text-ink'
+                  : 'inline-grid size-7 shrink-0 place-items-center text-xs tabular-nums text-ink-3'
+              }
+              title={`Место ${row.rank}`}
+            >
+              {row.rank}
+            </span>
+            <span className="min-w-0 flex-1">
+              <Link
+                href={`/all-players/${row.player_id}`}
+                className="block truncate text-[13px] font-medium text-accent no-underline hover:brightness-110"
+              >
+                {row.current_name}
+              </Link>
+              <span className="block text-xs tabular-nums text-ink-3">
+                {formatMetricValue('online', metricValue(row, 'online'))}
+                {hasKd ? ` · K/D ${formatMetricValue('kd', metricValue(row, 'kd'))}` : ''}
+                {extra && extraLabel
+                  ? ` · ${extraLabel} ${formatMetricValue(extra, metricValue(row, extra))}`
+                  : ''}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
     );
   }
 
@@ -471,7 +515,7 @@ function LeaderboardTable({
       </TableHead>
       <TableBody>
         {rows.map((row) => {
-          const rankTone = rankBadgeTone(row.rank);
+          const rankTone = row.rank <= 3 ? ('neutral' as const) : null;
           return (
             <TableRow key={row.player_id} interactive>
               {columns.map((column) => (
@@ -502,10 +546,14 @@ function CellContent({
 }) {
   if (column === 'rank') {
     if (rankTone) {
+      // §2.D: топ-3 — номер в raised-квадрате, без цвета состояния.
       return (
-        <Badge size="sm" tone={rankTone} title={`Место ${row.rank}`}>
-          #{row.rank}
-        </Badge>
+        <span
+          className="inline-grid size-6 place-items-center rounded-ctl border border-line bg-raised text-xs font-medium tabular-nums text-ink"
+          title={`Место ${row.rank}`}
+        >
+          {row.rank}
+        </span>
       );
     }
     return <span className="text-xs text-ink-3">{row.rank}</span>;
@@ -514,7 +562,7 @@ function CellContent({
     return (
       <Link
         href={`/all-players/${row.player_id}`}
-        className="font-medium text-accent no-underline hover:brightness-110"
+        className="whitespace-nowrap font-medium text-accent no-underline hover:brightness-110"
       >
         {row.current_name}
       </Link>
