@@ -202,6 +202,10 @@ export function DateTime(props: DateTimeProps) {
   if (date === null) return <span className={className}>{fallback}</span>;
 
   const absolute = absoluteFor(date, locale);
+  // §1.2: в подсказке полное значение с UTC — как у `LocalTime`. Если пояс
+  // зрителя и есть UTC, второй раз то же время не повторяем.
+  const utc = absoluteFor(date, locale, 'UTC');
+  const title = absolute === utc ? `${utc} UTC` : `${absolute} · ${utc} UTC`;
   const relative =
     mode !== 'absolute' && relativeLabels
       ? relativeFor(date, now ?? Date.now(), relativeLabels)
@@ -210,7 +214,7 @@ export function DateTime(props: DateTimeProps) {
   return (
     <time
       dateTime={date.toISOString()}
-      title={absolute}
+      title={title}
       className={className}
       // Время на сервере и в браузере считается в разных часовых поясах и в
       // разные миллисекунды, поэтому расхождение текста здесь ожидаемо.
