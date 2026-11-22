@@ -30,6 +30,7 @@ import {
   Td,
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
+import { useDetailCrumb } from '@/lib/detail-crumb';
 import { formatDateTimeRu } from '@/lib/format';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -97,6 +98,11 @@ export function MatchCard({
   backHref?: string;
 }) {
   const [match, setMatch] = useState<MatchDetail | null>(null);
+  // Крошка «Матчи / <слой>», последняя — сущность (§1.2, §2.A, ревью П5 W16).
+  useDetailCrumb(
+    `/matches/${matchId}`,
+    match ? (match.layer ?? formatDateTimeRu(match.started_at)) : null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState<Date>(() => new Date());
@@ -560,10 +566,10 @@ export function MatchTimeline({
           description="Права вашей роли не включают чтение боевого лога."
         />
       ) : events.length === 0 ? (
-        <EmptyState
-          title="Боевые события не найдены."
-          description="За этот матч панель не записала ни одного боевого события."
-        />
+        // Пустой блок в детали — одной строкой, не выше 56px (§1.4, ревью П5).
+        <p className="px-4 py-3 text-xs text-ink-3">
+          Боевые события не найдены: за этот матч панель не записала ни одного.
+        </p>
       ) : (
         <CardBody padding="sm">
           <ol className="space-y-2">
