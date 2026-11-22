@@ -174,7 +174,7 @@ type DateTimeBaseProps = {
  * не пустая строка на экране.
  */
 type DateTimeModeProps =
-  | { mode?: 'absolute'; relativeLabels?: RelativeLabels }
+  | { mode?: 'absolute' | 'clock'; relativeLabels?: RelativeLabels }
   | { mode: 'relative' | 'both'; relativeLabels: RelativeLabels };
 
 export type DateTimeProps = DateTimeBaseProps & DateTimeModeProps;
@@ -216,7 +216,9 @@ export function DateTime(props: DateTimeProps) {
       // разные миллисекунды, поэтому расхождение текста здесь ожидаемо.
       suppressHydrationWarning
     >
-      {relative ?? absolute}
+      {mode === 'clock'
+        ? cachedFormatter(clockFormatters, locale, CLOCK_OPTIONS).format(date)
+        : (relative ?? absolute)}
       {/* Пробел настоящим текстом, а не отступом: без него скопированная
           строка и синтезированная речь слипаются в «ч:222.08.2026». */}
       {mode === 'both' && relative !== null && <span className="text-ink-3"> {absolute}</span>}
