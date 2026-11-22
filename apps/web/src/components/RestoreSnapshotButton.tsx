@@ -71,7 +71,7 @@ export function RestoreSnapshotButton({
       <Button
         onClick={() => setPhase('confirming')}
         disabled={disabled}
-        title={disabled ? disabledReason : `Восстановить snapshot ${shortId} (перезапишет данные)`}
+        title={disabled ? disabledReason : `Восстановить снимок ${shortId} (перезапишет данные)`}
       >
         Восстановить
       </Button>
@@ -87,7 +87,7 @@ export function RestoreSnapshotButton({
           body={
             <>
               <p>
-                Snapshot <span className="font-mono text-ink">{shortId}</span>
+                Снимок <span className="font-mono text-ink">{shortId}</span>
                 {time ? <span className="text-ink-3"> ({time})</span> : null} будет восстановлен.
                 Это <strong className="font-semibold text-crit">перезапишет</strong> текущие базы
                 Postgres и Redis — все изменения с момента снимка будут потеряны.
