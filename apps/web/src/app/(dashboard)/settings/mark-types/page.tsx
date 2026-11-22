@@ -8,14 +8,18 @@ import {
 } from '@squad/shared-config/mark-types';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { MarkTypeIcon as MarkIconGlyph } from '@/components/MarkTypeIcon';
+import { RowActions } from '@/components/templates';
 import {
   Badge,
   Button,
   Card,
   CardBody,
   CardHeader,
+  ChevronDownIcon,
+  ChevronUpIcon,
   EmptyState,
   FieldRow,
+  IconButton,
   InlineBanner,
   PageHeader,
   Select,
@@ -415,7 +419,7 @@ export default function MarkTypesPage() {
             <TableHead>
               <tr>
                 {canEdit ? (
-                  <Th width="2rem">
+                  <Th width="4.5rem">
                     <span className="sr-only">Порядок</span>
                   </Th>
                 ) : null}
@@ -438,8 +442,33 @@ export default function MarkTypesPage() {
                 const cells = (
                   <>
                     {canEdit ? (
-                      <Td className="cursor-grab text-ink-4">
-                        <span aria-hidden="true">⠿</span>
+                      <Td className="whitespace-nowrap text-ink-4">
+                        {/* Ручка для мыши и стрелки для клавиатуры/тача (#720): «Выше / Ниже»
+                            живут здесь, а не в колонке действий, чтобы строка влезала в
+                            колонку настроек без внутренней прокрутки (ревью B4). */}
+                        <span className="inline-flex items-center gap-0.5">
+                          <span aria-hidden="true" className="cursor-grab px-0.5">
+                            ⠿
+                          </span>
+                          {isEditing ? null : (
+                            <>
+                              <IconButton
+                                size="sm"
+                                label="Выше"
+                                icon={<ChevronUpIcon className="size-3.5" />}
+                                disabled={busy || index === 0}
+                                onClick={() => reorder(index, index - 1)}
+                              />
+                              <IconButton
+                                size="sm"
+                                label="Ниже"
+                                icon={<ChevronDownIcon className="size-3.5" />}
+                                disabled={busy || index === types.length - 1}
+                                onClick={() => reorder(index, index + 1)}
+                              />
+                            </>
+                          )}
+                        </span>
                       </Td>
                     ) : null}
                     <Td className="font-mono text-xs text-ink-2">{type.slug}</Td>
@@ -540,32 +569,23 @@ export default function MarkTypesPage() {
                               </Button>
                             </>
                           ) : (
-                            <>
-                              <Button
-                                size="sm"
-                                disabled={busy || index === 0}
-                                onClick={() => reorder(index, index - 1)}
-                              >
-                                Выше
-                              </Button>
-                              <Button
-                                size="sm"
-                                disabled={busy || index === types.length - 1}
-                                onClick={() => reorder(index, index + 1)}
-                              >
-                                Ниже
-                              </Button>
-                              <Button size="sm" disabled={busy} onClick={() => startEdit(type)}>
-                                Изменить
-                              </Button>
-                              <Button
-                                size="sm"
-                                disabled={busy}
-                                onClick={() => void toggleActive(type)}
-                              >
-                                {type.is_active ? 'Деактивировать' : 'Активировать'}
-                              </Button>
-                            </>
+                            <RowActions
+                              label={`Действия: ${type.slug}`}
+                              title={type.label_ru || type.slug}
+                              cancelLabel="Отмена"
+                              actions={[
+                                {
+                                  label: 'Изменить',
+                                  disabled: busy,
+                                  onSelect: () => startEdit(type),
+                                },
+                                {
+                                  label: type.is_active ? 'Деактивировать' : 'Активировать',
+                                  disabled: busy,
+                                  onSelect: () => void toggleActive(type),
+                                },
+                              ]}
+                            />
                           )}
                         </span>
                       </Td>
