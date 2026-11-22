@@ -18,6 +18,7 @@ import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
+import { HowItWorks } from './sections';
 
 const POLL_MS = 30_000;
 
@@ -163,12 +164,14 @@ export function RemoteListsSection({ serverId }: { serverId: string }) {
       <Card padding="none">
         <CardHeader title="Списки админов и банов с панели" />
         <CardBody>
-          <p className="text-sm text-ink-2">
-            Игровой сервер может сам скачивать списки админов и банов с панели
-            (RemoteAdminListHosts.cfg и RemoteBanListHosts.cfg). Переключатели ниже по умолчанию
-            выключены: панель продолжает писать Admins.cfg и банить командой AdminBan. Каждый
-            действует только пока сервер скачивает список по токену, привязанному к нему.
-          </p>
+          <HowItWorks summary="Может ли сервер сам скачивать списки админов и банов с панели. По умолчанию выключено.">
+            <p>
+              Игровой сервер может сам скачивать списки админов и банов с панели
+              (RemoteAdminListHosts.cfg и RemoteBanListHosts.cfg). Переключатели ниже по умолчанию
+              выключены: панель продолжает писать Admins.cfg и банить командой AdminBan. Каждый
+              действует только пока сервер скачивает список по токену, привязанному к нему.
+            </p>
+          </HowItWorks>
         </CardBody>
         {me !== null && !canEdit ? (
           <EmptyState

@@ -27,6 +27,7 @@ import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { describeUnbanError } from '../player-card-helpers';
+import { HowItWorks } from './sections';
 
 const POLL_MS = 60_000;
 
@@ -388,15 +389,17 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
       <Card padding="none">
         <CardHeader title="Действующие баны" count={bans.length > 0 ? bans.length : undefined} />
         <CardBody>
-          <p className="text-sm text-ink-2">
-            Список собран из журнала банов панели и строк лога игры за последние{' '}
-            {data?.observation_days ?? 90} дней. У серверов панели Bans.cfg читается раз в минуту:
-            по нему видно, пропала ли строка бана из файла и истекла ли она, а строки, которых нет в
-            журнале панели, показаны как «Не из панели». Файл внешнего сервера панель не читает (там
-            «неизвестно»), а лог не показывает строку, которую удалили из файла вручную, поэтому бан
-            «Не из панели» из лога остаётся в списке до конца срока бана; строка из файла остаётся
-            неделю после удаления.
-          </p>
+          <HowItWorks summary="Баны, которые сейчас действуют на сервере: из журнала панели, лога игры и Bans.cfg.">
+            <p>
+              Список собран из журнала банов панели и строк лога игры за последние{' '}
+              {data?.observation_days ?? 90} дней. У серверов панели Bans.cfg читается раз в минуту:
+              по нему видно, пропала ли строка бана из файла и истекла ли она, а строки, которых нет
+              в журнале панели, показаны как «Не из панели». Файл внешнего сервера панель не читает
+              (там «неизвестно»), а лог не показывает строку, которую удалили из файла вручную,
+              поэтому бан «Не из панели» из лога остаётся в списке до конца срока бана; строка из
+              файла остаётся неделю после удаления.
+            </p>
+          </HowItWorks>
         </CardBody>
         {me !== null && !canView ? (
           <EmptyState
