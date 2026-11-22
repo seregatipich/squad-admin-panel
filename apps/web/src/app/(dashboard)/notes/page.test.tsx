@@ -44,11 +44,13 @@ describe('NotesFeedPage', () => {
     expect(typeof NotesFeedPage).toBe('function');
   });
 
-  it('renders the feed table with a link to the player card', async () => {
+  it('renders the notes feed with a link to the player card', async () => {
     vi.stubGlobal('fetch', stubFetch({ items: [NOTE], next_cursor: null }));
     render(<NotesFeedPage />);
 
-    expect(await screen.findByRole('table', { name: 'Лента заметок админов' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('region', { name: 'Лента заметок админов' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Целевой' })).toHaveAttribute(
       'href',
       '/all-players/player-1#notes',
@@ -87,7 +89,7 @@ describe('NotesFeedPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<NotesFeedPage />);
 
-    await screen.findByRole('table', { name: 'Лента заметок админов' });
+    await screen.findByRole('region', { name: 'Лента заметок админов' });
     await screen.findByLabelText('Показывать удалённые');
 
     const feedRequests = fetchMock.mock.calls.filter(
@@ -121,8 +123,8 @@ describe('NotesFeedPage', () => {
 
     const user = userEvent.setup();
     fetchMock.mockClear();
-    await user.type(screen.getByLabelText('С даты'), '2026-01-05');
-    await user.type(screen.getByLabelText('По дату'), '2026-01-05');
+    await user.type(screen.getByLabelText('С даты'), '05.01.2026{Enter}');
+    await user.type(screen.getByLabelText('По дату'), '05.01.2026{Enter}');
 
     await waitFor(() => {
       const feedCalls = fetchMock.mock.calls.filter(([input]) =>
@@ -283,6 +285,6 @@ describe('NotesFeedPage', () => {
     vi.stubGlobal('fetch', stubFetch({ items: [NOTE], next_cursor: null }));
     render(<NotesFeedPage />);
 
-    expect(await screen.findByText(/Экспорт CSV: не более 10\s000 заметок/)).toBeInTheDocument();
+    expect(await screen.findByTitle(/Экспорт CSV: не более 10\s000 заметок/)).toBeInTheDocument();
   });
 });
