@@ -1,6 +1,7 @@
 'use client';
 import type { PlayerSearchHit, PlayerSearchResponse } from '@squad/shared-types';
 import { useEffect, useId, useMemo, useState } from 'react';
+import { RoleBadge } from '@/components/RoleBadge';
 import { RoleColorDot } from '@/components/RoleColorDot';
 import { RoleExpiryDateField } from '@/components/RoleExpiryDateField';
 import { EntitySheet } from '@/components/templates';
@@ -68,10 +69,13 @@ function isOwner(role: RoleInfo): boolean {
  */
 export function AssignRoleSheet({
   initialPlayer,
+  knownRoles,
   onClose,
   onAssigned,
 }: {
   initialPlayer: AssignTarget | null;
+  /** Текущая роль игроков из уже загруженного списка — бейджем в подсказках поиска (§2.F). */
+  knownRoles?: ReadonlyMap<string, { name: string; color: string }>;
   onClose: () => void;
   onAssigned: () => void;
 }) {
@@ -266,10 +270,21 @@ export function AssignRoleSheet({
                     setHits([]);
                     setQ(h.canonical_name);
                   }}
-                  className="flex min-h-9 w-full items-center gap-2 px-2.5 text-left text-xs transition-colors duration-150 hover:bg-raised pointer-coarse:min-h-10"
+                  className="flex min-h-9 w-full items-center gap-2 px-2.5 py-1 text-left text-xs transition-colors duration-150 hover:bg-raised pointer-coarse:min-h-10"
                 >
-                  <span className="font-medium text-ink">{h.canonical_name}</span>
-                  <span className="font-mono text-2xs text-ink-3">{h.steam_id64 ?? ''}</span>
+                  {/* Ник, под ним ID mono ink-3; справа — текущая роль, если она известна (§2.F, W2). */}
+                  <span className="grid min-w-0 flex-1">
+                    <span className="truncate font-medium text-ink">{h.canonical_name}</span>
+                    {h.steam_id64 ? (
+                      <span className="truncate font-mono text-2xs text-ink-3">{h.steam_id64}</span>
+                    ) : null}
+                  </span>
+                  {knownRoles?.get(h.id) ? (
+                    <RoleBadge
+                      name={knownRoles.get(h.id)?.name ?? ''}
+                      color={knownRoles.get(h.id)?.color ?? 'neutral'}
+                    />
+                  ) : null}
                 </button>
               </li>
             ))}
