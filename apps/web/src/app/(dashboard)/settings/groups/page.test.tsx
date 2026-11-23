@@ -193,11 +193,12 @@ describe('load failures (#696)', () => {
     const retry = await screen.findByRole('button', { name: 'Повторить' });
     fireEvent.click(retry);
     fireEvent.click(retry);
-    expect(await screen.findByText('Свежая роль')).toBeInTheDocument();
+    // Имя роли есть и на вкладке, и в заголовке редактора — ищем вкладку.
+    expect(await screen.findByRole('tab', { name: /Свежая роль/ })).toBeInTheDocument();
     slowRetry.resolve(new Response(JSON.stringify(oldest), { status: 200 }));
     await act(async () => {});
 
-    expect(screen.getByText('Свежая роль')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Свежая роль/ })).toBeInTheDocument();
     expect(screen.queryByText('Старая роль')).not.toBeInTheDocument();
   });
 
@@ -229,7 +230,7 @@ describe('load failures (#696)', () => {
     const retry = await screen.findByRole('button', { name: 'Повторить' });
     fireEvent.click(retry);
     fireEvent.click(retry);
-    await screen.findByText('Свежая роль');
+    await screen.findByRole('tab', { name: /Свежая роль/ });
     slowRetry.resolve(new Response(null, { status: 500 }));
     await act(async () => {});
 
@@ -267,6 +268,31 @@ describe('Owner banner text (#702)', () => {
 });
 
 describe('preset dropdown — copy permissions from another role (ROLE-6)', () => {
+  it('shows roles as tabs and one editor for the selected role (Ж2)', async () => {
+    stubFetch({
+      roles: [
+        makeRole({ id: 'r-owner', name: 'Owner', is_system_role: true, squad_permissions: [] }),
+        makeRole({ id: 'r-admin', name: 'Admin', squad_permissions: [] }),
+      ],
+    });
+    render(<GroupsPage />);
+
+    const ownerTab = await screen.findByRole('tab', { name: /Owner/ });
+    const adminTab = screen.getByRole('tab', { name: /Admin/ });
+    expect(ownerTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Owner' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Admin' })).toBeNull();
+
+    fireEvent.click(adminTab);
+    expect(adminTab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('heading', { name: 'Admin' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Owner' })).toBeNull();
+
+    // Стрелки по WAI-ARIA: влево — обратно к Owner.
+    fireEvent.keyDown(adminTab, { key: 'ArrowLeft' });
+    expect(ownerTab).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('lists every existing role as a copy-from preset option', async () => {
     stubFetch({
       roles: [
