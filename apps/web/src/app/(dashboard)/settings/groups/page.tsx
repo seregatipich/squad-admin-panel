@@ -37,6 +37,7 @@ import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useLatestRequest } from '@/lib/use-latest-request';
+import { Code } from '../../servers/[id]/settings/sections';
 import { RolePanelPermissions } from './RolePanelPermissions';
 
 const SAVE_DEBOUNCE_MS = 500;
@@ -94,7 +95,7 @@ const ACCESS_FLAGS: ReadonlyArray<{ key: FlagKey; label: string; description?: s
     key: 'can_manage_infrastructure',
     label: 'Может управлять инфраструктурой',
     description:
-      'Установка, удаление, обновление и force-stop серверов, хост-демон, правка конфигов и Admins.cfg, выпуск API-токенов.',
+      'Установка, удаление, обновление и принудительная остановка серверов, хост-демон, правка конфигов и Admins.cfg, выпуск API-токенов.',
   },
   { key: 'can_manage_integrations', label: 'Может управлять интеграциями' },
   {
@@ -334,7 +335,7 @@ export default function GroupsPage() {
         title="Группы и роли"
         subtitle={
           <>
-            Inline-редактор ролей и прав. Изменения сразу синхронизируются с Admins.cfg на всех
+            Роли и права правятся прямо на странице и сразу записываются в Admins.cfg на всех
             серверах.{' '}
             <a
               className="text-accent no-underline hover:brightness-110"
@@ -576,7 +577,7 @@ function RoleCard({
           <InlineBanner
             tone="warn"
             title="Системная роль"
-            description={`Имя, цвет и права нельзя редактировать через интерфейс — Owner всегда имеет все ${ACCESS_FLAGS.length} флагов доступа и все ${SQUAD_PERMISSIONS.length} Squad permissions.`}
+            description={`Имя, цвет и права нельзя редактировать через интерфейс — Owner всегда имеет все ${ACCESS_FLAGS.length} флагов доступа и все ${SQUAD_PERMISSIONS.length} прав в игре.`}
           />
         ) : null}
 
@@ -603,7 +604,7 @@ function RoleCard({
               className="h-8 w-12 cursor-pointer rounded-ctl border border-line bg-raised disabled:cursor-not-allowed disabled:opacity-40"
             />
           </div>
-          <FieldRow label="HEX">
+          <FieldRow label="Код цвета">
             <TextInput
               value={role.color}
               disabled={!canEdit}
@@ -642,7 +643,9 @@ function RoleCard({
 
         <section className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-[13px] font-semibold text-ink">Squad permissions</h3>
+            {/* «Права в игре» — права Squad из Admins.cfg; сами ключи (kick, ban…) — имена из
+                файла игры, поэтому остаются моноширинными. */}
+            <h3 className="text-[13px] font-semibold text-ink">Права в игре</h3>
             {/* Фильтр работает по массиву из 21 элемента, поэтому это обычное
                 поле, а не `SearchField`: отложенная отправка нужна запросу в
                 базу, а здесь она была бы задержкой ради задержки. */}
@@ -721,10 +724,13 @@ function RoleCard({
             }
           </pre>
           <p className="mt-1 text-2xs text-ink-3">
-            Рендер из того же генератора, что и config-sync (SYNC-2) — побайтно совпадает с файлом.
-            {role.squad_permissions.length === 0
-              ? ' У роли нет Squad permissions, поэтому строка Group= не пишется.'
-              : ''}
+            Текст собирает тот же генератор, что пишет файл на серверы, — совпадает побайтно.
+            {role.squad_permissions.length === 0 ? (
+              <>
+                {' '}
+                У роли нет прав в игре, поэтому строка <Code>Group=</Code> не пишется.
+              </>
+            ) : null}
           </p>
         </details>
       </CardBody>

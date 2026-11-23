@@ -20,7 +20,7 @@ describe('permissionLabel', () => {
 
   it('leaves no English UI words or raw codes in any panel permission label', () => {
     const allowed =
-      /Admins\.cfg|SteamID|SteamCMD|Squad|Discord|Monaco|RCON|IP|API|CPU|RAM|Disk|Net|depot|bridge|kill|whitelist|\.cfg/g;
+      /Admins\.cfg|SteamID|SteamCMD|Squad|Discord|RCON|IP|API|depot|bridge|kill|whitelist|\.cfg/g;
     for (const permission of PERMISSIONS as readonly PermissionDef[]) {
       const label = permissionLabel(permission);
       expect(label.replace(allowed, ''), permission.key).not.toMatch(/[A-Za-z]{3,}|_/);
