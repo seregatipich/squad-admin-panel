@@ -129,7 +129,8 @@ export default function PublicWhitelistPage() {
     <PageContainer width="reading">
       <PageHeader
         title="Заявка на whitelist / VIP"
-        subtitle="Оставьте заявку на добавление в whitelist. Заявку рассмотрят администраторы."
+        subtitle="Оставьте заявку на добавление в whitelist."
+        subtitleDetails="Заявку рассмотрят администраторы."
       />
 
       {state === 'loading' ? <Skeleton variant="card" label="Проверяем, открыт ли приём" /> : null}
