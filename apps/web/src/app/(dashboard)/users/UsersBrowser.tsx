@@ -394,7 +394,7 @@ export function UsersBrowser() {
           <>
             {canViewRoles ? (
               <ButtonLink href="/settings/groups" variant="secondary">
-                Группы и роли
+                Группы
               </ButtonLink>
             ) : null}
             {canManage && !phone ? (
