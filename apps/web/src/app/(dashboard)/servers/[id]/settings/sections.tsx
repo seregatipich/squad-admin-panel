@@ -180,9 +180,11 @@ export function SectionPicker() {
   const current = useCurrentSection();
   const id = useId();
   return (
-    <div className="lg:hidden">
-      <label htmlFor={id} className="sr-only">
-        Раздел настроек
+    // Подпись видима и отделена отступом: иначе селект читается как продолжение кнопки
+    // «Раздел: Настройки» над ним (раздел сервера), а это подраздел страницы настроек.
+    <div className="space-y-1 pt-2 lg:hidden">
+      <label htmlFor={id} className="block text-xs text-ink-3">
+        Подраздел
       </label>
       <Select id={id} value={current} onChange={(event) => jump(event.target.value as SectionKey)}>
         {KEYS.map((key) => (

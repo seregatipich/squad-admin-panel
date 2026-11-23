@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { withCode } from './sections';
+import { SectionPicker, withCode } from './sections';
 
 afterEach(cleanup);
 
@@ -22,5 +22,14 @@ describe('withCode', () => {
 
   it('returns plain text when there is nothing technical', () => {
     expect(withCode('Лицензия привязана и применена.')).toBe('Лицензия привязана и применена.');
+  });
+});
+
+describe('SectionPicker', () => {
+  it('is labelled «Подраздел» with a visible caption, apart from the server section button', () => {
+    render(<SectionPicker />);
+    const select = screen.getByRole('combobox', { name: 'Подраздел' });
+    expect(select).toHaveValue('connection');
+    expect(screen.getByText('Подраздел')).not.toHaveClass('sr-only');
   });
 });
