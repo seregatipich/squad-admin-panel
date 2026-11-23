@@ -37,6 +37,13 @@ function mockFetch(response: Response | (() => Promise<Response>)) {
 }
 
 describe('RestoreSnapshotButton', () => {
+  it('styles the row trigger as a destructive outline (§1.2); the red fill is in the dialog only', () => {
+    render(<RestoreSnapshotButton shortId={SHORT_ID} />);
+    const trigger = screen.getByRole('button', { name: 'Восстановить' });
+    expect(trigger).toHaveClass('text-crit-ink');
+    expect(trigger).not.toHaveClass('bg-crit');
+  });
+
   it('opens a typed-confirm modal referencing the snapshot id', () => {
     render(<RestoreSnapshotButton shortId={SHORT_ID} />);
     openModal();
