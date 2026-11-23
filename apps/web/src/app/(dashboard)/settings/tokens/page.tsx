@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   CardHeader,
+  DateTime,
   EmptyState,
   FieldRow,
   InlineBanner,
@@ -23,7 +24,6 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
-import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { ScopePicker } from './ScopePicker';
@@ -304,8 +304,12 @@ export default function TokensPage() {
                       </div>
                     )}
                   </Td>
-                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.created_at)}</Td>
-                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.last_used_at)}</Td>
+                  <Td className="text-xs text-ink-3">
+                    <DateTime value={t.created_at} />
+                  </Td>
+                  <Td className="text-xs text-ink-3">
+                    <DateTime value={t.last_used_at} />
+                  </Td>
                   <Td>
                     {t.revoked_at ? (
                       <Badge tone="crit" size="sm">

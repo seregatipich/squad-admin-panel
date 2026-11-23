@@ -10,6 +10,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  DateTime,
   EmptyState,
   InlineBanner,
   SkeletonTable,
@@ -231,10 +232,10 @@ export function ConfigSnapshotSection({ serverId }: { serverId: string }) {
                       {tokens.map((token) => (
                         <TableRow key={token.id}>
                           <Td className="text-xs text-ink-3">
-                            {formatDateOrDash(token.created_at)}
+                            <DateTime value={token.created_at} />
                           </Td>
                           <Td className="text-xs text-ink-3">
-                            {formatDateOrDash(token.last_used_at, 'ещё не отправлял')}
+                            <DateTime value={token.last_used_at} fallback="ещё не отправлял" />
                           </Td>
                           <Td>
                             {token.revoked_at ? (

@@ -13,13 +13,13 @@ import {
   CardBody,
   CardFooter,
   CardHeader,
+  DateTime,
   GroupedRow,
   InlineBanner,
   Skeleton,
   Switch,
 } from '@/components/ui';
 import { apiResult } from '@/lib/api';
-import { formatDateTimeRu } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 
 type PublishScope = 'all_active' | 'permanent_only';
@@ -212,7 +212,8 @@ export function PublicationSection() {
 
         <CardFooter>
           <span className="mr-auto text-xs text-ink-3">
-            Последнее изменение: {formatDateTimeRu(settings.updated_at, 'ещё не изменялось')}
+            Последнее изменение:{' '}
+            <DateTime value={settings.updated_at} fallback="ещё не изменялось" />
           </span>
           <Button variant="primary" loading={saving} onClick={() => void save()}>
             Сохранить

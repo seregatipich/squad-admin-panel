@@ -9,6 +9,7 @@ import {
   Button,
   ButtonLink,
   Card,
+  DateTime,
   EmptyState,
   InlineBanner,
   PageContainer,
@@ -26,7 +27,6 @@ import {
   Toolbar,
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
-import { formatDateTimeRu } from '@/lib/format';
 import type { ServerOption } from '@/lib/list-filters';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -98,7 +98,11 @@ export function TeamkillsBrowser() {
     <PageContainer>
       <PageHeader
         title="Тимкиллы"
-        meta={<span>Обновлено: {formatDateTimeRu(data?.generated_at ?? null)}</span>}
+        meta={
+          <span>
+            Обновлено: <DateTime value={data?.generated_at ?? null} />
+          </span>
+        }
         actions={
           <ButtonLink href="/combat-log?facet=teamkills" size="md">
             Боевой лог
@@ -273,7 +277,7 @@ function TeamkillTable({
                     {formatTeamkillCount(row.victim_of_tk_total)}
                   </Td>
                   <Td className="whitespace-nowrap text-xs text-ink-2">
-                    {formatDateTimeRu(row.last_tk_at)}
+                    <DateTime value={row.last_tk_at} />
                   </Td>
                   <Td className="whitespace-nowrap text-xs">
                     {/* §2.C: модерация — бейджем, а не янтарным текстом. */}
@@ -305,7 +309,9 @@ function TeamkillTable({
                   TK 7д {formatTeamkillCount(row.tk_7d)} · 30д {formatTeamkillCount(row.tk_30d)} ·
                   всего {formatTeamkillCount(row.tk_total)}
                 </span>
-                <span>{formatDateTimeRu(row.last_tk_at)}</span>
+                <span>
+                  <DateTime value={row.last_tk_at} />
+                </span>
               </>
             }
           />

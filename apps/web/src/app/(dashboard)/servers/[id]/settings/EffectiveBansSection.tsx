@@ -12,6 +12,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  DateTime,
   EmptyState,
   InlineBanner,
   SkeletonTable,
@@ -520,8 +521,12 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                     </div>
                     {ban.reason ? <p className="text-xs text-ink-2">{ban.reason}</p> : null}
                     <div className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[11px] text-ink-3">
-                      <span>до {formatDateOrDash(ban.expires_at, 'навсегда')}</span>
-                      <span>выдан {formatDateOrDash(ban.issued_at)}</span>
+                      <span>
+                        до <DateTime value={ban.expires_at} fallback="навсегда" />
+                      </span>
+                      <span>
+                        выдан <DateTime value={ban.issued_at} />
+                      </span>
                       {ban.enforced_via ? <span>{VIA_LABEL[ban.enforced_via]}</span> : null}
                       <FileLineBadge ban={ban} fileObservation={data.file_observation} />
                     </div>
@@ -578,12 +583,14 @@ export function EffectiveBansSection({ serverId }: { serverId: string }) {
                           <Td className="text-xs text-ink-2">{ban.reason ?? '—'}</Td>
                           <Td className="text-xs whitespace-nowrap text-ink-3">
                             <div className="text-ink-2">
-                              {formatDateOrDash(ban.expires_at, 'навсегда')}
+                              <DateTime value={ban.expires_at} fallback="навсегда" />
                             </div>
-                            <div title="Выдан">выдан {formatDateOrDash(ban.issued_at)}</div>
+                            <div title="Выдан">
+                              выдан <DateTime value={ban.issued_at} />
+                            </div>
                             {ban.last_join_refused_at ? (
                               <div title="Последний отказ во входе">
-                                отказ во входе {formatDateOrDash(ban.last_join_refused_at)}
+                                отказ во входе <DateTime value={ban.last_join_refused_at} />
                               </div>
                             ) : null}
                           </Td>

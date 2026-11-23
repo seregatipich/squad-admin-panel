@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   CardHeader,
+  DateTime,
   EmptyState,
   FieldRow,
   InlineBanner,
@@ -331,10 +332,10 @@ export default function RemoteListsPage() {
                               : 'все серверы'}
                           </Td>
                           <Td className="text-xs text-ink-3">
-                            {formatDateOrDash(token.created_at)}
+                            <DateTime value={token.created_at} />
                           </Td>
                           <Td className="text-xs text-ink-3">
-                            {formatDateOrDash(token.last_fetched_at, 'не запрашивался')}
+                            <DateTime value={token.last_fetched_at} fallback="не запрашивался" />
                           </Td>
                           <Td>
                             {token.revoked_at ? (

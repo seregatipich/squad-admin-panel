@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   CardHeader,
+  DateTime,
   EmptyState,
   InlineBanner,
   PageHeader,
@@ -195,7 +196,9 @@ export default function BackupPage() {
                     {state.snapshots.map((s) => (
                       <TableRow key={s.id} interactive>
                         <Td className="font-mono text-xs">{s.short_id}</Td>
-                        <Td className="text-xs text-ink-3">{formatDateOrDash(s.time, s.time)}</Td>
+                        <Td className="text-xs text-ink-3">
+                          <DateTime value={s.time} fallback={s.time} />
+                        </Td>
                         <Td className="text-xs text-ink-3">{s.hostname}</Td>
                         <Td>
                           {s.tags.length === 0 ? (

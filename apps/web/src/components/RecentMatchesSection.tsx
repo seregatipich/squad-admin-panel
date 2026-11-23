@@ -10,8 +10,8 @@ import {
   Card,
   CardBody,
   CardHeader,
+  DateTime,
   EmptyState,
-  formatAbsolute,
   InlineBanner,
   SkeletonTable,
   Table,
@@ -111,7 +111,7 @@ export function RecentMatchesSection({ playerId }: { playerId: string }) {
                       className="whitespace-nowrap font-mono text-accent"
                       title="Открыть матч"
                     >
-                      {formatAbsolute(match.started_at) ?? match.started_at}
+                      <DateTime value={match.started_at} fallback={match.started_at} />
                     </Link>
                   </Td>
                   <Td>

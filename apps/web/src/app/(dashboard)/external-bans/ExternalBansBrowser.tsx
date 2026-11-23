@@ -10,6 +10,7 @@ import {
   Card,
   Checkbox,
   ChevronDownIcon,
+  DateTime,
   EmptyState,
   InlineBanner,
   PageContainer,
@@ -443,7 +444,7 @@ function BanList({ bans }: { bans: RegistryBan[] }) {
                 </Badge>
               </div>
               <span className="text-ink-3">
-                {formatDateTimeRu(ban.issued_at)}
+                <DateTime value={ban.issued_at} />
                 {ban.expires_at ? ` → ${formatDateTimeRu(ban.expires_at)}` : ''}
               </span>
             </div>
