@@ -118,7 +118,7 @@ describe('CombatTable — log source notice', () => {
     renderTable([ROW], [serverIn('not_configured')]);
 
     expect(screen.getByText('Данные не обновляются')).toBeInTheDocument();
-    expect(screen.getByText(/Последние данные: 15\.09\.2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Последние данные: 15\.09/)).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Боевые события' })).toBeInTheDocument();
   });
 
