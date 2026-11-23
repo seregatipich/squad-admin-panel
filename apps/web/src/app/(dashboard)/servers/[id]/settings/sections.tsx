@@ -88,15 +88,23 @@ function useCurrentSection(): SectionKey {
       frame = 0;
       if (pinned) return;
       const present = KEYS.filter((key) => document.getElementById(anchor(key)));
+      const first = present[0];
       const last = present[present.length - 1];
-      if (!last) return;
+      if (!first || !last) return;
+      // В самом верху страницы (и первый раздел не уехал вверх) — всегда первый раздел: пока
+      // разделы догружаются, их верх весь у линии чтения, и без этого подсвечивалась бы «Опасная зона».
+      const firstTop = document.getElementById(anchor(first))?.getBoundingClientRect().top ?? 0;
+      if (window.scrollY <= 0 && firstTop >= 0) {
+        setCurrent(first);
+        return;
+      }
       if (atPageBottom() && window.scrollY > 0) {
         setCurrent(last);
         return;
       }
       const chrome = chromeHeight();
       const line = chrome + (window.innerHeight - chrome) / 3;
-      let next: SectionKey = present[0] ?? 'connection';
+      let next: SectionKey = first;
       for (const key of present) {
         const top = document.getElementById(anchor(key))?.getBoundingClientRect().top ?? 0;
         if (top <= line) next = key;
@@ -120,6 +128,10 @@ function useCurrentSection(): SectionKey {
     window.addEventListener('wheel', unpin, { passive: true });
     window.addEventListener('touchmove', unpin, { passive: true });
     window.addEventListener('keydown', unpin);
+    // Разделы догружаются и меняют высоту без прокрутки — пересчёт и тогда, а не только по scroll/resize.
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    resizeObserver?.observe(document.body);
     schedule();
     return () => {
       if (frame) cancelAnimationFrame(frame);
@@ -129,6 +141,7 @@ function useCurrentSection(): SectionKey {
       window.removeEventListener('wheel', unpin);
       window.removeEventListener('touchmove', unpin);
       window.removeEventListener('keydown', unpin);
+      resizeObserver?.disconnect();
     };
   }, []);
   return current;
