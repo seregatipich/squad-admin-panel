@@ -288,7 +288,7 @@ export default function DiscordIntegrationPage() {
   return (
     <>
       <PageHeader
-        title="Discord-интеграция"
+        title="Discord"
         status={
           integration ? (
             !integration.bot_token_configured || !integration.guild_id ? (

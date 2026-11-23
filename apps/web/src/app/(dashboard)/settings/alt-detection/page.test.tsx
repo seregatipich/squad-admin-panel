@@ -82,7 +82,7 @@ describe('AltDetectionPage', () => {
       const { fn } = mockFetch();
       vi.stubGlobal('fetch', fn);
       render(<AltDetectionPage />);
-      expect(await screen.findByRole('heading', { name: 'Детектор альтов' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Альт-детект' })).toBeInTheDocument();
       expect(await screen.findByText('10.0.0.0/24')).toBeInTheDocument();
       expect(screen.getByLabelText('Вес: общий IP')).toHaveValue(40);
     },

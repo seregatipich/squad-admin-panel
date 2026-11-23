@@ -238,7 +238,7 @@ export default function AltDetectionPage() {
   if (forbidden) {
     return (
       <PageContainer width="reading">
-        <PageHeader title="Детектор альтов" />
+        <PageHeader title="Альт-детект" />
         <InlineBanner
           tone="crit"
           title="Недостаточно прав"
@@ -251,7 +251,7 @@ export default function AltDetectionPage() {
   return (
     <PageContainer width="wide">
       <PageHeader
-        title="Детектор альтов"
+        title="Альт-детект"
         subtitle={
           <span title="Настройки движка поиска кандидатов в альты по общим IP (см. карточку игрока → «Возможные альты»): исключения адресов из подсчёта очков и веса эвристик.">
             Поиск кандидатов в альты: исключения адресов, веса сигналов и пороги.

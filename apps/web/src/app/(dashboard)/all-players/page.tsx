@@ -220,7 +220,7 @@ function PlayersList() {
   return (
     <PageContainer>
       <PageHeader
-        title="Все игроки"
+        title="Игроки"
         meta={
           <>
             <span>всего: {data?.total ?? 0}</span>
