@@ -171,7 +171,8 @@ export function UploadClient({ token }: { token: string }) {
     <PageContainer width="reading">
       <PageHeader
         title="Загрузка доказательства"
-        subtitle="Эта ссылка одноразовая и действует ограниченное время. Вход в панель не требуется."
+        subtitle="Ссылка одноразовая, вход в панель не нужен."
+        subtitleDetails="Ссылка действует ограниченное время."
       />
 
       {/* The whole zone is the label of the real file input: clicking it or

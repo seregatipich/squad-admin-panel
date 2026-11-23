@@ -92,12 +92,16 @@ describe('UploadClient', () => {
     expect(input).not.toHaveClass('hidden');
     expect(input).toHaveClass('sr-only');
 
+    // Первая остановка — «Подробнее» (ⓘ) у подзаголовка, следующая — поле файла.
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Подробнее' })).toHaveFocus();
     await userEvent.tab();
     expect(input).toHaveFocus();
   });
 
   it('starts the upload for a file chosen through the keyboard-focused input', async () => {
     render(<UploadClient token="tok-1" />);
+    await userEvent.tab();
     await userEvent.tab();
     expect(screen.getByTestId('upload-input')).toHaveFocus();
 
