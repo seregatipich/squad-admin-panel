@@ -261,7 +261,7 @@ describe('Owner banner text (#702)', () => {
       screen.getByRole('heading', { name: 'Доступ к панели' }).closest('section') as HTMLElement,
     ).getAllByRole('switch').length;
     expect(banner).toHaveTextContent(
-      `Owner всегда имеет все ${flagCount} флагов доступа и все ${SQUAD_PERMISSIONS.length} Squad permissions.`,
+      `Owner всегда имеет все ${flagCount} флагов доступа и все ${SQUAD_PERMISSIONS.length} прав в игре.`,
     );
   });
 });
@@ -648,7 +648,7 @@ describe('role name editing (#695)', () => {
 });
 
 describe('role color editing (#703)', () => {
-  it('persists a palette color name typed into the HEX field', async () => {
+  it('persists a palette color name typed into the colour code field', async () => {
     const puts: Record<string, unknown>[] = [];
     stubFetch({
       roles: [makeRole({ id: 'r-admin', name: 'Admin', squad_permissions: [] })],
@@ -656,7 +656,7 @@ describe('role color editing (#703)', () => {
     });
     render(<GroupsPage />);
 
-    const hexInput = (await screen.findByLabelText('HEX')) as HTMLInputElement;
+    const hexInput = (await screen.findByLabelText('Код цвета')) as HTMLInputElement;
     fakeAutosaveClock();
     fireEvent.change(hexInput, { target: { value: 'red' } });
 
@@ -1017,9 +1017,11 @@ describe('explicit panel permissions (#205)', () => {
     const kick = await screen.findByRole('checkbox', { name: /Кикать игроков/ });
     expect(kick).toBeDisabled();
     expect(
-      within(kick.closest('li') as HTMLElement).getByText(/нужно: Squad kick/),
+      within(kick.closest('li') as HTMLElement).getByText(/нужно: право в игре kick/),
     ).toBeInTheDocument();
-    const infra = screen.getByRole('checkbox', { name: /Редактировать через Monaco/ });
+    const infra = screen.getByRole('checkbox', {
+      name: /Редактировать конфиги в редакторе панели/,
+    });
     expect(infra).toBeDisabled();
     expect(
       within(infra.closest('li') as HTMLElement).getByText(/Может управлять инфраструктурой/),

@@ -54,14 +54,14 @@ export interface RoleRequirementState {
 /**
  * What the role still lacks before an explicit row of `key` takes effect.
  *
- * @returns Russian names of the missing flags and Squad permissions; empty when the row works.
+ * @returns Russian names of the missing flags and in-game (Squad) rights; empty when the row works.
  */
 export function missingRequirements(role: RoleRequirementState, key: PermissionKey): string[] {
   const missing: string[] = [];
   for (const requirement of PERMISSION_REQUIREMENTS[key] ?? []) {
     if ('squad' in requirement) {
       if (!role.squad_permissions.includes(requirement.squad)) {
-        missing.push(`Squad ${requirement.squad}`);
+        missing.push(`право в игре ${requirement.squad}`);
       }
     } else if (!role[requirement.flag]) {
       missing.push(FLAG_LABEL[requirement.flag]);
