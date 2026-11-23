@@ -15,6 +15,7 @@ import {
   GroupedRow,
   InlineBanner,
   PageHeader,
+  PlusIcon,
   Select,
   Skeleton,
   SkeletonTable,
@@ -349,7 +350,8 @@ export default function AutomationPage() {
         actions={
           canManage && !loading ? (
             <Button variant="primary" onClick={openCreate}>
-              Новое правило
+              <PlusIcon />
+              Создать правило
             </Button>
           ) : undefined
         }
@@ -399,7 +401,7 @@ export default function AutomationPage() {
                 title="Правил пока нет"
                 description={
                   canManage
-                    ? 'Добавьте первое правило кнопкой «Новое правило» — до этого автоматика ничего не делает.'
+                    ? 'Добавьте первое правило кнопкой «Создать правило» — до этого автоматика ничего не делает.'
                     : 'Правила добавляет администратор с правом изменения ролей.'
                 }
               />
