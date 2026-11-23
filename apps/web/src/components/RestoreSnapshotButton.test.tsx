@@ -133,7 +133,7 @@ describe('RestoreSnapshotButton', () => {
   it('closes the modal via Cancel', () => {
     render(<RestoreSnapshotButton shortId={SHORT_ID} />);
     openModal();
-    const buttons = exits('Отменить');
+    const buttons = exits('Отмена');
     fireEvent.click(buttons[buttons.length - 1] as HTMLElement);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
