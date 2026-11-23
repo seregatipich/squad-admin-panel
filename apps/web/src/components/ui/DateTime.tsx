@@ -260,7 +260,8 @@ export function DateTime(props: DateTimeProps) {
     <time
       dateTime={date.toISOString()}
       title={title}
-      className={className}
+      // «22.11 15:44» — одна единица: в узкой колонке время не уезжает на вторую строку.
+      className={className ? `whitespace-nowrap ${className}` : 'whitespace-nowrap'}
       // Время на сервере и в браузере считается в разных часовых поясах и в
       // разные миллисекунды, поэтому расхождение текста здесь ожидаемо.
       suppressHydrationWarning
