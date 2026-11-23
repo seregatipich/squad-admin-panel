@@ -71,7 +71,7 @@ describe('BackupPage', () => {
     expect(list).toHaveTextContent('a1b2c3d4');
     expect(list).toHaveTextContent('stand-host');
     expect(list).toHaveTextContent('a1b2c3d4 · stand-host');
-    expect(screen.getByTitle('cron, manual')).toHaveClass('truncate');
+    expect(screen.getByTitle('cron, вручную')).toHaveClass('truncate');
     expect(screen.getByRole('button', { name: 'restore-a1b2c3d4' })).toBeInTheDocument();
   });
 
@@ -112,7 +112,7 @@ describe('BackupPage', () => {
           time: '2026-07-24T03:00:00Z',
           hostname: 'stand-host',
           paths: ['/data'],
-          tags: ['cron'],
+          tags: ['cron', 'nightly'],
         },
       ]),
     );
@@ -120,6 +120,8 @@ describe('BackupPage', () => {
     await waitFor(() => expect(screen.getByText('a1b2c3d4')).toBeInTheDocument());
     expect(screen.getByText('stand-host')).toBeInTheDocument();
     expect(screen.getByText('cron')).toBeInTheDocument();
+    // Служебные теги restic — по-русски, неизвестный остаётся как есть.
+    expect(screen.getByText('ежесуточный')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'restore-a1b2c3d4' })).toBeInTheDocument();
   });
 

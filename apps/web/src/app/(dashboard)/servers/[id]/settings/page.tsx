@@ -170,7 +170,7 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
         const data = await fetchValidated(
           `/api/v1/servers/${id}/rnsquadjs`,
           sidecarIntegrationResponse,
-          'сайдкар',
+          'интеграция SquadJS',
         );
         if (!cancelled) setSidecar(data);
       } catch {
@@ -381,21 +381,21 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
                   title="Интеграция SquadJS"
                   description="Переключение режима выполняется отдельным правом «Остановка сервера»; эта секция только показывает состояние."
                 >
-                  <SettingRow label="Движок сайдкара">
+                  <SettingRow label="Модуль событий">
                     <Badge>{sidecarEngineLabel(sidecar.mode)}</Badge>
                   </SettingRow>
                   <SettingRow
                     label="Источник событий"
-                    description={sidecarModeLabel(sidecar.mode).hint}
+                    description={withCode(sidecarModeLabel(sidecar.mode).hint)}
                   >
                     <Badge>{sidecarModeLabel(sidecar.mode).title}</Badge>
                   </SettingRow>
-                  <SettingRow label="Связь сайдкара">
+                  <SettingRow label="Связь с SquadJS">
                     <Badge tone={SIDECAR_PILL_TONE[sidecarStatusPill(sidecar.status).tone]}>
                       {sidecarStatusPill(sidecar.status).text}
                     </Badge>
                   </SettingRow>
-                  <SettingRow label="Переключён на сайдкар">
+                  <SettingRow label="События идут из SquadJS">
                     <span className="text-[13px] text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>
                   </SettingRow>
                   <SettingRow label="Последнее изменение связи">
