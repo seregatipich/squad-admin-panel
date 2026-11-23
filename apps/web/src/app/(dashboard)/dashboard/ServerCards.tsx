@@ -216,6 +216,9 @@ export const ServerCards = memo(function ServerCards({
       <CardHeader
         title="Серверы"
         count={servers.length === 0 ? undefined : servers.length}
+        // Заголовок не сжимается до «С» (на 390 его съедали кнопки): строка заголовка не ужимается,
+        // а если с кнопками не влезает, кнопки переносятся под него.
+        className="[&>div:first-child]:flex-wrap [&>div:first-child>div:first-child]:shrink-0"
         actions={
           <>
             {showServers ? (
@@ -225,9 +228,16 @@ export const ServerCards = memo(function ServerCards({
                 onList={() => setLayoutPreference('list')}
               />
             ) : null}
-            <ButtonLink href="/servers/new" size="sm">
+            {/* До 640px — только «+»: подпись в aria-label и title. */}
+            <ButtonLink
+              href="/servers/new"
+              size="sm"
+              aria-label="Добавить сервер"
+              title="Добавить сервер"
+              className="max-sm:px-1.5"
+            >
               <PlusIcon />
-              Добавить сервер
+              <span className="max-sm:hidden">Добавить сервер</span>
             </ButtonLink>
             <ButtonLink href="/servers" variant="plain" size="sm">
               Все серверы
