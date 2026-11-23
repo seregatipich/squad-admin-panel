@@ -163,6 +163,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   return (
     <div className={s.root}>
       <ProfileHeader
+        back={{ href: BACK_TO_LIST.backHref, label: BACK_TO_LIST.backLabel }}
         playerId={playerId}
         name={player.canonical_name}
         steamId64={player.steam_id64}
