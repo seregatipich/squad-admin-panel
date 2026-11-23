@@ -283,7 +283,7 @@ describe('MarkTypesPage', () => {
     );
 
     it(
-      'ignores a second drop while the order is being saved (#716)',
+      'ignores a second move while the order is being saved (#716)',
       async () => {
         let release: (r: Response) => void = () => {};
         const fetchMock = mockEditableFetch({
@@ -295,13 +295,12 @@ describe('MarkTypesPage', () => {
         vi.stubGlobal('fetch', fetchMock);
         render(<MarkTypesPage />);
         await screen.findByText('ghost_peek');
-        const rows = screen.getAllByRole('row').slice(1);
 
-        fireEvent.dragStart(rows[0] as HTMLElement);
-        fireEvent.drop(rows[1] as HTMLElement);
-        await waitFor(() => expect(rows[0]).toHaveAttribute('draggable', 'false'));
-        fireEvent.dragStart(rows[1] as HTMLElement);
-        fireEvent.drop(rows[0] as HTMLElement);
+        fireEvent.click(screen.getAllByRole('button', { name: 'Ниже' })[0] as HTMLElement);
+        await waitFor(() =>
+          expect(screen.getAllByRole('button', { name: 'Выше' })[1]).toBeDisabled(),
+        );
+        fireEvent.click(screen.getAllByRole('button', { name: 'Выше' })[1] as HTMLElement);
         release(new Response('{}', { status: 200 }));
 
         await waitFor(() =>
@@ -309,6 +308,21 @@ describe('MarkTypesPage', () => {
             fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/mark-types/reorder')),
           ).toHaveLength(1),
         );
+      },
+      TEST_TIMEOUT_MS,
+    );
+
+    it(
+      'offers one ordering mechanism: no drag handle and no draggable rows (Ж1)',
+      async () => {
+        vi.stubGlobal('fetch', mockEditableFetch({}));
+        render(<MarkTypesPage />);
+        await screen.findByText('ghost_peek');
+
+        expect(screen.queryByText('⠿')).toBeNull();
+        for (const row of screen.getAllByRole('row')) {
+          expect(row).not.toHaveAttribute('draggable');
+        }
       },
       TEST_TIMEOUT_MS,
     );
