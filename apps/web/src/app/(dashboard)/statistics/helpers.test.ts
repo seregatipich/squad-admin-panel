@@ -283,10 +283,12 @@ describe('customRangeProblem', () => {
 });
 
 describe('effectiveWindowLabel', () => {
-  it('prints the served window as UTC days', () => {
-    expect(
-      effectiveWindowLabel({ from: '2026-04-01T09:00:00.000Z', to: '2026-07-01T09:00:00.000Z' }),
-    ).toBe('01.04.2026 — 01.07.2026 (UTC)');
+  it('prints the served window as short UTC days, the year only when it is not the current one', () => {
+    const window = { from: '2026-04-01T09:00:00.000Z', to: '2026-07-01T09:00:00.000Z' };
+    expect(effectiveWindowLabel(window, Date.UTC(2026, 10, 23))).toBe('01.04 — 01.07 (UTC)');
+    expect(effectiveWindowLabel(window, Date.UTC(2027, 0, 5))).toBe(
+      '01.04.2026 — 01.07.2026 (UTC)',
+    );
   });
 });
 

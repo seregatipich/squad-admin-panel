@@ -19,6 +19,7 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('next/dynamic', () => ({ default: vi.fn(() => () => null) }));
 
+import { formatShortDay } from '@/components/ui/DateTime';
 import type { StatisticsResponse, StatisticsSeries } from './helpers';
 import { StatisticsBrowser } from './StatisticsBrowser';
 
@@ -260,7 +261,9 @@ describe('StatisticsBrowser — branch coverage', () => {
     await mount(<StatisticsBrowser />);
 
     expect(
-      await screen.findByText('Данные за период: 01.07.2026 — 02.07.2026 (UTC)'),
+      await screen.findByText(
+        `Данные за период: ${formatShortDay('2026-07-01', undefined, undefined, 'UTC')} — ${formatShortDay('2026-07-02', undefined, undefined, 'UTC')} (UTC)`,
+      ),
     ).toBeInTheDocument();
   });
 

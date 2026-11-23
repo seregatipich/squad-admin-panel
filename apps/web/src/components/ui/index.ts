@@ -22,7 +22,14 @@ export { Code } from './Code';
 export type { DateFieldProps } from './DateField';
 export { DateField, isoToRuDate, parseRuDate } from './DateField';
 export type { RelativeLabels } from './DateTime';
-export { DateTime, formatAbsolute, formatClock, formatRelative, formatShort } from './DateTime';
+export {
+  DateTime,
+  formatAbsolute,
+  formatClock,
+  formatRelative,
+  formatShort,
+  formatShortDay,
+} from './DateTime';
 export { EmptyState } from './EmptyState';
 export { Checkbox, FieldRow, Select, Switch, Textarea, TextInput } from './Field';
 
