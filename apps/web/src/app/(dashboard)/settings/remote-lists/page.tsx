@@ -349,14 +349,21 @@ export default function RemoteListsPage() {
                             )}
                           </Td>
                           <Td align="right">
+                            {/* «⋯», как в карточке и в остальных реестрах (§1.3): красная
+                                кнопка в каждой строке отличалась от соседних списков. */}
                             {token.revoked_at ? null : (
-                              <Button
-                                size="sm"
-                                variant="destructive"
-                                onClick={() => setPendingRevoke(token)}
-                              >
-                                Отозвать
-                              </Button>
+                              <RowActions
+                                label={`Действия: ${token.label}`}
+                                title={token.label}
+                                cancelLabel="Отмена"
+                                actions={[
+                                  {
+                                    label: 'Отозвать…',
+                                    destructive: true,
+                                    onSelect: () => setPendingRevoke(token),
+                                  },
+                                ]}
+                              />
                             )}
                           </Td>
                         </TableRow>

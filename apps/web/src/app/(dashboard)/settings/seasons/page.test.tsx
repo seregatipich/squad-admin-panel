@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Mutations need role:edit (the route's can_edit_roles flag): the controls follow the operator's permissions and still self-hide on a 403.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import SeasonsSettingsPage from './page';
@@ -109,9 +109,17 @@ function fillForm(values: { name?: string; start?: string; end?: string }) {
   }
 }
 
+/** Действия строки живут в «⋯» (шаблон 1.3): открыть меню сезона и вернуть пункт. */
+async function rowAction(season: string, name: string): Promise<HTMLElement> {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: `Действия: ${season}` }));
+  });
+  return screen.findByRole('menuitem', { name });
+}
+
 /** Opens the «Закрыть» confirmation for the active season and confirms it. */
 async function confirmClose() {
-  fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+  fireEvent.click(await rowAction('Лето 2026', 'Закрыть…'));
   const dialog = await screen.findByRole('dialog', { name: 'Закрыть сезон' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть сезон' }));
 }
@@ -152,7 +160,7 @@ describe('seasons settings page', () => {
 
       expect(await screen.findByText('Зима 2025')).toBeInTheDocument();
       expect(screen.getByText('сезон закрыт')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Действия: / })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -164,7 +172,7 @@ describe('seasons settings page', () => {
 
       expect(await screen.findByText('Весна 2026')).toBeInTheDocument();
       expect(screen.getByText('сезон закрыт')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Действия: / })).not.toBeInTheDocument();
 
       // Nothing in the UI can send a PATCH that would reopen it.
       expect(calls.filter((c) => c.init?.method === 'PATCH')).toHaveLength(0);
@@ -178,8 +186,11 @@ describe('seasons settings page', () => {
       await renderPage({ items: [ACTIVE, UPCOMING] });
 
       await screen.findByText('Лето 2026');
-      expect(screen.getAllByRole('button', { name: 'Изменить' })).toHaveLength(2);
-      expect(screen.getAllByRole('button', { name: 'Закрыть' })).toHaveLength(1);
+      expect(await rowAction('Лето 2026', 'Закрыть…')).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Изменить' })).toBeInTheDocument();
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+      expect(await rowAction('Осень 2026', 'Изменить')).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Закрыть…' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -275,7 +286,7 @@ describe('seasons settings page', () => {
       const { calls } = await renderPage({ items: [UPCOMING] });
       await screen.findByText('Осень 2026');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+      fireEvent.click(await rowAction('Осень 2026', 'Изменить'));
       expect(screen.getByText('Изменение сезона')).toBeInTheDocument();
 
       fillForm({ name: 'Осень 2026 (правка)' });
@@ -296,7 +307,7 @@ describe('seasons settings page', () => {
       await renderPage({ items: [UPCOMING] });
       await screen.findByText('Осень 2026');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+      fireEvent.click(await rowAction('Осень 2026', 'Изменить'));
       expect(screen.getByText('Изменение сезона')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
       expect(screen.getByText('Новый сезон')).toBeInTheDocument();
@@ -310,7 +321,7 @@ describe('seasons settings page', () => {
       const { calls } = await renderPage({ items: [ACTIVE] });
       await screen.findByText('Лето 2026');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+      fireEvent.click(await rowAction('Лето 2026', 'Закрыть…'));
       await screen.findByRole('dialog', { name: 'Закрыть сезон' });
       expect(calls.some((c) => c.init?.method === 'PATCH')).toBe(false);
       fireEvent.click(
@@ -360,11 +371,13 @@ describe('seasons settings page', () => {
       render(<SeasonsSettingsPage />);
       await screen.findByText('Лето 2026');
 
-      const closeButton = screen.getByRole('button', { name: 'Закрыть' });
       await confirmClose();
-      await waitFor(() => expect(closeButton).toBeDisabled());
-      fireEvent.click(closeButton);
+      // Пока закрытие идёт, пункт «Закрыть…» в «⋯» недоступен: второй клик ничего не шлёт.
+      const closeItem = await rowAction('Лето 2026', 'Закрыть…');
+      await waitFor(() => expect(closeItem).toHaveAttribute('aria-disabled', 'true'));
+      fireEvent.click(closeItem);
       expect(calls.filter((c) => c.init?.method === 'PATCH')).toHaveLength(1);
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
 
       rejectClose(new TypeError('Failed to fetch'));
 
@@ -372,7 +385,8 @@ describe('seasons settings page', () => {
         await screen.findByText('Не удалось связаться с сервером. Проверьте подключение.'),
       ).toBeInTheDocument();
       expect(screen.queryByText('Failed to fetch')).not.toBeInTheDocument();
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Закрыть' })).toBeEnabled());
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      expect(await rowAction('Лето 2026', 'Закрыть…')).not.toHaveAttribute('aria-disabled');
     },
     TEST_TIMEOUT_MS,
   );
@@ -383,8 +397,7 @@ describe('seasons settings page', () => {
       await renderPage({ items: [ACTIVE, UPCOMING], permissions: ['events:view'] });
       await screen.findByText('Лето 2026');
 
-      expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Закрыть' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Действия: / })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Создать' })).not.toBeInTheDocument();
       expect(
         await screen.findByText('Управление сезонами требует права на редактирование ролей.'),
@@ -407,7 +420,7 @@ describe('seasons settings page', () => {
       ).toBeInTheDocument();
       // The list stays readable; only the controls go away.
       expect(screen.getByText('Осень 2026')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Действия: / })).not.toBeInTheDocument();
       expect(screen.getByText('только просмотр')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -434,7 +447,7 @@ describe('seasons settings page', () => {
       const { calls } = await renderPage({ items: [ACTIVE] });
       await screen.findByText('Лето 2026');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }));
+      fireEvent.click(await rowAction('Лето 2026', 'Закрыть…'));
       const dialog = await screen.findByRole('dialog', { name: 'Закрыть сезон' });
       fireEvent.click(within(dialog).getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement);
 
