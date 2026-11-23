@@ -67,6 +67,35 @@ describe('MarkTypesPage', () => {
   );
 
   it(
+    'shows the active state as a Switch that sends the same is_active PATCH (Ж1)',
+    async () => {
+      const fetchMock = mockFetch();
+      vi.stubGlobal('fetch', fetchMock);
+      render(<MarkTypesPage />);
+      const toggle = await screen.findByRole('switch', { name: 'Тип «Гост-пик» активен' });
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      fireEvent.click(toggle);
+      await waitFor(() =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          expect.stringContaining('/api/v1/mark-types/1'),
+          expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ is_active: false }) }),
+        ),
+      );
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'shows the Switch read-only without role:edit',
+    async () => {
+      vi.stubGlobal('fetch', mockFetch({ permissions: [] }));
+      render(<MarkTypesPage />);
+      expect(await screen.findByRole('switch', { name: 'Тип «Гост-пик» активен' })).toBeDisabled();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'leaves the content width to the settings layout instead of nesting a wide container (#715)',
     async () => {
       vi.stubGlobal('fetch', mockFetch());
