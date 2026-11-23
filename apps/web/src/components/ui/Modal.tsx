@@ -172,10 +172,13 @@ export function Modal({
       // `w-[calc(100%-1rem)]`, а не `w-full`: в верхнем слое 100% равен вьюпорту, и на телефоне
       // панель упиралась бы в края; на десктопе ширину ограничивает max-w-* из SIZE.
       // `data-position` — точка входа анимации появления в globals.css.
+      // `text-left`: окно из ячейки таблицы (`<Td align="right">`, «Восстановить» в «Бэкапах») иначе
+      // наследует `text-right`, и текст окна прижимается вправо. Портал не нужен: окно и так в
+      // верхнем слое (`showModal()`), а перенос в body разорвал бы окна внутри `<form>`.
       // У панели `m-0 ml-auto h-dvh`: поля слева auto прижимают её к правому
       // краю, а фиксированная высота убирает вертикальное центрирование.
       data-position={position}
-      className={`overflow-hidden open:flex open:flex-col ${SIZE[size]} bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 ${
+      className={`overflow-hidden open:flex open:flex-col ${SIZE[size]} bg-surface p-0 text-left text-ink shadow-xl backdrop:bg-black/60 ${
         position === 'end'
           ? 'm-0 ml-auto h-dvh max-h-dvh w-full rounded-none border-0 border-l border-line-2'
           : `m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] rounded-card border border-line-2${
