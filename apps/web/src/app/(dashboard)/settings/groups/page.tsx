@@ -33,6 +33,7 @@ import {
   TrashIcon,
   WarningIcon,
 } from '@/components/ui';
+import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
@@ -127,6 +128,8 @@ export default function GroupsPage() {
   const [savingByRole, setSavingByRole] = useState<Record<string, boolean>>({});
   const [presetRoleId, setPresetRoleId] = useState('');
   const [pendingDelete, setPendingDelete] = useState<RoleRow | null>(null);
+  const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
+  const roleEditorId = useId();
   const [deleting, setDeleting] = useState(false);
   const [creating, setCreating] = useState(false);
   // Последний известный etag каждой роли: из списка и из ответа на PUT.
@@ -329,6 +332,9 @@ export default function GroupsPage() {
     }
   }
 
+  // Выбранная вкладка роли; пока не выбрана (или удалена) — первая роль списка.
+  const selectedRole = rows?.find((r) => r.id === selectedRoleId) ?? rows?.[0] ?? null;
+
   return (
     <>
       <PageHeader
@@ -398,18 +404,72 @@ export default function GroupsPage() {
           />
         </Card>
       ) : (
-        rows.map((role) => (
-          <RoleCard
-            key={role.id}
-            role={role}
-            canEdit={canEdit && !(role.is_system_role && role.name === 'Owner')}
-            canDelete={canDelete && !(role.is_system_role && role.name === 'Owner')}
-            saving={!!savingByRole[role.id]}
-            onLocal={(patch) => applyLocalUpdate(role.id, patch)}
-            onSave={(patch) => saveRolePatch(role, patch)}
-            onDelete={() => setPendingDelete(role)}
-          />
-        ))
+        // Ж2 / спека §2.G: роли — вкладками, ниже редактор одной выбранной роли, а не все
+        // редакторы подряд (было 9 584px). Данные и сохранение те же, меняется только раскладка.
+        <div className="space-y-3">
+          <div
+            role="tablist"
+            aria-label="Роли"
+            className="flex flex-wrap gap-1.5"
+            onKeyDown={(event) =>
+              selectedRole &&
+              handleTablistKeyDown(
+                event,
+                rows.map((r) => r.id),
+                selectedRole.id,
+                setSelectedRoleId,
+              )
+            }
+          >
+            {rows.map((role) => {
+              const selected = role.id === selectedRole?.id;
+              return (
+                <button
+                  key={role.id}
+                  type="button"
+                  role="tab"
+                  id={`${roleEditorId}-tab-${role.id}`}
+                  aria-selected={selected}
+                  aria-controls={roleEditorId}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => setSelectedRoleId(role.id)}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-ctl border px-2.5 text-[13px] transition-colors duration-150 pointer-coarse:h-10 ${
+                    selected
+                      ? 'border-accent bg-accent-dim text-ink'
+                      : 'border-line text-ink-2 hover:bg-raised hover:text-ink'
+                  }`}
+                >
+                  <RoleColorDot color={role.color} />
+                  <span>{role.name}</span>
+                  <span className="tabular-nums text-2xs text-ink-3">
+                    {role.assigned_users_count}
+                  </span>
+                  {role.is_system_role ? <span className="sr-only">(системная)</span> : null}
+                </button>
+              );
+            })}
+          </div>
+          {selectedRole ? (
+            <div
+              id={roleEditorId}
+              role="tabpanel"
+              aria-labelledby={`${roleEditorId}-tab-${selectedRole.id}`}
+            >
+              <RoleCard
+                key={selectedRole.id}
+                role={selectedRole}
+                canEdit={canEdit && !(selectedRole.is_system_role && selectedRole.name === 'Owner')}
+                canDelete={
+                  canDelete && !(selectedRole.is_system_role && selectedRole.name === 'Owner')
+                }
+                saving={!!savingByRole[selectedRole.id]}
+                onLocal={(patch) => applyLocalUpdate(selectedRole.id, patch)}
+                onSave={(patch) => saveRolePatch(selectedRole, patch)}
+                onDelete={() => setPendingDelete(selectedRole)}
+              />
+            </div>
+          ) : null}
+        </div>
       )}
 
       {/* Единственное необратимо разрушающее действие раздела: роль исчезает
