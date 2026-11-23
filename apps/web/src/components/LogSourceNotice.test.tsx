@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { LogSourceState } from '@squad/shared-types';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 let permissions: string[] = [];
@@ -269,14 +269,21 @@ describe('LogSourceBanner', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('gives each unhealthy server its own banner', () => {
+  it('lists several unhealthy servers in one banner, each with its own line and link', () => {
+    permissions = ['server:view', 'server:edit_settings'];
     render(
       <LogSourceBanner
         servers={[serverIn('disabled'), { ...serverIn('no_report'), id: 'srv-2', name: 'Bravo' }]}
       />,
     );
 
-    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    const banner = screen.getByRole('alert');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(within(banner).getByText('Данные не обновляются')).toBeInTheDocument();
+    expect(within(banner).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(banner).getByText(/Сервер «Alpha»: источник логов отключён/)).toBeInTheDocument();
+    expect(within(banner).getByText(/Сервер «Bravo»: нет отчёта/)).toBeInTheDocument();
+    expect(within(banner).getAllByRole('link')).toHaveLength(2);
   });
 });
 
