@@ -331,21 +331,26 @@ export default function SeasonsSettingsPage() {
                         </span>
                       </Td>
                       <Td align="right">
+                        {/* «⋯», как в карточке и в остальных реестрах (§1.3). */}
                         {canManage && !season.finalized && season.status !== 'closed' ? (
-                          <span className="flex justify-end gap-2">
-                            <Button size="sm" onClick={() => startEdit(season)}>
-                              Изменить
-                            </Button>
-                            {season.status === 'active' ? (
-                              <Button
-                                size="sm"
-                                disabled={closingId !== null}
-                                onClick={() => setPendingClose(season)}
-                              >
-                                Закрыть
-                              </Button>
-                            ) : null}
-                          </span>
+                          <RowActions
+                            label={`Действия: ${season.name}`}
+                            title={season.name}
+                            cancelLabel="Отмена"
+                            actions={[
+                              { label: 'Изменить', onSelect: () => startEdit(season) },
+                              ...(season.status === 'active'
+                                ? [
+                                    {
+                                      label: 'Закрыть…',
+                                      destructive: true,
+                                      disabled: closingId !== null,
+                                      onSelect: () => setPendingClose(season),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
                         ) : (
                           <span className="text-xs text-ink-3">
                             {season.status === 'closed' ? 'сезон закрыт' : 'только просмотр'}

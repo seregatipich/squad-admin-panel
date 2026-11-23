@@ -4,6 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import RemoteListsPage from './page';
 
+/** Действия строки живут в «⋯» (шаблон 1.3): открыть меню строки и вернуть пункт. */
+async function rowAction(trigger: string, name: string): Promise<HTMLElement> {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: trigger }));
+  });
+  return screen.findByRole('menuitem', { name });
+}
+
 const ME = {
   steam_id64: '76561198000000001',
   canonical_name: 'Alpha',
@@ -133,13 +141,17 @@ describe('RemoteListsPage', () => {
     const revoked = rows.find((row) => within(row).queryByText('Old server'));
     expect(within(active as HTMLElement).getByText('Админы')).toBeInTheDocument();
     expect(within(active as HTMLElement).getByText('активен')).toBeInTheDocument();
-    expect(within(active as HTMLElement).getByRole('button', { name: 'Отозвать' })).toBeEnabled();
+    expect(
+      within(active as HTMLElement).getByRole('button', { name: 'Действия: Training server' }),
+    ).toBeEnabled();
     expect(within(active as HTMLElement).getByText('Training')).toBeInTheDocument();
     expect(within(revoked as HTMLElement).getByText('все серверы')).toBeInTheDocument();
     expect(within(revoked as HTMLElement).getByText('Баны')).toBeInTheDocument();
     expect(within(revoked as HTMLElement).getByText('не запрашивался')).toBeInTheDocument();
     expect(within(revoked as HTMLElement).getByText('отозван')).toBeInTheDocument();
-    expect(within(revoked as HTMLElement).queryByRole('button', { name: 'Отозвать' })).toBeNull();
+    expect(
+      within(revoked as HTMLElement).queryByRole('button', { name: /^Действия: / }),
+    ).toBeNull();
   });
 
   it('shows an empty state when no token exists', async () => {
@@ -299,7 +311,7 @@ describe('RemoteListsPage', () => {
     const fetchMock = await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Отозвать' }));
+    fireEvent.click(await rowAction('Действия: Training server', 'Отозвать…'));
     const dialog = await screen.findByRole('dialog', { name: 'Отозвать токен' });
     expect(dialog).toHaveTextContent('Training server');
     expect(callsWith(fetchMock, 'DELETE')).toHaveLength(0);
@@ -318,7 +330,7 @@ describe('RemoteListsPage', () => {
     const fetchMock = await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Отозвать' }));
+    fireEvent.click(await rowAction('Действия: Training server', 'Отозвать…'));
     const dialog = await screen.findByRole('dialog', { name: 'Отозвать токен' });
     await act(async () => {
       fireEvent.click(within(dialog).getAllByRole('button', { name: 'Отмена' })[0] as HTMLElement);
@@ -333,7 +345,7 @@ describe('RemoteListsPage', () => {
     await renderPage();
     await screen.findByRole('table', { name: 'Токены списков' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Отозвать' }));
+    fireEvent.click(await rowAction('Действия: Training server', 'Отозвать…'));
     const dialog = await screen.findByRole('dialog', { name: 'Отозвать токен' });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Отозвать токен' }));
