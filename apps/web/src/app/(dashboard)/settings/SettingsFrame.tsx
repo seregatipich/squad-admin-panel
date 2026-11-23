@@ -108,8 +108,11 @@ function SettingsPicker({ pathname, columns }: { pathname: string; columns: NavI
  * Frame of every `/settings/*` page: the navigator on the left (200px) and the page at reading
  * width aligned to the left edge after it, so moving between pages does not make the content jump
  * (spec §1.5).
+ *
+ * @param wide The page keeps its own width instead of the reading one («Аккаунт»: weapon, vehicle
+ *   and match tables do not fit 768px), but still gets the navigator and the section picker.
  */
-export function SettingsFrame({ children }: { children: ReactNode }) {
+export function SettingsFrame({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const pathname = usePathname() ?? HUB;
   const columns = useVisibleColumns();
   return (
@@ -121,7 +124,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
           reading width of a settings page. */}
       <div
         data-slot="settings-content"
-        className={`w-full min-w-0 flex-1 space-y-4 ${pathname === HUB ? 'max-w-5xl' : 'max-w-3xl'}`}
+        className={`w-full min-w-0 flex-1 space-y-4 ${pathname === HUB ? 'max-w-5xl' : wide ? '' : 'max-w-3xl'}`}
       >
         {pathname === HUB ? null : <SettingsPicker pathname={pathname} columns={columns} />}
         {children}
