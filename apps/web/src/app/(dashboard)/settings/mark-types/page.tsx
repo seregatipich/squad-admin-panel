@@ -100,7 +100,6 @@ export default function MarkTypesPage() {
     icon: MARK_TYPE_ICONS[0],
     severity: 3,
   });
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   const slugId = useId();
   const canEdit = hasPermission(me, 'role:edit');
@@ -280,20 +279,6 @@ export default function MarkTypesPage() {
     if (!isSameOrder(next, types)) void persistOrder(next);
   }
 
-  function handleDrop(targetIndex: number) {
-    if (busy) {
-      setDragIndex(null);
-      return;
-    }
-    if (dragIndex === null || dragIndex === targetIndex) {
-      setDragIndex(null);
-      return;
-    }
-    const next = moveItem(types, dragIndex, targetIndex);
-    setDragIndex(null);
-    if (!isSameOrder(next, types)) void persistOrder(next);
-  }
-
   return (
     <>
       <PageHeader
@@ -346,7 +331,7 @@ export default function MarkTypesPage() {
           count={types.length}
           description={
             canEdit && types.length > 0
-              ? 'Перетаскивайте строки за рукоятку слева или используйте кнопки «Выше» и «Ниже», чтобы изменить порядок.'
+              ? 'Порядок меняют кнопки «Выше» и «Ниже» слева от строки.'
               : undefined
           }
         />
@@ -372,7 +357,7 @@ export default function MarkTypesPage() {
             <TableHead>
               <tr>
                 {canEdit ? (
-                  <Th width="4.5rem">
+                  <Th width="4rem">
                     <span className="sr-only">Порядок</span>
                   </Th>
                 ) : null}
@@ -397,13 +382,10 @@ export default function MarkTypesPage() {
                   <>
                     {canEdit ? (
                       <Td className="whitespace-nowrap text-ink-4">
-                        {/* Ручка для мыши и стрелки для клавиатуры/тача (#720): «Выше / Ниже»
-                            живут здесь, а не в колонке действий, чтобы строка влезала в
-                            колонку настроек без внутренней прокрутки (ревью B4). */}
+                        {/* Один способ порядка — «Выше / Ниже» (Ж1: ручка ⠿ дублировала их и не
+                            работала с клавиатуры и тача, #720). Кнопки живут здесь, а не в колонке
+                            действий, чтобы строка влезала в колонку настроек (ревью B4). */}
                         <span className="inline-flex items-center gap-0.5">
-                          <span aria-hidden="true" className="cursor-grab px-0.5">
-                            ⠿
-                          </span>
                           {isEditing ? null : (
                             <>
                               <IconButton
@@ -547,27 +529,7 @@ export default function MarkTypesPage() {
                   </>
                 );
 
-                // Перетаскивание живёт на самой строке, а `TableRow` обработчиков
-                // не принимает — поэтому подвижная строка собрана вручную, с теми
-                // же классами, что даёт примитив.
-                return canEdit && !isEditing ? (
-                  <tr
-                    key={type.id}
-                    draggable={!busy}
-                    onDragStart={() => setDragIndex(index)}
-                    onDragOver={(e) => {
-                      if (dragIndex !== null) e.preventDefault();
-                    }}
-                    onDrop={() => handleDrop(index)}
-                    className={`h-9 transition-colors hover:bg-raised/40 ${
-                      dragIndex === index ? 'opacity-40' : ''
-                    }`}
-                  >
-                    {cells}
-                  </tr>
-                ) : (
-                  <TableRow key={type.id}>{cells}</TableRow>
-                );
+                return <TableRow key={type.id}>{cells}</TableRow>;
               })}
             </TableBody>
           </Table>
