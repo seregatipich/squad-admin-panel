@@ -11,6 +11,7 @@ import {
   InlineBanner,
   PageHeader,
   Pagination,
+  PlusIcon,
   SearchField,
   Toolbar,
 } from '@/components/ui';
@@ -192,6 +193,7 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
               <>
                 <Button onClick={() => setImportOpen(true)}>Импорт CSV</Button>
                 <Button variant="primary" onClick={() => setAddOpen(true)}>
+                  <PlusIcon />
                   Добавить игрока
                 </Button>
               </>

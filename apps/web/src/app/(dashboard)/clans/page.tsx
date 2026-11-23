@@ -16,6 +16,7 @@ import {
   PageContainer,
   PageHeader,
   Pagination,
+  PlusIcon,
   SearchField,
   Select,
   SkeletonTable,
@@ -160,6 +161,7 @@ export default function ClansPage() {
         actions={
           canManageClans ? (
             <Button variant="primary" onClick={() => setCreateOpen(true)}>
+              <PlusIcon />
               Создать клан
             </Button>
           ) : null
