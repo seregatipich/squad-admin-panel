@@ -5,6 +5,7 @@ import {
   Card,
   CardBody,
   CardHeader,
+  Code,
   formatAbsolute,
   InlineBanner,
   Modal,
@@ -47,7 +48,7 @@ interface ConnectionRow {
  * Rows of the «Соединения» card.
  *
  * @param workersError Set when the workers list could not be fetched: worker rows are then left
- *   out, since «нет heartbeat» for every expected worker would report a failed request as failed workers.
+ *   out, since «нет пульса» for every expected worker would report a failed request as failed workers.
  */
 export function buildConnectionRows(
   ready: ReadyCheck | null,
@@ -119,7 +120,7 @@ export function buildConnectionRows(
         key: `worker-${name}`,
         group: 'workers',
         name: `worker-${name}`,
-        status: 'нет heartbeat',
+        status: 'нет пульса',
         state: 'crit',
       });
       continue;
@@ -175,7 +176,7 @@ export const ConnectionsHealth = memo(function ConnectionsHealth({
       />
       <CardBody padding="sm" className="space-y-3">
         {workersError ? (
-          // Список воркеров не загрузился: без баннера все воркеры молча падали бы в «нет heartbeat».
+          // Список воркеров не загрузился: без баннера все воркеры молча падали бы в «нет пульса».
           <InlineBanner
             tone="warn"
             title="Не удалось получить список воркеров"
@@ -190,12 +191,26 @@ export const ConnectionsHealth = memo(function ConnectionsHealth({
   );
 });
 
+/**
+ * Имя строки: процессы (`worker-rcon`, `panel-host-bridge`) — техническим шрифтом через общий `Code`,
+ * как в настройках сервера; PostgreSQL и Redis — обычным текстом. Само имя не меняется.
+ */
+function ConnectionName({ row }: { row: ConnectionRow }) {
+  return row.group === 'workers' || row.key === 'bridge' ? (
+    <Code>{row.name}</Code>
+  ) : (
+    <>{row.name}</>
+  );
+}
+
 function ConnectionList({ rows }: { rows: ConnectionRow[] }) {
   return (
     <ul className="divide-y divide-line overflow-hidden rounded-ctl border border-line">
       {rows.map((row) => (
         <li key={row.key} className="flex items-center gap-2 px-2.5 py-1.5">
-          <span className="min-w-0 flex-1 truncate text-xs text-ink">{row.name}</span>
+          <span className="min-w-0 flex-1 truncate text-xs text-ink">
+            <ConnectionName row={row} />
+          </span>
           {row.state !== 'good' && row.detail ? (
             <span className="shrink-0 whitespace-nowrap text-2xs text-ink-3" title={row.detail}>
               {row.detail}
@@ -239,7 +254,9 @@ function HealthyWorkers({ rows }: { rows: ConnectionRow[] }) {
             {rows.map((row) => (
               <li key={row.key} className="space-y-1.5 px-3 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-xs text-ink">{row.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs text-ink">
+                    <ConnectionName row={row} />
+                  </span>
                   <StatusDot state={row.state} label={row.status} size="sm" />
                 </div>
                 <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-2xs">

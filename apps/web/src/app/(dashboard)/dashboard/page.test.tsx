@@ -681,7 +681,7 @@ describe('DashboardPage — failed polls never keep stale data (DASH-545)', () =
     await renderDashboard();
 
     expect(screen.getByText('Не удалось получить список воркеров')).toBeInTheDocument();
-    expect(screen.queryByText('нет heartbeat')).not.toBeInTheDocument();
+    expect(screen.queryByText('нет пульса')).not.toBeInTheDocument();
     expect(screen.getByText('3 из 3 здоровы')).toBeInTheDocument();
   });
 
