@@ -340,10 +340,10 @@ export default function GroupsPage() {
     <>
       <PageHeader
         title="Группы"
-        subtitle={
+        subtitle="Роли и права; изменения сразу уходят на серверы."
+        subtitleDetails={
           <>
-            Роли и права правятся прямо на странице и сразу записываются в Admins.cfg на всех
-            серверах.{' '}
+            Права в игре записываются в Admins.cfg на каждом сервере.{' '}
             <a
               className="text-accent no-underline hover:brightness-110"
               href="https://squad.fandom.com/wiki/Server_Administration"
