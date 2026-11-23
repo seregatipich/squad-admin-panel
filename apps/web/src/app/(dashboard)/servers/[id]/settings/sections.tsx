@@ -1,7 +1,7 @@
 'use client';
 
 import { Fragment, type ReactNode, useEffect, useId, useState } from 'react';
-import { Select } from '@/components/ui';
+import { Code, Select } from '@/components/ui';
 
 /** Разделы страницы настроек сервера (§2.B): «Опасная зона» — всегда последняя. */
 export const SECTION_TITLE = {
@@ -215,10 +215,8 @@ export function HowItWorks({ summary, children }: { summary: ReactNode; children
   );
 }
 
-/** Имя процесса, файла, команда, путь или право в тексте для админа — моноширинно (§1.2). */
-export function Code({ children }: { children: ReactNode }) {
-  return <code className="break-all rounded-ctl bg-raised px-1 font-mono">{children}</code>;
-}
+/** Общий `Code` из UI-кита; реэкспорт — чтобы секции настроек импортировали его отсюда, как раньше. */
+export { Code };
 
 /**
  * Технические имена внутри готовой фразы: воркеры (`worker-rcon`, `config-sync`), таймер
