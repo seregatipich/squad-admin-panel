@@ -23,7 +23,7 @@ type PortalState = 'loading' | 'open' | 'closed' | 'error';
  * OpenID-обмен и требует полной навигации документа.
  */
 const STEAM_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg no-underline transition-colors duration-150 hover:brightness-110 pointer-coarse:h-10';
+  'inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg no-underline transition-colors duration-150 hover:brightness-110 pointer-coarse:h-10 max-sm:h-10 max-sm:w-full';
 
 /**
  * Public whitelist/VIP application portal. Reads the open/closed switch from `/api/v1/public/whitelist/settings` and, when open,
@@ -214,7 +214,11 @@ export default function PublicWhitelistPage() {
                 После входа через Steam заявка будет подтверждённой: подать её от вашего имени никто
                 не сможет. Войдя, вернитесь на эту страницу.{' '}
                 {/* A plain <a>: the login is a full-page redirect to Steam, not a client route. */}
-                <a href="/api/v1/auth/steam/login" className="text-accent-ink underline">
+                {/* Ссылка в тексте: поля py-3 с -my-3 дают зону 40px (16 + 24), не раздвигая строки (W10). */}
+                <a
+                  href="/api/v1/auth/steam/login"
+                  className="-my-3 inline-block py-3 text-accent-ink underline"
+                >
                   Войти через Steam
                 </a>
               </p>
