@@ -24,6 +24,22 @@ import { ApiError } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
 import { useApiResource } from '@/lib/use-polled-resource';
 
+/**
+ * Теги снимков restic — служебные слова планировщика бэкапов. На экране — по-русски,
+ * неизвестный тег показывается как есть (review-final: «scheduled / nightly / manual»).
+ */
+const SNAPSHOT_TAG_LABEL: Readonly<Record<string, string>> = {
+  scheduled: 'по расписанию',
+  nightly: 'ежесуточный',
+  daily: 'ежедневный',
+  weekly: 'еженедельный',
+  manual: 'вручную',
+};
+
+function snapshotTagLabel(tag: string): string {
+  return SNAPSHOT_TAG_LABEL[tag] ?? tag;
+}
+
 const POLL_MS = 30_000;
 
 interface Snapshot {
@@ -162,8 +178,11 @@ export default function BackupPage() {
                         {s.short_id} · {s.hostname}
                       </span>
                       {s.tags.length > 0 ? (
-                        <span className="w-full truncate" title={s.tags.join(', ')}>
-                          {s.tags.join(', ')}
+                        <span
+                          className="w-full truncate"
+                          title={s.tags.map(snapshotTagLabel).join(', ')}
+                        >
+                          {s.tags.map(snapshotTagLabel).join(', ')}
                         </span>
                       ) : (
                         <span className="w-full truncate text-ink-4">без тегов</span>
@@ -207,7 +226,7 @@ export default function BackupPage() {
                             <div className="flex flex-wrap gap-1">
                               {s.tags.map((t) => (
                                 <Badge key={t} size="sm">
-                                  {t}
+                                  {snapshotTagLabel(t)}
                                 </Badge>
                               ))}
                             </div>

@@ -4,7 +4,7 @@ import { SettingRow, SettingsCard } from '@/components/templates';
 import { Button, InlineBanner, TextInput } from '@/components/ui';
 import { parseWholeNumber } from '../../form-numbers';
 import { describeSettingsError, fetchValidated } from './helpers';
-import { withCode } from './sections';
+import { Code, withCode } from './sections';
 import { useUnsavedSection } from './unsaved-registry';
 import { useSavedFlag } from './useSavedFlag';
 
@@ -102,7 +102,7 @@ export function ConnectionSection({
       <SettingsCard
         title="RCON-подключение"
         description={withCode(
-          'Внешний сервер: панель не управляет его процессом, а подключается по этим параметрам. worker-rcon переподключится в течение 15 секунд после сохранения.',
+          'Внешний сервер: панель не управляет его процессом, а подключается по этим параметрам. Панель переподключится к RCON в течение 15 секунд после сохранения.',
         )}
       >
         <SettingRow label="Адрес RCON" description="Имя хоста или IP">
@@ -149,7 +149,14 @@ export function ConnectionSection({
             />
           </div>
         </SettingRow>
-        <SettingRow label="Порт запросов" description="UDP, A2S">
+        <SettingRow
+          label="Порт запросов"
+          description={
+            <>
+              UDP: по нему Steam узнаёт имя, карту и онлайн сервера (протокол <Code>A2S</Code>)
+            </>
+          }
+        >
           <div className="w-28">
             <TextInput
               type="number"
