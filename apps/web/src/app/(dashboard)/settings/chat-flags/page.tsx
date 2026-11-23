@@ -249,8 +249,8 @@ export default function ChatFlagsPage() {
     <PageContainer width="wide">
       <PageHeader
         title="Флаги чата"
-        subtitle="Сообщения, совпавшие с правилом, помечаются в «Чате»."
-        subtitleDetails="Новые проверяются при записи, историю пере-помечает переиндексация."
+        subtitle="Совпавшие сообщения помечаются в «Чате»."
+        subtitleDetails="Сообщение помечается, если совпало с правилом. Новые проверяются при записи, историю пере-помечает переиндексация."
         meta={loading ? undefined : `Включено ${enabledCount} из ${rules.length}`}
         actions={
           canEdit && !loading ? (
