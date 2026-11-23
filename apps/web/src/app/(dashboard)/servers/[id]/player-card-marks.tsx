@@ -4,12 +4,12 @@ import {
   AlertDialog,
   Button,
   ChevronDownIcon,
+  DateTime,
   FlagIcon,
   InlineBanner,
   TextInput,
 } from '@/components/ui';
 import { apiSend } from '@/lib/api';
-import { formatDateTimeRu } from '@/lib/format';
 import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -62,7 +62,7 @@ function MarkCard({
           {mark.comment ? <p className="mt-1 text-xs text-ink-2">{mark.comment}</p> : null}
           <p className="mt-1 text-2xs text-ink-4">
             {mark.created_by_name ? `поставил ${mark.created_by_name} · ` : ''}
-            {formatDateTimeRu(mark.created_at)}
+            <DateTime value={mark.created_at} />
           </p>
         </>
       ) : null}
@@ -269,10 +269,10 @@ export function MarksPanel({
                 {mark.comment ? <span className="text-ink-3"> — {mark.comment}</span> : null}
                 <span className="block text-2xs text-ink-4">
                   {mark.created_by_name ? `поставил ${mark.created_by_name} · ` : ''}
-                  {formatDateTimeRu(mark.created_at)}
+                  <DateTime value={mark.created_at} />
                   {' → '}
                   {mark.cleared_by_name ? `снял ${mark.cleared_by_name} · ` : 'снята · '}
-                  {formatDateTimeRu(mark.cleared_at)}
+                  <DateTime value={mark.cleared_at} />
                   {mark.clear_reason ? ` · «${mark.clear_reason}»` : ''}
                 </span>
               </li>

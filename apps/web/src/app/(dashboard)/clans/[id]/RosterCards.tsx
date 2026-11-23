@@ -11,7 +11,7 @@ import {
   DrawerTitle,
 } from '@/components/shadcn/drawer';
 import { ListCard, type RowAction, RowActions } from '@/components/templates';
-import { Badge, Button, Select } from '@/components/ui';
+import { Badge, Button, DateTime, Select } from '@/components/ui';
 import { formatDateTimeRu } from '@/lib/format';
 import {
   type Capabilities,
@@ -229,8 +229,10 @@ function RosterCard({
       }
       meta={
         <>
-          <span>вступил {formatDateTimeRu(member.joined_at).split(',')[0]}</span>
-          <span>был(а) {formatDateTimeRu(member.last_seen_at)}</span>
+          <span>вступил {formatDateTimeRu(member.joined_at).split(' ')[0]}</span>
+          <span>
+            был(а) <DateTime value={member.last_seen_at} />
+          </span>
           <span>60 дн.: {formatOnlineDuration(member.online_60d_seconds)}</span>
           {priority ? <span>{priority}</span> : null}
         </>

@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   Checkbox,
+  DateTime,
   EmptyState,
   SkeletonTable,
   Table,
@@ -121,7 +122,7 @@ export function MembersTable({
                       {m.role_comment ?? '—'}
                     </Td>
                     <Td className="text-xs text-ink-3">
-                      {new Date(m.last_seen_at).toLocaleString('ru-RU')}
+                      <DateTime value={m.last_seen_at} />
                     </Td>
                     <Td align="right">
                       <MemberActions member={m} canManage={canManage} onRemove={onRemove} />
@@ -147,7 +148,9 @@ export function MembersTable({
               subtitle={m.steam_id64 ? <PlayerIdLine value={m.steam_id64} /> : undefined}
               meta={
                 <>
-                  <span>{new Date(m.last_seen_at).toLocaleString('ru-RU')}</span>
+                  <span>
+                    <DateTime value={m.last_seen_at} />
+                  </span>
                   {m.role_comment ? <span className="truncate">{m.role_comment}</span> : null}
                 </>
               }

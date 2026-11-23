@@ -11,6 +11,7 @@ import {
   CardBody,
   CardHeader,
   Checkbox,
+  DateTime,
   EmptyState,
   FieldRow,
   InlineBanner,
@@ -402,7 +403,9 @@ export function ApplicationsSection({
                       </Badge>
                     )}
                   </span>
-                  <span className="text-xs text-ink-3">{formatDateTimeRu(app.created_at)}</span>
+                  <span className="text-xs text-ink-3">
+                    <DateTime value={app.created_at} />
+                  </span>
                 </div>
                 <div className="text-xs text-ink-3">
                   {app.player_name ? `Игрок: ${app.player_name}` : 'Игрок не найден в базе'}

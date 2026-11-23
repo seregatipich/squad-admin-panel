@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { GameAssetIcon } from '@/components/GameAssetIcon';
-import { Button, formatAbsolute, Select, Skeleton, Spinner, Switch } from '@/components/ui';
+import { Button, DateTime, Select, Skeleton, Spinner, Switch } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { useCachedResource } from '@/lib/use-polled-resource';
@@ -65,7 +65,7 @@ function PanelBody<T extends readonly unknown[]>({
   return <>{children(state.data)}</>;
 }
 
-const fmt = (iso: string) => formatAbsolute(iso) ?? iso;
+const fmt = (iso: string) => <DateTime value={iso} fallback={iso} />;
 
 /* ------------------------------ Чат ------------------------------ */
 

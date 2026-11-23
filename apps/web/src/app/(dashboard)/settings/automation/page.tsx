@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   CardHeader,
+  DateTime,
   EmptyState,
   FieldRow,
   GroupedRow,
@@ -27,7 +28,6 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
-import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
@@ -476,7 +476,7 @@ export default function AutomationPage() {
                     return (
                       <TableRow key={run.id}>
                         <Td className="whitespace-nowrap text-xs text-ink-2">
-                          {formatDateOrDash(run.fired_at)}
+                          <DateTime value={run.fired_at} />
                         </Td>
                         <Td>{run.rule_name ?? '—'}</Td>
                         <Td>

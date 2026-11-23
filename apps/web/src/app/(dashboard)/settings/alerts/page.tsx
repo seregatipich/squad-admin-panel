@@ -10,6 +10,7 @@ import {
   Card,
   CardHeader,
   Checkbox,
+  DateTime,
   EmptyState,
   FieldRow,
   GroupedRow,
@@ -28,7 +29,6 @@ import {
 } from '@/components/ui';
 import { apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
-import { formatDateOrDash } from '@/lib/format';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -417,7 +417,9 @@ export default function AlertsPage() {
                         </Badge>
                       </div>
                       <div className="flex flex-wrap gap-x-3 font-mono text-[11px] text-ink-3">
-                        <span>{formatDateOrDash(event.triggered_at)}</span>
+                        <span>
+                          <DateTime value={event.triggered_at} />
+                        </span>
                         {event.rule_type ? <span>{typeLabel(event.rule_type)}</span> : null}
                         <span>доставлено: {event.delivered ? 'да' : 'нет'}</span>
                       </div>
@@ -450,7 +452,7 @@ export default function AlertsPage() {
                         return (
                           <TableRow key={event.id}>
                             <Td className="whitespace-nowrap text-xs text-ink-2">
-                              {formatDateOrDash(event.triggered_at)}
+                              <DateTime value={event.triggered_at} />
                             </Td>
                             <Td>
                               {event.rule_name ?? '—'}

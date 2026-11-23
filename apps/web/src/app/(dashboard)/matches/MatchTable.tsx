@@ -12,6 +12,7 @@ import { ResponsiveList } from '@/components/templates';
 import {
   Badge,
   type BadgeTone,
+  DateTime,
   EmptyState,
   SkeletonTable,
   SortableTh,
@@ -24,7 +25,6 @@ import {
   Td,
   Th,
 } from '@/components/ui';
-import { formatDateTimeRu } from '@/lib/format';
 import {
   buildMatchDetailHref,
   formatDuration,
@@ -245,7 +245,7 @@ function MatchListCard({
       <p className="truncate font-mono text-2xs text-ink-3">
         <span title={match.server_name ?? undefined}>{shortServerName(match)}</span>
         {' · '}
-        {formatDateTimeRu(match.started_at)}
+        <DateTime value={match.started_at} />
       </p>
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <TicketBadge
@@ -301,7 +301,9 @@ const MatchRow = memo(
         {/* Начало и конец — одна колонка в две строки, обе команды — одна колонка: так все
             колонки помещаются в 1440 без прокрутки вбок (§2.D, W6). */}
         <Td className="whitespace-nowrap text-xs text-ink-3">
-          <span className="block">{formatDateTimeRu(match.started_at)}</span>
+          <span className="block">
+            <DateTime value={match.started_at} />
+          </span>
           <span className="mt-0.5 block">
             {open ? (
               <StatusBadge state="good" label="Идёт" pulse />
@@ -309,7 +311,7 @@ const MatchRow = memo(
               <>
                 <span className="sr-only">конец </span>
                 <span aria-hidden="true">→ </span>
-                {formatDateTimeRu(match.ended_at)}
+                <DateTime value={match.ended_at} />
               </>
             )}
           </span>

@@ -10,6 +10,7 @@ import {
   Button,
   Card,
   CardHeader,
+  DateTime,
   GroupedList,
   GroupedRow,
   InlineBanner,
@@ -367,10 +368,10 @@ export default function AccountSettings() {
                           <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
                           <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
                           <Td className="text-xs text-ink-3">
-                            {formatDateOrDash(s.last_activity_at)}
+                            <DateTime value={s.last_activity_at} />
                           </Td>
                           <Td className="text-xs text-ink-3">
-                            {formatDateOrDash(s.expires_at)}{' '}
+                            <DateTime value={s.expires_at} />{' '}
                             <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
                           </Td>
                           <Td align="right">

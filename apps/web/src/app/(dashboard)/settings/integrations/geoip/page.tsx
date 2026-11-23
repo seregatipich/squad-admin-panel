@@ -8,6 +8,7 @@ import {
   CardBody,
   CardFooter,
   CardHeader,
+  DateTime,
   FieldRow,
   InlineBanner,
   PageHeader,
@@ -126,13 +127,7 @@ export default function GeoipIntegrationPage() {
                 <>
                   <span aria-hidden="true">·</span>
                   <span>
-                    обновлено{' '}
-                    {new Date(settings.last_refreshed_at).toLocaleString('ru-RU', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
+                    обновлено <DateTime value={settings.last_refreshed_at} />
                   </span>
                 </>
               ) : null}

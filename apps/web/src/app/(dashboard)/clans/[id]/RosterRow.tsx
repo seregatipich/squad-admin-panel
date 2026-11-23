@@ -4,13 +4,13 @@ import {
   Badge,
   Button,
   Checkbox,
+  DateTime,
   IconButton,
   Select,
   TableRow,
   Td,
   TrashIcon,
 } from '@/components/ui';
-import { formatDateTimeRu } from '@/lib/format';
 import {
   type Capabilities,
   formatOnlineDuration,
@@ -100,8 +100,12 @@ export function RosterRow({
           <span className="text-ink-2">{member.has_priority ? 'да' : '—'}</span>
         )}
       </Td>
-      <Td className="whitespace-nowrap text-ink-2">{formatDateTimeRu(member.joined_at)}</Td>
-      <Td className="whitespace-nowrap text-ink-2">{formatDateTimeRu(member.last_seen_at)}</Td>
+      <Td className="whitespace-nowrap text-ink-2">
+        <DateTime value={member.joined_at} />
+      </Td>
+      <Td className="whitespace-nowrap text-ink-2">
+        <DateTime value={member.last_seen_at} />
+      </Td>
       <Td numeric className="text-ink-2">
         {formatOnlineDuration(member.online_60d_seconds)}
       </Td>

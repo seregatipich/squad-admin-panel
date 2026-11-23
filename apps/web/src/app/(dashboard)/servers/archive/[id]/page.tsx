@@ -10,6 +10,7 @@ import {
   ButtonLink,
   Card,
   CardHeader,
+  DateTime,
   EmptyState,
   formatAbsolute,
   GroupedList,
@@ -374,12 +375,7 @@ export default function ArchiveDetailPage({ params }: { params: Promise<{ id: st
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center justify-between gap-3 text-xs text-ink-3 sm:flex-col sm:items-end">
-                          <time
-                            dateTime={row.created_at}
-                            title={formatAbsolute(row.created_at) ?? ''}
-                          >
-                            {formatAbsolute(row.created_at) ?? '—'}
-                          </time>
+                          <DateTime value={row.created_at} />
                           <Button
                             size="sm"
                             variant="plain"

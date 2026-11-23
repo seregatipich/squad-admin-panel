@@ -10,6 +10,7 @@ import {
   Button,
   Card,
   CardHeader,
+  DateTime,
   EmptyState,
   InlineBanner,
   PageContainer,
@@ -27,7 +28,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useDetailCrumb } from '@/lib/detail-crumb';
-import { formatDateTimeRu, formatMatchDuration } from '@/lib/format';
+import { formatMatchDuration } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
 import { useLatestRequest } from '@/lib/use-latest-request';
@@ -607,7 +608,9 @@ function MatchHistoryRow({
   return (
     <>
       <TableRow interactive>
-        <Td className="whitespace-nowrap text-ink-2">{formatDateTimeRu(match.started_at)}</Td>
+        <Td className="whitespace-nowrap text-ink-2">
+          <DateTime value={match.started_at} />
+        </Td>
         <Td>
           <div className="flex items-center gap-2">
             <Link
