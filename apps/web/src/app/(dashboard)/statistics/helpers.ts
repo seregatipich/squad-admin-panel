@@ -1,3 +1,4 @@
+import { formatShortDay } from '@/components/ui/DateTime';
 import { ApiError } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 
@@ -151,12 +152,15 @@ export function customRangeProblem(customFrom: string, customTo: string): string
  * requested one.
  *
  * @param response Statistics answer carrying the effective `from`/`to` instants.
- * @returns «ДД.ММ.ГГГГ — ДД.ММ.ГГГГ (UTC)» (§1.2: даты по-русски, пояс подписан).
+ * @param now Reference for «the current year»; defaults to `Date.now()`.
+ * @returns «ДД.ММ — ДД.ММ (UTC)», год — только если не текущий (общий `formatShortDay`, §1.2).
  */
-export function effectiveWindowLabel(response: Pick<StatisticsResponse, 'from' | 'to'>): string {
-  // Без импорта `isoToRuDate`: тот живёт в клиентском модуле, а helpers читает и сервер.
-  const ru = (iso: string) => iso.slice(0, 10).split('-').reverse().join('.');
-  return `${ru(response.from)} — ${ru(response.to)} (UTC)`;
+export function effectiveWindowLabel(
+  response: Pick<StatisticsResponse, 'from' | 'to'>,
+  now: number = Date.now(),
+): string {
+  const day = (iso: string) => formatShortDay(iso, undefined, now, 'UTC') ?? iso.slice(0, 10);
+  return `${day(response.from)} — ${day(response.to)} (UTC)`;
 }
 
 /** Russian text for a failed statistics request. */

@@ -71,6 +71,7 @@ const absoluteFormatters = new Map<string, Intl.DateTimeFormat>();
 const clockFormatters = new Map<string, Intl.DateTimeFormat>();
 const zonedAbsoluteFormatters = new Map<string, Intl.DateTimeFormat>();
 const shortFormatters = new Map<string, Intl.DateTimeFormat>();
+const shortDayFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function cachedFormatter(
   cache: Map<string, Intl.DateTimeFormat>,
@@ -160,6 +161,38 @@ export function formatShort(
 ): string | null {
   const date = toDate(value);
   return date === null ? null : shortFor(date, locale, now);
+}
+
+/**
+ * Короткий день — «22.11» (год — только если не текущий, как в {@link formatShort}). Для подписей
+ * диапазонов дней, где время не нужно.
+ *
+ * @param value момент времени: ISO-строка, миллисекунды эпохи или `Date`.
+ * @param locale локаль форматирования; по умолчанию — единственная локаль панели.
+ * @param now точка отсчёта для «текущего года»; по умолчанию `Date.now()`.
+ * @param timeZone пояс, в котором берётся день (например `UTC`); по умолчанию — пояс браузера.
+ * @returns отформатированная строка либо `null`, если дата невалидна.
+ */
+export function formatShortDay(
+  value: string | number | Date,
+  locale: string = INTL_LOCALE,
+  now: number = Date.now(),
+  timeZone?: string,
+): string | null {
+  const date = toDate(value);
+  if (date === null) return null;
+  const formatter = cachedFormatter(
+    shortDayFormatters,
+    `${locale}|${timeZone ?? ''}`,
+    { day: '2-digit', month: '2-digit', year: 'numeric', ...(timeZone ? { timeZone } : {}) },
+    locale,
+  );
+  const parts = formatter.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? '';
+  const nowYear = formatter.formatToParts(now).find((item) => item.type === 'year')?.value;
+  const day = `${part('day')}.${part('month')}`;
+  return nowYear === part('year') ? day : `${day}.${part('year')}`;
 }
 
 /**
