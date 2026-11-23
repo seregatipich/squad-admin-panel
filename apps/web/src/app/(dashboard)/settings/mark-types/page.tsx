@@ -10,7 +10,6 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { MarkTypeIcon as MarkIconGlyph } from '@/components/MarkTypeIcon';
 import { EntitySheet, RowActions } from '@/components/templates';
 import {
-  Badge,
   Button,
   Card,
   CardHeader,
@@ -24,6 +23,7 @@ import {
   PlusIcon,
   Select,
   SkeletonTable,
+  Switch,
   Table,
   TableBody,
   TableHead,
@@ -495,17 +495,20 @@ export default function MarkTypesPage() {
                             {markIconLabel(type.icon)}
                           </span>
                         </Td>
-                        <Td className="text-ink-2">
+                        <Td className="whitespace-nowrap text-ink-2">
                           {type.severity} — {severityLabel(type.severity)}
                         </Td>
                       </>
                     )}
                     <Td>
-                      {type.is_active ? (
-                        <Badge tone="good">активен</Badge>
-                      ) : (
-                        <Badge tone="neutral">деактивирован</Badge>
-                      )}
+                      {/* Статус — Switch, как в оповещениях и автоматизации (Ж1): тот же PATCH
+                          is_active, что был в меню «⋯». Без права правки — только чтение. */}
+                      <Switch
+                        checked={type.is_active}
+                        onChange={() => void toggleActive(type)}
+                        label={`Тип «${type.label_ru || type.slug}» активен`}
+                        disabled={!canEdit || busy || isEditing}
+                      />
                     </Td>
                     {canEdit ? (
                       <Td align="right" className="whitespace-nowrap">
@@ -534,11 +537,6 @@ export default function MarkTypesPage() {
                                   label: 'Изменить',
                                   disabled: busy,
                                   onSelect: () => startEdit(type),
-                                },
-                                {
-                                  label: type.is_active ? 'Деактивировать' : 'Активировать',
-                                  disabled: busy,
-                                  onSelect: () => void toggleActive(type),
                                 },
                               ]}
                             />
