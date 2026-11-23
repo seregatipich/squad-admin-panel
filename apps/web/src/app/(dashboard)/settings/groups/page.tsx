@@ -339,7 +339,7 @@ export default function GroupsPage() {
   return (
     <>
       <PageHeader
-        title="Группы и роли"
+        title="Группы"
         subtitle={
           <>
             Роли и права правятся прямо на странице и сразу записываются в Admins.cfg на всех
