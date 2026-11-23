@@ -335,7 +335,7 @@ export function LogSourceEmptyState({
   return <UnhealthyEmptyState unhealthy={unhealthy} shared={shared} />;
 }
 
-function UnhealthyBanners({
+function UnhealthyBanner({
   unhealthy,
   lastDataAt,
 }: {
@@ -343,29 +343,48 @@ function UnhealthyBanners({
   lastDataAt: Readonly<Record<string, string>>;
 }) {
   const canEdit = useCanEditSettings();
+  const shown = unhealthy.flatMap((server) => {
+    const banner = COPY[server.logSource.state as keyof typeof COPY].banner;
+    return banner ? [{ server, banner }] : [];
+  });
+  const [first] = shown;
+  if (!first) return null;
+  const tone = shown.some(({ server }) => server.logSource.state === 'error') ? 'crit' : 'warn';
+  if (shown.length === 1) {
+    return (
+      <InlineBanner
+        tone={tone}
+        title={first.banner.title}
+        description={first.banner.description(contextOf(first.server, lastDataAt[first.server.id]))}
+        action={settingsLink(first.server, canEdit)}
+      />
+    );
+  }
+  // Несколько серверов — одна плашка на экран (Ж7): общий заголовок и строка на каждый сервер со
+  // своей ссылкой на настройки. Условие показа то же: сервер без `banner` (подключается) не попадает.
+  const titles = new Set(shown.map(({ banner }) => banner.title));
   return (
-    <>
-      {unhealthy.map((server) => {
-        const copy = COPY[server.logSource.state as keyof typeof COPY];
-        if (!copy.banner) return null;
-        return (
-          <InlineBanner
-            key={server.id}
-            tone={server.logSource.state === 'error' ? 'crit' : 'warn'}
-            title={copy.banner.title}
-            description={copy.banner.description(contextOf(server, lastDataAt[server.id]))}
-            action={settingsLink(server, canEdit)}
-          />
-        );
-      })}
-    </>
+    <InlineBanner
+      tone={tone}
+      title={titles.size === 1 ? first.banner.title : 'Данные не обновляются'}
+      description={
+        <ul className="space-y-1">
+          {shown.map(({ server, banner }) => (
+            <li key={server.id} className="flex flex-wrap items-center gap-2">
+              <span>{banner.description(contextOf(server, lastDataAt[server.id]))}</span>
+              {settingsLink(server, canEdit)}
+            </li>
+          ))}
+        </ul>
+      }
+    />
   );
 }
 
 /**
- * Banner(s) above a non-empty table whose server feed is not `connected`: the rows may be old.
- * One banner per unhealthy server, so a cross-server page lists each on its own line; a
- * `connecting` source gets none. Renders nothing when every server in scope is healthy.
+ * Banner above a non-empty table whose server feed is not `connected`: the rows may be old.
+ * At most one per screen: a cross-server page lists each unhealthy server on its own line inside
+ * it; a `connecting` source gets none. Renders nothing when every server in scope is healthy.
  *
  * @param servers External servers the view covers (already narrowed to its scope).
  * @param lastDataAt Newest shown row per server id, see {@link latestByServer}; the
@@ -380,5 +399,5 @@ export function LogSourceBanner({
 }) {
   const unhealthy = unhealthyLogSources(servers);
   if (unhealthy.length === 0) return null;
-  return <UnhealthyBanners unhealthy={unhealthy} lastDataAt={lastDataAt} />;
+  return <UnhealthyBanner unhealthy={unhealthy} lastDataAt={lastDataAt} />;
 }
