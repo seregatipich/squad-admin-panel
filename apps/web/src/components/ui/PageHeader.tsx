@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { PageHeaderSubtitle } from './PageHeaderSubtitle';
 
 type Breadcrumb = {
   label: string;
@@ -22,6 +23,8 @@ type PageHeaderTitle =
 export type PageHeaderProps = BackLink &
   PageHeaderTitle & {
     subtitle?: ReactNode;
+    /** Пояснение к подзаголовку: подзаголовок остаётся в одну строку, это — под ⓘ (§1.2). */
+    subtitleDetails?: ReactNode;
     breadcrumbs?: Breadcrumb[];
     /** Доступное имя ориентира с крошками; без него landmark безымянен. */
     breadcrumbsLabel?: string;
@@ -43,6 +46,7 @@ export function PageHeader({
   title,
   hideTitle,
   subtitle,
+  subtitleDetails,
   backHref,
   backLabel,
   breadcrumbs,
@@ -113,7 +117,11 @@ export function PageHeader({
               ) : null}
               {status}
             </div>
-            {subtitle && <p className="text-xs text-ink-3">{subtitle}</p>}
+            {subtitle && subtitleDetails ? (
+              <PageHeaderSubtitle subtitle={subtitle} details={subtitleDetails} />
+            ) : subtitle ? (
+              <p className="text-xs text-ink-3">{subtitle}</p>
+            ) : null}
             {meta && (
               <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-3">{meta}</div>
             )}
