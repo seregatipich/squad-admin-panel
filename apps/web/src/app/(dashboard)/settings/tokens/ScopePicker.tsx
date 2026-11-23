@@ -8,6 +8,7 @@ import {
 } from '@squad/shared-config/permissions';
 import { useMemo, useState } from 'react';
 import { Checkbox, ChevronDownIcon, InlineBanner, WarningIcon } from '@/components/ui';
+import { permissionLabel } from '../groups/permission-labels';
 import { applyScopePreset, SCOPE_PRESETS, type ScopePresetId } from './scope-presets';
 
 const CATEGORY_LABEL: Record<PermissionCategory, string> = {
@@ -50,7 +51,8 @@ function groupScopes(held: readonly string[]): Group[] {
     const group = def ? byCategory.get(def.category) : undefined;
     (group ?? other).items.push({
       key,
-      label: def?.label ?? null,
+      // Подпись — из общего маппинга прав (как в «Группах и ролях»); ключ скоупа не меняется.
+      label: def ? permissionLabel(def) : null,
       dangerous: def?.dangerous === true,
     });
   }
