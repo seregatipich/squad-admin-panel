@@ -68,7 +68,10 @@ export function RestoreSnapshotButton({
 
   return (
     <>
+      {/* Опасное действие (§1.2): outline с красным текстом в строке, красная заливка — только
+          в подтверждении с вводом id снимка. */}
       <Button
+        variant="destructive"
         onClick={() => setPhase('confirming')}
         disabled={disabled}
         title={disabled ? disabledReason : `Восстановить снимок ${shortId} (перезапишет данные)`}
