@@ -72,7 +72,7 @@ describe('ArchivePage', () => {
 
     const headings = screen.getAllByRole('heading', { level: 1 });
     expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent('Архив серверов');
+    expect(headings[0]).toHaveTextContent('Архив');
     expect(
       screen.getByText('Удалённые серверы, снимки настроек и восстановление.'),
     ).toBeInTheDocument();

@@ -157,10 +157,7 @@ export default function ArchivePage() {
   if (forbidden) {
     return (
       <PageContainer>
-        <PageHeader
-          title="Архив серверов"
-          subtitle="Удалённые серверы, снимки настроек и восстановление."
-        />
+        <PageHeader title="Архив" subtitle="Удалённые серверы, снимки настроек и восстановление." />
         <InlineBanner
           tone="crit"
           title="Доступ запрещён"
@@ -177,7 +174,7 @@ export default function ArchivePage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Архив серверов"
+        title="Архив"
         subtitle="Удалённые серверы, снимки настроек и восстановление."
         // Страница первого уровня в сайдбаре («Серверы → Архив»): без стрелки назад (§2.B).
       />
