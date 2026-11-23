@@ -199,6 +199,35 @@ describe('AutomationPage', () => {
   );
 
   it(
+    'lists the run history as cards on a phone instead of a five-column table (Ж6)',
+    async () => {
+      vi.stubGlobal(
+        'matchMedia',
+        (query: string) =>
+          ({
+            matches: false,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }) as unknown as MediaQueryList,
+      );
+      mockFetch({
+        runs: [{ ...RUN, status: 'failed', action_result: { error: 'redis unavailable' } }],
+      });
+      render(<AutomationPage />);
+
+      const list = await screen.findByRole('list', {
+        name: 'История срабатываний правил автоматизации',
+      });
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(list).toHaveTextContent('Кик за спам');
+      expect(list).toHaveTextContent('тест');
+      expect(list).toHaveTextContent('redis unavailable');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     'shows the error of a failed run without a retry hint when the run has no retryable flag',
     async () => {
       mockFetch({

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { RuleRowControls } from '@/components/RuleRowControls';
-import { EntitySheet } from '@/components/templates';
+import { EntitySheet, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
@@ -459,61 +459,111 @@ export default function AutomationPage() {
                 description="Здесь появятся запуски правил — и настоящие, и проверочные."
               />
             ) : (
-              <Table ariaLabel="История срабатываний правил автоматизации">
-                <TableHead>
-                  <tr>
-                    <Th>Время</Th>
-                    <Th>Правило</Th>
-                    <Th>Статус</Th>
-                    <Th>Тест</Th>
-                    <Th>Совпадение</Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {runs.map((run) => {
-                    const status = runStatus(run.status);
-                    const failure = runFailureNote(run.action_result, run.condition_type);
-                    return (
-                      <TableRow key={run.id}>
-                        <Td className="whitespace-nowrap text-xs text-ink-2">
-                          <DateTime value={run.fired_at} />
-                        </Td>
-                        <Td>{run.rule_name ?? '—'}</Td>
-                        <Td>
-                          <Badge tone={status.tone} size="sm">
-                            {status.label}
+              // На телефоне — карточки, как история оповещений (Ж6): пять колонок не помещались.
+              <ResponsiveList
+                label="История срабатываний правил автоматизации"
+                framed={false}
+                items={runs}
+                getKey={(run) => run.id}
+                renderCard={(run) => {
+                  const status = runStatus(run.status);
+                  const failure = runFailureNote(run.action_result, run.condition_type);
+                  return (
+                    <div className="space-y-1 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-[13px] font-medium text-ink">
+                          {run.rule_name ?? '—'}
+                        </span>
+                        <Badge tone={status.tone} size="sm">
+                          {status.label}
+                        </Badge>
+                        {run.dry_run ? (
+                          <Badge tone="accent" size="sm">
+                            тест
                           </Badge>
-                          {failure ? (
-                            <p className="mt-1 break-words text-xs text-ink-3">
-                              {failure.error}
-                              {failure.retryHint ? ` (${failure.retryHint})` : ''}
-                            </p>
-                          ) : null}
-                        </Td>
-                        <Td>
-                          <Badge tone={run.dry_run ? 'accent' : 'neutral'} size="sm">
-                            {run.dry_run ? 'да' : 'нет'}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          <span className="text-xs text-ink-2">
-                            {describeMatched(run.condition_type, run.matched)}
-                          </span>
-                          {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
-                          <details className="mt-0.5 text-2xs text-ink-4">
-                            <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
-                              JSON
-                            </summary>
-                            <code className="break-all font-mono text-ink-3">
-                              {JSON.stringify(run.matched)}
-                            </code>
-                          </details>
-                        </Td>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                        ) : null}
+                      </div>
+                      <div className="font-mono text-[11px] text-ink-3">
+                        <DateTime value={run.fired_at} />
+                      </div>
+                      {failure ? (
+                        <p className="break-words text-xs text-ink-3">
+                          {failure.error}
+                          {failure.retryHint ? ` (${failure.retryHint})` : ''}
+                        </p>
+                      ) : null}
+                      <p className="text-xs text-ink-2">
+                        {describeMatched(run.condition_type, run.matched)}
+                      </p>
+                      <details className="text-2xs text-ink-4">
+                        <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                          JSON
+                        </summary>
+                        <code className="break-all font-mono text-ink-3">
+                          {JSON.stringify(run.matched)}
+                        </code>
+                      </details>
+                    </div>
+                  );
+                }}
+                table={
+                  <Table ariaLabel="История срабатываний правил автоматизации">
+                    <TableHead>
+                      <tr>
+                        <Th>Время</Th>
+                        <Th>Правило</Th>
+                        <Th>Статус</Th>
+                        <Th>Тест</Th>
+                        <Th>Совпадение</Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {runs.map((run) => {
+                        const status = runStatus(run.status);
+                        const failure = runFailureNote(run.action_result, run.condition_type);
+                        return (
+                          <TableRow key={run.id}>
+                            <Td className="whitespace-nowrap text-xs text-ink-2">
+                              <DateTime value={run.fired_at} />
+                            </Td>
+                            <Td>{run.rule_name ?? '—'}</Td>
+                            <Td>
+                              <Badge tone={status.tone} size="sm">
+                                {status.label}
+                              </Badge>
+                              {failure ? (
+                                <p className="mt-1 break-words text-xs text-ink-3">
+                                  {failure.error}
+                                  {failure.retryHint ? ` (${failure.retryHint})` : ''}
+                                </p>
+                              ) : null}
+                            </Td>
+                            <Td>
+                              <Badge tone={run.dry_run ? 'accent' : 'neutral'} size="sm">
+                                {run.dry_run ? 'да' : 'нет'}
+                              </Badge>
+                            </Td>
+                            <Td>
+                              <span className="text-xs text-ink-2">
+                                {describeMatched(run.condition_type, run.matched)}
+                              </span>
+                              {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
+                              <details className="mt-0.5 text-2xs text-ink-4">
+                                <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                                  JSON
+                                </summary>
+                                <code className="break-all font-mono text-ink-3">
+                                  {JSON.stringify(run.matched)}
+                                </code>
+                              </details>
+                            </Td>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                }
+              />
             )}
           </Card>
         </>
