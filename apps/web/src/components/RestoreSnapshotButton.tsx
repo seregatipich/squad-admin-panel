@@ -107,7 +107,7 @@ export function RestoreSnapshotButton({
             label: `Введите ${shortId} для подтверждения`,
           }}
           confirmLabel="Восстановить"
-          cancelLabel={phase === 'error' ? 'Закрыть' : 'Отменить'}
+          cancelLabel={phase === 'error' ? 'Закрыть' : 'Отмена'}
           busy={phase === 'running'}
           onConfirm={onConfirm}
         />
