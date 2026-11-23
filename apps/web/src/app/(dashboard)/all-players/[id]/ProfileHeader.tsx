@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
 import { DirectMessageModal } from '@/components/DirectMessageModal';
@@ -140,6 +141,7 @@ export function ProfileHeader({
   canMessage = false,
   onModerationChanged,
   badges,
+  back,
 }: {
   playerId: string;
   name: string;
@@ -163,6 +165,8 @@ export function ProfileHeader({
   onModerationChanged: () => void;
   /** Бейджи рядом с ником: роль игрока и «в игре» (§2.C, review-pkg4 W5). */
   badges?: ReactNode;
+  /** «←» к списку, как у деталей матча, клана и архива (§1.2: «← на вложенных страницах»). */
+  back?: { href: string; label: string };
 }) {
   const abilities = quickAbilities(permissions);
   const banTerms = BAN_TERMS.filter((term) =>
@@ -446,6 +450,15 @@ export function ProfileHeader({
 
   return (
     <header className={s.top}>
+      {back ? (
+        <Link
+          href={back.href}
+          aria-label={back.label}
+          className="grid h-7 w-7 shrink-0 place-items-center self-start rounded-ctl text-ink-2 no-underline transition-colors hover:bg-raised hover:text-ink pointer-coarse:size-10"
+        >
+          <span aria-hidden>←</span>
+        </Link>
+      ) : null}
       {avatarUrl ? (
         // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
         <img data-testid="player-avatar" className={s.avatar} src={avatarUrl} alt="Аватар игрока" />

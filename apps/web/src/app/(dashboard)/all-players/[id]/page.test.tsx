@@ -349,14 +349,18 @@ describe('player profile page', () => {
     expect(within(header).getByText('52%')).toBeTruthy();
   });
 
-  it('puts the avatar and the name first and the moderation buttons last in the header (§1.4)', async () => {
+  it('puts «←», the avatar and the name first and the moderation buttons last in the header (§1.4)', async () => {
     stubFetch();
     await renderPage();
     const header = screen.getByRole('banner');
     const link = within(header).getByRole('heading', { level: 1, name: /CurrentNick/ });
     const kick = within(header).getByRole('button', { name: 'Ещё действия' });
     const avatar = within(header).getByTestId('player-avatar');
-    expect(header.firstElementChild).toBe(avatar);
+    // §1.2: «←» к списку на вложенной странице, как у матча, клана и архива.
+    const back = within(header).getByRole('link', { name: 'К списку игроков' });
+    expect(back).toHaveAttribute('href', '/all-players');
+    expect(header.firstElementChild).toBe(back);
+    expect(back.nextElementSibling).toBe(avatar);
     expect(avatar.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(link.compareDocumentPosition(kick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
