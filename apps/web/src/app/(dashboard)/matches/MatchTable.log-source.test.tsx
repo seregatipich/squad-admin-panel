@@ -108,7 +108,7 @@ describe('MatchTable — log source notice', () => {
     );
 
     expect(screen.getByText('Данные не обновляются')).toBeInTheDocument();
-    expect(screen.getByText(/Последние данные: 15\.09\.2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Последние данные: 15\.09/)).toBeInTheDocument();
   });
 
   it('shows no banner while the source is connected', () => {

@@ -41,6 +41,20 @@ const CLOCK_OPTIONS: Intl.DateTimeFormatOptions = {
   hourCycle: 'h23',
 };
 
+/*
+ * Короткий формат списков (§1.2): «22.11 15:44». Год печатается, только если он не текущий
+ * («22.11.2027 15:44»), чтобы срок через год не читался как ближайшая дата. Полное значение
+ * с секундами остаётся в подсказке `DateTime`.
+ */
+const SHORT_OPTIONS: Intl.DateTimeFormatOptions = {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+};
+
 /* Порог «только что»: моложе 10 с событие показывается как «сейчас». */
 const JUST_NOW_MS = 10_000;
 
@@ -56,6 +70,7 @@ function toDate(value: string | number | Date): Date | null {
 const absoluteFormatters = new Map<string, Intl.DateTimeFormat>();
 const clockFormatters = new Map<string, Intl.DateTimeFormat>();
 const zonedAbsoluteFormatters = new Map<string, Intl.DateTimeFormat>();
+const shortFormatters = new Map<string, Intl.DateTimeFormat>();
 
 function cachedFormatter(
   cache: Map<string, Intl.DateTimeFormat>,
@@ -81,6 +96,15 @@ function absoluteFor(date: Date, locale: string, timeZone?: string): string {
     { ...ABSOLUTE_OPTIONS, timeZone },
     locale,
   ).format(date);
+}
+
+function shortFor(date: Date, locale: string, now: number = Date.now()): string {
+  const parts = cachedFormatter(shortFormatters, locale, SHORT_OPTIONS).formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? '';
+  const sameYear = new Date(now).getFullYear() === date.getFullYear();
+  const day = `${part('day')}.${part('month')}${sameYear ? '' : `.${part('year')}`}`;
+  return `${day} ${part('hour')}:${part('minute')}`;
 }
 
 function relativeFor(date: Date, now: number, labels: RelativeLabels): string {
@@ -121,6 +145,24 @@ export function formatAbsolute(
 }
 
 /**
+ * Короткое время списков — «22.11 15:44» (год — только если не текущий). Полное время
+ * показывайте в подсказке: компонент {@link DateTime} делает это сам.
+ *
+ * @param value момент времени: ISO-строка, миллисекунды эпохи или `Date`.
+ * @param locale локаль форматирования; по умолчанию — единственная локаль панели.
+ * @param now точка отсчёта для «текущего года»; по умолчанию `Date.now()`.
+ * @returns отформатированная строка либо `null`, если дата невалидна.
+ */
+export function formatShort(
+  value: string | number | Date,
+  locale: string = INTL_LOCALE,
+  now?: number,
+): string | null {
+  const date = toDate(value);
+  return date === null ? null : shortFor(date, locale, now);
+}
+
+/**
  * Время суток в едином формате панели — ЧЧ:ММ:СС.
  *
  * @param value момент времени: ISO-строка, миллисекунды эпохи или `Date`.
@@ -158,7 +200,8 @@ export function formatRelative(
 }
 
 type DateTimeBaseProps = {
-  value: string | number | Date;
+  /** Пустое значение (`null`, `undefined`, `''`) показывается как `fallback`. */
+  value: string | number | Date | null | undefined;
   /** Локаль форматирования; по умолчанию — единственная локаль панели. */
   locale?: string;
   /** Точка отсчёта для относительного режима; по умолчанию `Date.now()`. */
@@ -180,8 +223,8 @@ type DateTimeModeProps =
 export type DateTimeProps = DateTimeBaseProps & DateTimeModeProps;
 
 /**
- * Момент времени в разметке: `<time>` с машинночитаемым `dateTime` и
- * абсолютным значением во всплывающей подсказке при любом режиме.
+ * Момент времени в разметке: `<time>` с машинночитаемым `dateTime`, коротким «22.11 15:44»
+ * на экране и полным абсолютным значением во всплывающей подсказке при любом режиме.
  *
  * Относительное время отвечает «давно ли», абсолютное в подсказке — «когда именно».
  */
@@ -196,12 +239,14 @@ export function DateTime(props: DateTimeProps) {
     className,
   } = props;
 
-  const date = toDate(value);
+  const date = value === null || value === undefined || value === '' ? null : toDate(value);
   // `<time>` без корректного `dateTime` хуже его отсутствия: машина прочтёт
   // мусор как дату. Невалидное значение остаётся обычным текстом.
   if (date === null) return <span className={className}>{fallback}</span>;
 
   const absolute = absoluteFor(date, locale);
+  // На экране — короткое «22.11 15:44», полное значение с секундами и UTC — в подсказке.
+  const short = shortFor(date, locale, now);
   // §1.2: в подсказке полное значение с UTC — как у `LocalTime`. Если пояс
   // зрителя и есть UTC, второй раз то же время не повторяем.
   const utc = absoluteFor(date, locale, 'UTC');
@@ -222,10 +267,10 @@ export function DateTime(props: DateTimeProps) {
     >
       {mode === 'clock'
         ? cachedFormatter(clockFormatters, locale, CLOCK_OPTIONS).format(date)
-        : (relative ?? absolute)}
+        : (relative ?? short)}
       {/* Пробел настоящим текстом, а не отступом: без него скопированная
           строка и синтезированная речь слипаются в «ч:222.08.2026». */}
-      {mode === 'both' && relative !== null && <span className="text-ink-3"> {absolute}</span>}
+      {mode === 'both' && relative !== null && <span className="text-ink-3"> {short}</span>}
     </time>
   );
 }

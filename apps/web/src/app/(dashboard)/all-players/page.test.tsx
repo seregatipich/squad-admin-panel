@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAbsolute } from '@/components/ui';
+import { formatShort } from '@/components/ui';
 
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
@@ -178,14 +178,14 @@ describe('PlayersPage', () => {
   });
 
   /*
-  // Ожидание строится через `formatAbsolute`, а не `toLocaleString()`: второй дал бы американский
+  // Ожидание строится через `formatShort`, а не `toLocaleString()`: второй дал бы американский
   // формат в русской панели.
    */
   it('renders the first_seen_at value in every body row, in the panel format', async () => {
     await renderPage();
     for (const iso of [FIRST_SEEN_A, FIRST_SEEN_B, FIRST_SEEN_C]) {
-      const expected = formatAbsolute(iso, 'ru-RU') as string;
-      expect(expected).toMatch(/^\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}:\d{2}$/);
+      const expected = formatShort(iso, 'ru-RU') as string;
+      expect(expected).toMatch(/^\d{2}\.\d{2}(\.\d{4})? \d{2}:\d{2}$/);
       expect(screen.getByText(expected)).toBeInTheDocument();
     }
   });

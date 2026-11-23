@@ -6,6 +6,7 @@ import {
   formatAbsolute,
   formatClock,
   formatRelative,
+  formatShort,
   type RelativeLabels,
 } from './DateTime';
 
@@ -15,6 +16,8 @@ afterEach(cleanup);
 // строка одинакова в любом часовом поясе, где запускается набор.
 const MOMENT = new Date(2026, 7, 22, 15, 23, 45);
 const MOMENT_TEXT = '22.08.2026, 15:23:45';
+/** Короткий формат списков (§1.2) для того же года. */
+const SHORT_TEXT = '22.08 15:23';
 
 const LABELS: RelativeLabels = {
   justNow: 'только что',
@@ -116,14 +119,27 @@ describe('formatRelative', () => {
   });
 });
 
+describe('formatShort', () => {
+  it('prints «ДД.ММ ЧЧ:ММ» within the current year and adds the year otherwise', () => {
+    expect(formatShort(MOMENT, 'ru', MOMENT.getTime())).toBe(SHORT_TEXT);
+    expect(formatShort(MOMENT, 'ru', new Date(2027, 0, 1).getTime())).toBe('22.08.2026 15:23');
+    expect(formatShort(new Date(2026, 7, 22, 0, 5), 'ru', MOMENT.getTime())).toBe('22.08 00:05');
+  });
+
+  it('returns null for an unparsable value', () => {
+    expect(formatShort('не дата')).toBeNull();
+  });
+});
+
 describe('DateTime', () => {
   it('renders a <time> carrying the machine-readable instant and the absolute title', () => {
-    const { container } = render(<DateTime value={MOMENT} locale="ru" />);
+    const { container } = render(<DateTime value={MOMENT} locale="ru" now={MOMENT.getTime()} />);
     const element = timeElement(container);
 
     expect(element).toHaveAttribute('dateTime', MOMENT.toISOString());
     expect(element.getAttribute('title')).toMatch(new RegExp(`^${MOMENT_TEXT}.* UTC$`));
-    expect(element).toHaveTextContent(MOMENT_TEXT);
+    expect(element).toHaveTextContent(SHORT_TEXT);
+    expect(element).not.toHaveTextContent(MOMENT_TEXT);
   });
 
   it('shows only the relative text in relative mode, keeping the absolute in the title', () => {
@@ -156,10 +172,10 @@ describe('DateTime', () => {
     const element = timeElement(container);
 
     expect(element).toHaveTextContent('ч:2');
-    expect(element).toHaveTextContent(MOMENT_TEXT);
+    expect(element).toHaveTextContent(SHORT_TEXT);
     // Разделены настоящим пробелом, а не отступом: иначе скопированная строка
-    // и синтезированная речь слипаются в «ч:222.08.2026».
-    expect(element.textContent).toBe(`ч:2 ${MOMENT_TEXT}`);
+    // и синтезированная речь слипаются в «ч:222.08».
+    expect(element.textContent).toBe(`ч:2 ${SHORT_TEXT}`);
   });
 
   it('falls back to Date.now() when no reference point is given', () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { formatShort } from '@/components/ui/DateTime';
 import {
   dateInputToIso,
   formatBytes,
@@ -140,17 +141,10 @@ describe('formatDateTimeRu', () => {
     expect(formatDateTimeRu('not-a-date', 'not-a-date')).toBe('not-a-date');
   });
 
-  it('formats a valid timestamp as ru-RU day, month, year, hour and minute', () => {
+  it('formats a valid timestamp in the short list format «ДД.ММ ЧЧ:ММ» (§1.2)', () => {
     const iso = '2026-07-09T10:05:00.000Z';
-    expect(formatDateTimeRu(iso)).toBe(
-      new Date(iso).toLocaleString('ru-RU', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    );
+    expect(formatDateTimeRu(iso)).toBe(formatShort(iso));
+    expect(formatDateTimeRu(iso)).toMatch(/^\d{2}\.\d{2}(\.\d{4})? \d{2}:\d{2}$/);
   });
 
   it('appends the seconds when asked', () => {
@@ -176,9 +170,9 @@ describe('formatDateOrDash', () => {
     expect(formatDateOrDash(undefined, 'никогда')).toBe('никогда');
   });
 
-  it('formats a valid timestamp down to the second, in the viewer zone', () => {
+  it('formats a valid timestamp in the short list format, in the viewer zone', () => {
     const iso = '2026-07-09T10:05:07.000Z';
-    expect(formatDateOrDash(iso)).toBe(new Date(iso).toLocaleString('ru-RU'));
+    expect(formatDateOrDash(iso)).toBe(formatShort(iso));
   });
 });
 
