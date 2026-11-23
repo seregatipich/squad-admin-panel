@@ -10,6 +10,7 @@ import {
   EmptyState,
   InlineBanner,
   Pagination,
+  PlusIcon,
   SearchField,
   Skeleton,
   Toolbar,
@@ -307,6 +308,7 @@ export default function RosterPanel({
               </DownloadLink>
               {caps.canAdd ? (
                 <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}>
+                  <PlusIcon />
                   Добавить участника
                 </Button>
               ) : null}

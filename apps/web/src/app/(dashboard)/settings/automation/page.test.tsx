@@ -72,9 +72,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Создание — в диалоге «Новое правило» (§2.G): открыть его перед заполнением формы. */
+/** Создание — кнопкой «+ Создать правило» в диалоге «Новое правило» (§2.G): открыть его перед заполнением формы. */
 async function openCreateForm() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Новое правило' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Создать правило' }));
 }
 
 describe('AutomationPage', () => {
