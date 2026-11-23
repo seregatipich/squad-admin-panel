@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   CardHeader,
+  Code,
   DateTime,
   EmptyState,
   InlineBanner,
@@ -99,10 +100,13 @@ export default function BackupPage() {
     <>
       <PageHeader
         title="Бэкапы"
-        subtitle={
-          <span title="Резервные копии Postgres и Redis снимаются восстановимыми логическими дампами (pg_dump + RDB) и хранятся в зашифрованном restic-репозитории.">
-            Ежедневный снимок базы панели. Восстановление — из выбранного снимка.
-          </span>
+        subtitle="Ежедневный снимок базы панели."
+        subtitleDetails={
+          <>
+            Восстановление — из выбранного снимка. Резервные копии Postgres и Redis снимаются
+            восстановимыми логическими дампами (<Code>pg_dump</Code> и RDB) и хранятся в
+            зашифрованном репозитории <Code>restic</Code>.
+          </>
         }
         actions={
           <BackupTriggerButton
