@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import MarkTypesPage from './page';
 
@@ -31,6 +31,12 @@ function mockFetch(opts: { permissions?: string[]; types?: unknown[] } = {}) {
   });
 }
 
+/** Создание — в листе «Новый тип метки» (§2.G): открыть его и вернуть сам лист. */
+async function openCreateSheet() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Создать тип' }));
+  return screen.findByRole('dialog');
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -43,16 +49,19 @@ describe('MarkTypesPage', () => {
   });
 
   it(
-    'renders the taxonomy table and the create form for an editor',
+    'renders the taxonomy table first and opens creation in a sheet for an editor',
     async () => {
       vi.stubGlobal('fetch', mockFetch());
       render(<MarkTypesPage />);
       expect(await screen.findByRole('heading', { name: 'Типы меток' })).toBeInTheDocument();
       expect(await screen.findByText('ghost_peek')).toBeInTheDocument();
       expect(screen.getByRole('columnheader', { name: 'Идентификатор' })).toBeInTheDocument();
-      expect(screen.getByLabelText('Идентификатор (лат.)')).toBeInTheDocument();
-      // Изменение и (де)активация — в меню «⋯» строки (ревью B4).
+      // Формы над списком больше нет (§1 п.5): поля появляются только в листе.
+      expect(screen.queryByLabelText('Идентификатор (лат.)')).toBeNull();
+      // Изменение — в меню «⋯» строки (ревью B4).
       expect(screen.getByRole('button', { name: 'Действия: ghost_peek' })).toBeInTheDocument();
+      const sheet = await openCreateSheet();
+      expect(within(sheet).getByLabelText('Идентификатор (лат.)')).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -76,6 +85,7 @@ describe('MarkTypesPage', () => {
       render(<MarkTypesPage />);
       expect(await screen.findByText('Типов пока нет')).toBeInTheDocument();
       expect(screen.queryByLabelText('Идентификатор (лат.)')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Создать тип' })).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );
@@ -125,9 +135,10 @@ describe('MarkTypesPage', () => {
         vi.stubGlobal('fetch', mockEditableFetch({}));
         render(<MarkTypesPage />);
         await screen.findByText('ghost_peek');
-        fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }));
+        const sheet = await openCreateSheet();
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Создать тип' }));
 
-        expect(await screen.findByText(/Идентификатор: 2–40 символов/)).toBeInTheDocument();
+        expect(await within(sheet).findByText(/Идентификатор: 2–40 символов/)).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Повторить' })).toBeNull();
         expect(screen.queryByText('Не удалось выполнить запрос')).toBeNull();
       },
@@ -143,12 +154,17 @@ describe('MarkTypesPage', () => {
         );
         render(<MarkTypesPage />);
         await screen.findByText('ghost_peek');
-        fireEvent.change(screen.getByLabelText('Идентификатор (лат.)'), {
+        const sheet = await openCreateSheet();
+        fireEvent.change(within(sheet).getByLabelText('Идентификатор (лат.)'), {
           target: { value: 'new_type' },
         });
-        fireEvent.change(screen.getByLabelText('Название (EN)'), { target: { value: 'New' } });
-        fireEvent.change(screen.getByLabelText('Название (RU)'), { target: { value: 'Новый' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }));
+        fireEvent.change(within(sheet).getByLabelText('Название (EN)'), {
+          target: { value: 'New' },
+        });
+        fireEvent.change(within(sheet).getByLabelText('Название (RU)'), {
+          target: { value: 'Новый' },
+        });
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Создать тип' }));
 
         // The status code is set apart from the reason (design spec §1.6).
         expect(await screen.findByText('Запрос не выполнен.')).toBeInTheDocument();
@@ -169,12 +185,17 @@ describe('MarkTypesPage', () => {
         );
         render(<MarkTypesPage />);
         await screen.findByText('ghost_peek');
-        fireEvent.change(screen.getByLabelText('Идентификатор (лат.)'), {
+        const sheet = await openCreateSheet();
+        fireEvent.change(within(sheet).getByLabelText('Идентификатор (лат.)'), {
           target: { value: 'new_type' },
         });
-        fireEvent.change(screen.getByLabelText('Название (EN)'), { target: { value: 'New' } });
-        fireEvent.change(screen.getByLabelText('Название (RU)'), { target: { value: 'Новый' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Создать тип' }));
+        fireEvent.change(within(sheet).getByLabelText('Название (EN)'), {
+          target: { value: 'New' },
+        });
+        fireEvent.change(within(sheet).getByLabelText('Название (RU)'), {
+          target: { value: 'Новый' },
+        });
+        fireEvent.click(within(sheet).getByRole('button', { name: 'Создать тип' }));
 
         expect(
           await screen.findByText(/Тип метки создан.*Список не удалось обновить/),

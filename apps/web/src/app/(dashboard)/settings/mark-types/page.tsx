@@ -8,12 +8,11 @@ import {
 } from '@squad/shared-config/mark-types';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { MarkTypeIcon as MarkIconGlyph } from '@/components/MarkTypeIcon';
-import { RowActions } from '@/components/templates';
+import { EntitySheet, RowActions } from '@/components/templates';
 import {
   Badge,
   Button,
   Card,
-  CardBody,
   CardHeader,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -22,6 +21,7 @@ import {
   IconButton,
   InlineBanner,
   PageHeader,
+  PlusIcon,
   Select,
   SkeletonTable,
   Table,
@@ -91,6 +91,8 @@ export default function MarkTypesPage() {
     retryable?: boolean;
   } | null>(null);
   const [draft, setDraft] = useState<DraftForm>(EMPTY_DRAFT);
+  // §1 п.5, §2.G: список первым, создание — в листе «Новый тип метки» (как в оповещениях).
+  const [createOpen, setCreateOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState<Omit<DraftForm, 'slug'>>({
     label_en: '',
@@ -137,8 +139,12 @@ export default function MarkTypesPage() {
     }
   }
 
-  async function createType(e: React.SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  function openCreate() {
+    setMsg(null);
+    setCreateOpen(true);
+  }
+
+  async function createType() {
     if (!isValidSlug(draft.slug)) {
       setMsg({
         kind: 'invalid',
@@ -172,6 +178,7 @@ export default function MarkTypesPage() {
         throw e;
       }
       setDraft(EMPTY_DRAFT);
+      setCreateOpen(false);
       await reloadAfterMutation('Тип метки создан и уже доступен в модалке установки.');
     } catch (err) {
       setMsg({ kind: 'err', text: requestFailureText(err) });
@@ -292,9 +299,17 @@ export default function MarkTypesPage() {
       <PageHeader
         title="Типы меток"
         subtitle="Справочник причин для меток подозрения. Порядок задаёт очерёдность в модалке установки. Деактивированный тип исчезает из модалки, но остаётся в истории игроков и фильтрах вотчлиста."
+        actions={
+          canEdit && !loading ? (
+            <Button variant="primary" onClick={openCreate}>
+              <PlusIcon />
+              Создать тип
+            </Button>
+          ) : undefined
+        }
       />
 
-      {msg?.kind === 'ok' ? (
+      {msg?.kind === 'ok' && !createOpen ? (
         <InlineBanner
           tone="good"
           title={msg.text}
@@ -302,7 +317,7 @@ export default function MarkTypesPage() {
           dismissLabel="Скрыть сообщение"
         />
       ) : null}
-      {msg?.kind === 'invalid' ? (
+      {msg?.kind === 'invalid' && !createOpen ? (
         <InlineBanner
           tone="warn"
           title={msg.text}
@@ -310,7 +325,7 @@ export default function MarkTypesPage() {
           dismissLabel="Скрыть сообщение"
         />
       ) : null}
-      {msg?.kind === 'err' ? (
+      {msg?.kind === 'err' && !createOpen ? (
         <InlineBanner
           tone="crit"
           title="Не удалось выполнить запрос"
@@ -323,77 +338,6 @@ export default function MarkTypesPage() {
             ) : undefined
           }
         />
-      ) : null}
-
-      {canEdit && !loading ? (
-        <Card padding="none">
-          <CardHeader title="Новый тип" />
-          <CardBody>
-            <form onSubmit={createType} className="grid grid-cols-1 gap-3 sm:grid-cols-6">
-              <FieldRow label="Идентификатор (лат.)" htmlFor={slugId} className="sm:col-span-2">
-                <TextInput
-                  id={slugId}
-                  type="text"
-                  value={draft.slug}
-                  onChange={(e) => setDraft((d) => ({ ...d, slug: e.target.value }))}
-                  maxLength={40}
-                  placeholder="ghost_peek"
-                />
-              </FieldRow>
-              <FieldRow label="Название (EN)" htmlFor={`${slugId}-en`} className="sm:col-span-2">
-                <TextInput
-                  id={`${slugId}-en`}
-                  type="text"
-                  value={draft.label_en}
-                  onChange={(e) => setDraft((d) => ({ ...d, label_en: e.target.value }))}
-                  maxLength={64}
-                />
-              </FieldRow>
-              <FieldRow label="Название (RU)" htmlFor={`${slugId}-ru`} className="sm:col-span-2">
-                <TextInput
-                  id={`${slugId}-ru`}
-                  type="text"
-                  value={draft.label_ru}
-                  onChange={(e) => setDraft((d) => ({ ...d, label_ru: e.target.value }))}
-                  maxLength={64}
-                />
-              </FieldRow>
-              <FieldRow label="Иконка" htmlFor={`${slugId}-icon`} className="sm:col-span-2">
-                <Select
-                  id={`${slugId}-icon`}
-                  value={draft.icon}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, icon: e.target.value as MarkTypeIcon }))
-                  }
-                >
-                  {MARK_TYPE_ICONS.map((icon) => (
-                    <option key={icon} value={icon}>
-                      {markIconLabel(icon)}
-                    </option>
-                  ))}
-                </Select>
-              </FieldRow>
-              <FieldRow label="Тяжесть" htmlFor={`${slugId}-sev`} className="sm:col-span-2">
-                <Select
-                  id={`${slugId}-sev`}
-                  value={draft.severity}
-                  onChange={(e) => setDraft((d) => ({ ...d, severity: Number(e.target.value) }))}
-                >
-                  {SEVERITY_OPTIONS.map((severity) => (
-                    <option key={severity} value={severity}>
-                      {severity} — {severityLabel(severity)}
-                    </option>
-                  ))}
-                </Select>
-              </FieldRow>
-              <div className="flex items-end sm:col-span-2">
-                <Button type="submit" variant="primary" loading={busy}>
-                  Создать тип
-                </Button>
-              </div>
-            </form>
-          </CardBody>
-        </Card>
       ) : null}
 
       <Card padding="none">
@@ -414,6 +358,14 @@ export default function MarkTypesPage() {
           <EmptyState
             title="Типов пока нет"
             description="Заведите первый тип метки — он сразу появится в модалке установки метки."
+            action={
+              canEdit ? (
+                <Button variant="primary" onClick={openCreate}>
+                  <PlusIcon />
+                  Создать тип
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           <Table ariaLabel="Типы меток">
@@ -623,6 +575,92 @@ export default function MarkTypesPage() {
           </Table>
         )}
       </Card>
+
+      {canEdit ? (
+        <EntitySheet
+          open={createOpen}
+          onOpenChange={(open) => {
+            if (!open && !busy) setCreateOpen(false);
+          }}
+          title="Новый тип метки"
+          description="Появится в модалке установки метки последним в списке."
+          submitLabel="Создать тип"
+          cancelLabel="Отмена"
+          onSubmit={() => void createType()}
+          submitting={busy}
+        >
+          {createOpen ? (
+            <div className="space-y-4">
+              {msg?.kind === 'invalid' ? <InlineBanner tone="warn" title={msg.text} /> : null}
+              {msg?.kind === 'err' ? (
+                <InlineBanner
+                  tone="crit"
+                  title="Не удалось выполнить запрос"
+                  description={msg.text}
+                />
+              ) : null}
+              <div className="grid grid-cols-1 gap-4">
+                <FieldRow label="Идентификатор (лат.)" htmlFor={slugId}>
+                  <TextInput
+                    id={slugId}
+                    type="text"
+                    value={draft.slug}
+                    onChange={(e) => setDraft((d) => ({ ...d, slug: e.target.value }))}
+                    maxLength={40}
+                    placeholder="ghost_peek"
+                  />
+                </FieldRow>
+                <FieldRow label="Название (EN)" htmlFor={`${slugId}-en`}>
+                  <TextInput
+                    id={`${slugId}-en`}
+                    type="text"
+                    value={draft.label_en}
+                    onChange={(e) => setDraft((d) => ({ ...d, label_en: e.target.value }))}
+                    maxLength={64}
+                  />
+                </FieldRow>
+                <FieldRow label="Название (RU)" htmlFor={`${slugId}-ru`}>
+                  <TextInput
+                    id={`${slugId}-ru`}
+                    type="text"
+                    value={draft.label_ru}
+                    onChange={(e) => setDraft((d) => ({ ...d, label_ru: e.target.value }))}
+                    maxLength={64}
+                  />
+                </FieldRow>
+                <FieldRow label="Иконка" htmlFor={`${slugId}-icon`}>
+                  <Select
+                    id={`${slugId}-icon`}
+                    value={draft.icon}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, icon: e.target.value as MarkTypeIcon }))
+                    }
+                  >
+                    {MARK_TYPE_ICONS.map((icon) => (
+                      <option key={icon} value={icon}>
+                        {markIconLabel(icon)}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+                <FieldRow label="Тяжесть" htmlFor={`${slugId}-sev`}>
+                  <Select
+                    id={`${slugId}-sev`}
+                    value={draft.severity}
+                    onChange={(e) => setDraft((d) => ({ ...d, severity: Number(e.target.value) }))}
+                  >
+                    {SEVERITY_OPTIONS.map((severity) => (
+                      <option key={severity} value={severity}>
+                        {severity} — {severityLabel(severity)}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+              </div>
+            </div>
+          ) : null}
+        </EntitySheet>
+      ) : null}
     </>
   );
 }
