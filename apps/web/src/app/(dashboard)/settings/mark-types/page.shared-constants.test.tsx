@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@squad/shared-config/mark-types', async (importOriginal) => {
@@ -41,6 +41,10 @@ describe('MarkTypesPage shared constants (#718)', () => {
     async () => {
       vi.stubGlobal('fetch', mockFetch());
       render(<MarkTypesPage />);
+      // Поля создания живут в листе «Новый тип метки» (§2.G).
+      // Пустой список: «Создать тип» есть и в шапке, и в пустом состоянии.
+      const [create] = await screen.findAllByRole('button', { name: 'Создать тип' });
+      fireEvent.click(create as HTMLElement);
       await screen.findByLabelText('Идентификатор (лат.)');
 
       const icons = within(screen.getByLabelText('Иконка')).getAllByRole('option');
