@@ -12,6 +12,7 @@ import {
   InlineBanner,
   PageContainer,
   PageHeader,
+  PlusIcon,
   SearchField,
   SegmentedControl,
   Select,
@@ -254,7 +255,8 @@ export default function ChatFlagsPage() {
         actions={
           canEdit && !loading ? (
             <Button variant="primary" onClick={startCreate}>
-              + Новое правило
+              <PlusIcon />
+              Создать правило
             </Button>
           ) : undefined
         }
@@ -314,7 +316,8 @@ export default function ChatFlagsPage() {
             action={
               canEdit ? (
                 <Button variant="primary" onClick={startCreate}>
-                  + Новое правило
+                  <PlusIcon />
+                  Создать правило
                 </Button>
               ) : null
             }

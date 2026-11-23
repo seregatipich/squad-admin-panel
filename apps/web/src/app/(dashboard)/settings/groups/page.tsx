@@ -26,6 +26,7 @@ import {
   IconButton,
   InlineBanner,
   PageHeader,
+  PlusIcon,
   Select,
   Skeleton,
   Switch,
@@ -371,6 +372,7 @@ export default function GroupsPage() {
                 ))}
               </Select>
               <Button variant="primary" loading={creating} onClick={() => void createRole()}>
+                <PlusIcon />
                 Создать роль
               </Button>
             </>

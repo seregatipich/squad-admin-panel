@@ -22,6 +22,7 @@ import {
   PageContainer,
   PageHeader,
   Pagination,
+  PlusIcon,
   SearchField,
   Select,
   SkeletonTable,
@@ -141,7 +142,8 @@ export default function BannedNamesPage() {
 
   const createButton = canMutate ? (
     <Button variant="primary" onClick={openCreate}>
-      Добавить правило
+      <PlusIcon />
+      Создать правило
     </Button>
   ) : null;
 

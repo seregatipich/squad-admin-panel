@@ -227,7 +227,7 @@ export const ServerCards = memo(function ServerCards({
             ) : null}
             <ButtonLink href="/servers/new" size="sm">
               <PlusIcon />
-              Создать
+              Добавить сервер
             </ButtonLink>
             <ButtonLink href="/servers" variant="plain" size="sm">
               Все серверы

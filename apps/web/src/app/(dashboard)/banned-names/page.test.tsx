@@ -343,7 +343,7 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    expect(screen.queryByRole('button', { name: 'Добавить правило' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Создать правило' })).toBeNull();
     expect(await queryRowAction('Изменить')).toBeNull();
     expect(await queryRowAction('Удалить')).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Действия' })).toBeNull();
@@ -355,7 +355,7 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     await screen.findByText('AdolfHitler');
 
     expect(await queryRowAction('Удалить')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: 'Добавить правило' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Создать правило' })).toBeNull();
     expect(await queryRowAction('Изменить')).toBeNull();
   });
 
@@ -364,7 +364,7 @@ describe('BannedNamesPage buttons follow the permission flags', () => {
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    expect(screen.getByRole('button', { name: 'Добавить правило' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать правило' })).toBeInTheDocument();
     expect(await queryRowAction('Изменить')).not.toBeNull();
     expect(await queryRowAction('Удалить')).toBeNull();
   });
