@@ -33,18 +33,18 @@
   },
   "dependencies": {
     "@squad/shared-config": "workspace:*",
-    "drizzle-orm": "^0.45.3",
-    "maxmind": "^5.0.7",
+    "drizzle-orm": "^0.45.4",
+    "maxmind": "^5.1.0",
     "postgres": "^3.4.5",
-    "uuid": "^14.0.2",
-    "zod": "^4.6.5"
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@squad/shared-types": "workspace:*",
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.7",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.1"
   }
 }

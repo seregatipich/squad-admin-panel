@@ -21,20 +21,20 @@
     "@squad/shared-types": "workspace:*",
     "@squad/steam-api": "workspace:*",
     "@squad/worker-kit": "workspace:*",
-    "drizzle-orm": "^0.45.3",
-    "ioredis": "^6.0.0",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^6.1.0",
     "pino": "^10.4.0",
     "postgres": "^3.4.5",
     "ssh2": "1.17.0",
-    "undici": "^8.11.2",
-    "uuid": "^14.0.2",
-    "zod": "^4.6.5"
+    "undici": "^8.13.1",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.7",
     "@types/ssh2": "1.15.6",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.1"
   }
 }
