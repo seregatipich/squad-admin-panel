@@ -4,5 +4,5 @@ go 1.26.9
 
 require (
 	github.com/coreos/go-systemd/v22 v22.7.0
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.50.0
 )
