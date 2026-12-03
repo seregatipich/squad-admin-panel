@@ -63,7 +63,7 @@ describe('PlayerActionCard — метки', () => {
     clear_reason: 'ошибка',
   });
   const marksRoute = (items: PlayerMark[]): [string, Route] => [
-    'marks?include_cleared=true',
+    'marks?all=true',
     () => json({ items }),
   ];
 
@@ -139,7 +139,7 @@ describe('PlayerActionCard — метки', () => {
 
     const deletion = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
     expect(String(deletion?.[0])).toBe(`/api/v1/players/${PLAYER_ID}/marks/m1`);
-    expect(JSON.parse(String(deletion?.[1]?.body))).toEqual({ clear_reason: 'прощён' });
+    expect(JSON.parse(String(deletion?.[1]?.body))).toEqual({ reason: 'прощён' });
     await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
   });
 
@@ -153,6 +153,7 @@ describe('PlayerActionCard — метки', () => {
 
     fireEvent.click(within(panel).getAllByRole('button', { name: 'Снять' })[0] as HTMLElement);
     const dialog = screen.getByLabelText('Причина снятия').closest('dialog') as HTMLElement;
+    fireEvent.change(screen.getByLabelText('Причина снятия'), { target: { value: 'ошибка' } });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Снять метку' }));
     });
@@ -170,6 +171,7 @@ describe('PlayerActionCard — метки', () => {
 
     fireEvent.click(within(panel).getAllByRole('button', { name: 'Снять' })[0] as HTMLElement);
     const dialog = screen.getByLabelText('Причина снятия').closest('dialog') as HTMLElement;
+    fireEvent.change(screen.getByLabelText('Причина снятия'), { target: { value: 'ошибка' } });
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Снять метку' }));
     });

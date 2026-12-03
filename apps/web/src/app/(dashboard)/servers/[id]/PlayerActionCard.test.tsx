@@ -663,7 +663,7 @@ describe('PlayerActionCard — метки', () => {
   });
 
   it('сбой загрузки меток не подменяется «Активных меток нет»', async () => {
-    stubCardApi([['/marks?include_cleared=true', () => json({ error: 'boom' }, 500)]]);
+    stubCardApi([['/marks?all=true', () => json({ error: 'boom' }, 500)]]);
     await renderCard();
     await openMarks();
     expect(await screen.findByText('Не удалось загрузить метки')).toBeInTheDocument();
