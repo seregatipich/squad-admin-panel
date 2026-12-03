@@ -24,30 +24,24 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 /** One events-list answer; `nextCursor` null on the last page. */
 const pageOf = (items: unknown[], nextCursor: string | null = null) =>
-  json({ items, next_cursor: nextCursor, limit: 50 });
+  json({ items, next_cursor: nextCursor });
 
 /**
- * `fetch` mock serving the count (`count`, or a ready `Response`) and the
- * servers with fixed answers, and handing every other `/api/v1/events…`
- * request to `list`.
+ * `fetch` mock serving the servers with a fixed answer and handing every
+ * `/api/v1/events…` request to `list`.
  */
-function eventsFetch(
-  list: (url: string) => Response | Promise<Response>,
-  count: unknown = { total: 1 },
-) {
+function eventsFetch(list: (url: string) => Response | Promise<Response>) {
   return vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input.toString();
-    if (url.startsWith('/api/v1/events/count')) {
-      return Promise.resolve(count instanceof Response ? count : json(count));
-    }
     if (url.startsWith('/api/v1/events')) return Promise.resolve(list(url));
-    if (url.startsWith('/api/v1/servers')) return Promise.resolve(json({ items: [] }));
+    if (url.startsWith('/api/v1/servers'))
+      return Promise.resolve(json({ items: [], next_cursor: null }));
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
 }
 
 function mockFetch() {
-  return eventsFetch(() => pageOf([]), { total: 0 });
+  return eventsFetch(() => pageOf([]));
 }
 
 afterEach(() => {
@@ -59,45 +53,11 @@ afterEach(() => {
   mockSearchParams = new URLSearchParams();
 });
 
-describe('EventsBrowser — BANNAME-3 rule filter chip', () => {
-  it('shows no rule chip without a ?rule param', async () => {
-    vi.stubGlobal('fetch', mockFetch());
-    render(<EventsBrowser />);
-    await screen.findByRole('link', { name: 'Экспорт CSV' });
-    expect(screen.queryByText(/правило:/i)).not.toBeInTheDocument();
-  });
-
-  it('shows a removable «Правило: …» chip when ?rule is set, and clears it on click', async () => {
-    mockSearchParams = new URLSearchParams('rule=22222222-2222-2222-2222-222222222222');
-    vi.stubGlobal('fetch', mockFetch());
-    render(<EventsBrowser />);
-    const chip = await screen.findByText(/правило: 22222222/i);
-    expect(chip).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /убрать фильтр по правилу/i }));
-    expect(replaceMock).toHaveBeenCalledWith(expect.not.stringContaining('rule='));
-  });
-
-  it('sends ruleId on the events list/count requests when ?rule is set', async () => {
-    mockSearchParams = new URLSearchParams('rule=33333333-3333-4333-8333-333333333333');
-    const fetchMock = mockFetch();
-    vi.stubGlobal('fetch', fetchMock);
-    render(<EventsBrowser />);
-    await screen.findByRole('link', { name: 'Экспорт CSV' });
-    const calledUrls = fetchMock.mock.calls.map(([input]) =>
-      typeof input === 'string' ? input : String(input),
-    );
-    expect(
-      calledUrls.some((url) => url.includes('ruleId=33333333-3333-4333-8333-333333333333')),
-    ).toBe(true);
-  });
-});
-
 describe('EventsBrowser — заголовки', () => {
   it('не рендерит собственный <h1>: на верхнем уровне его даёт страница', async () => {
     vi.stubGlobal('fetch', mockFetch());
     render(<EventsBrowser />);
-    await screen.findByRole('link', { name: 'Экспорт CSV' });
+    await screen.findByText('За последние 24 часа событий нет');
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
 
@@ -111,19 +71,35 @@ describe('EventsBrowser — заголовки', () => {
   });
 });
 
-function eventItem(id: string, kind = 'player.connected', serverId = 'srv-1') {
+/** `EventRecord` with a numeric `id` from the label: «evt00002» → 2, «evtnew51» → 5051, «evtold02» → 6002, «pg01-00» → 70100. */
+function eventItem(id: string, eventType = 'PLAYER_CONNECTED', serverId = 'srv-1') {
   return {
-    event_id: id,
     server_id: serverId,
-    server_name: 'Server',
-    server_slug: 'server',
-    occurred_at: '2026-09-25T10:00:00.000Z',
-    kind,
-    version: 1,
-    actor_kind: 'system',
-    actor_id: null,
-    actor_nickname: null,
-    correlation_id: null,
+    id:
+      (id.startsWith('evtnew')
+        ? 5000
+        : id.startsWith('evtold')
+          ? 6000
+          : id.startsWith('pg')
+            ? 70000
+            : 0) + Number(id.replace(/\D/g, '')),
+    event_at: '2026-09-25T10:00:00.000123Z',
+    event_type: eventType,
+    match_id: null,
+    payload: {
+      data: {},
+      ctx: {
+        match_id: null,
+        steam_id: null,
+        eos_id: null,
+        team_id: null,
+        squad_id: null,
+        participants: [],
+        teamkill: null,
+        by: null,
+        backfill: false,
+      },
+    },
   };
 }
 
@@ -148,20 +124,18 @@ describe('EventsBrowser — живая лента', () => {
     ]);
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
-    expect(screen.queryByTitle('ID события evt00002')).not.toBeInTheDocument();
+    await screen.findByTitle('ID события 1');
+    expect(screen.queryByTitle('ID события 2')).not.toBeInTheDocument();
 
     await act(async () => {
       liveHandlers.get('server.events.appended')?.({
         type: 'server.events.appended',
         ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['player.connected'] },
+        data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
       });
     });
-    expect(
-      await screen.findByTitle('ID события evt00002', {}, { timeout: 2000 }),
-    ).toBeInTheDocument();
-    expect(screen.getByTitle('ID события evt00001')).toBeInTheDocument();
+    expect(await screen.findByTitle('ID события 2', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(screen.getByTitle('ID события 1')).toBeInTheDocument();
     expect(listCalls(fetchMock)).toBe(2);
   });
 
@@ -178,7 +152,7 @@ describe('EventsBrowser — живая лента', () => {
         liveHandlers.get('server.events.appended')?.({
           type: 'server.events.appended',
           ts: '2026-09-25T10:00:01.000Z',
-          data: { server_id: 'srv-other', kinds: ['player.connected'] },
+          data: { server_id: 'srv-other', kinds: ['PLAYER_CONNECTED'] },
         });
       });
       await act(async () => {
@@ -246,7 +220,7 @@ describe('EventsBrowser — живая лента', () => {
       }),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
+    await screen.findByTitle('ID события 1');
 
     const LIVE_REFRESH_MS = 5000;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
@@ -260,7 +234,7 @@ describe('EventsBrowser — живая лента', () => {
           liveHandlers.get('server.events.appended')?.({
             type: 'server.events.appended',
             ts,
-            data: { server_id: 'srv-1', kinds: ['player.connected'] },
+            data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
           });
         });
 
@@ -280,7 +254,7 @@ describe('EventsBrowser — живая лента', () => {
         resolveFirst?.();
         await Promise.resolve();
       });
-      expect(screen.getByTitle('ID события evt00002')).toBeInTheDocument();
+      expect(screen.getByTitle('ID события 2')).toBeInTheDocument();
       await advance(LIVE_REFRESH_MS + 1);
       expect(call).toBe(3);
 
@@ -292,28 +266,6 @@ describe('EventsBrowser — живая лента', () => {
       vi.useRealTimers();
     }
   });
-
-  it('bumps "Всего" by exactly the number of new events, not double (#555)', async () => {
-    const fetchMock = listFetch([
-      [eventItem('evt00001')],
-      [eventItem('evt00002'), eventItem('evt00001')],
-    ]);
-    vi.stubGlobal('fetch', fetchMock);
-    render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByText('Всего: 1');
-
-    await act(async () => {
-      liveHandlers.get('server.events.appended')?.({
-        type: 'server.events.appended',
-        ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['player.connected'] },
-      });
-    });
-
-    await screen.findByTitle('ID события evt00002');
-    // One event was added on top of the reported count, never doubled by a StrictMode re-invoke.
-    expect(await screen.findByText('Всего: 2')).toBeInTheDocument();
-  });
 });
 
 /*
@@ -324,31 +276,28 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
     let resolveStaleLoadMore: (() => void) | undefined;
     vi.stubGlobal(
       'fetch',
-      eventsFetch(
-        (url) => {
-          if (url.includes('cursor=cursor-1')) {
-            return new Promise<Response>((resolve) => {
-              resolveStaleLoadMore = () => resolve(pageOf([eventItem('evtstale')]));
-            });
-          }
-          if (url.includes('kind=player.disconnected')) {
-            return pageOf([eventItem('evtfltrd', 'player.disconnected')]);
-          }
-          return pageOf([eventItem('evt00001')], 'cursor-1');
-        },
-        { total: 2 },
-      ),
+      eventsFetch((url) => {
+        if (url.includes('cursor=cursor-1')) {
+          return new Promise<Response>((resolve) => {
+            resolveStaleLoadMore = () => resolve(pageOf([eventItem('evt09001')]));
+          });
+        }
+        if (url.includes('types=PLAYER_DISCONNECTED')) {
+          return pageOf([eventItem('evt09002', 'PLAYER_DISCONNECTED')]);
+        }
+        return pageOf([eventItem('evt00001')], 'cursor-1');
+      }),
     );
 
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
+    await screen.findByTitle('ID события 1');
 
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() => expect(resolveStaleLoadMore).toBeDefined());
 
-    mockSearchParams = new URLSearchParams('kinds=player.disconnected');
+    mockSearchParams = new URLSearchParams('kinds=PLAYER_DISCONNECTED');
     rerender(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evtfltrd');
+    await screen.findByTitle('ID события 9002');
 
     // The stale loadMore resolves: it must not be spliced onto the filtered list.
     await act(async () => {
@@ -356,8 +305,8 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
       await Promise.resolve();
     });
 
-    expect(screen.queryByTitle('ID события evtstale')).not.toBeInTheDocument();
-    expect(screen.getByTitle('ID события evtfltrd')).toBeInTheDocument();
+    expect(screen.queryByTitle('ID события 9001')).not.toBeInTheDocument();
+    expect(screen.getByTitle('ID события 9002')).toBeInTheDocument();
   });
 });
 
@@ -383,7 +332,7 @@ describe('EventsBrowser — EVENTS-1336 догонка более одной с�
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
+    await screen.findByTitle('ID события 1');
 
     await act(async () => {
       liveHandlers.get('server.events.appended')?.({
@@ -393,8 +342,8 @@ describe('EventsBrowser — EVENTS-1336 догонка более одной с�
       });
     });
 
-    expect(await screen.findByTitle('ID события evtnew51')).toBeInTheDocument();
-    expect(screen.getByTitle('ID события evt00001')).toBeInTheDocument();
+    expect(await screen.findByTitle('ID события 5051')).toBeInTheDocument();
+    expect(screen.getByTitle('ID события 1')).toBeInTheDocument();
   });
 });
 
@@ -430,7 +379,7 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
       }),
     );
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
+    await screen.findByTitle('ID события 1');
     // The observer is created in a passive effect that may run after the item is in the DOM, so wait for it.
     await waitFor(() => expect(observerCtorCalls).toBe(1));
 
@@ -452,54 +401,6 @@ describe('EventsBrowser — EVENTS-552 без бесконечного авто-
 
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() => expect(loadMoreCalls).toBe(2));
-  });
-});
-
-describe('EventsBrowser — счётчик событий', () => {
-  function countFetch(count: { total: number | null; estimated?: boolean }) {
-    return eventsFetch(() => pageOf([]), count);
-  }
-
-  it('показывает точное число, когда API посчитал события', async () => {
-    vi.stubGlobal('fetch', countFetch({ total: 42, estimated: false }));
-    render(<EventsBrowser />);
-    expect(await screen.findByText('Всего: 42')).toBeInTheDocument();
-  });
-
-  it('показывает «…», когда API не уложился в лимит времени подсчёта (total: null)', async () => {
-    vi.stubGlobal('fetch', countFetch({ total: null, estimated: false }));
-    render(<EventsBrowser />);
-    expect(await screen.findByText('Всего: …')).toBeInTheDocument();
-    expect(screen.queryByText('Всего: 0')).not.toBeInTheDocument();
-  });
-
-  it('помечает оценку планировщика знаком «≈»', async () => {
-    vi.stubGlobal('fetch', countFetch({ total: 12345678, estimated: true }));
-    render(<EventsBrowser />);
-    expect(await screen.findByText('Всего: ≈12345678')).toBeInTheDocument();
-  });
-
-  it('предупреждает, что выгрузка обрежется, когда событий больше лимита API', async () => {
-    vi.stubGlobal('fetch', countFetch({ total: 60_000, estimated: false }));
-    render(<EventsBrowser />);
-    expect(await screen.findByText(/попадут первые 50\s000 событий/)).toBeInTheDocument();
-  });
-
-  it('не предупреждает о выгрузке, пока событий не больше лимита API', async () => {
-    vi.stubGlobal('fetch', countFetch({ total: 50_000, estimated: false }));
-    render(<EventsBrowser />);
-    await screen.findByText('Всего: 50000');
-    expect(screen.queryByText(/попадут первые/)).not.toBeInTheDocument();
-  });
-
-  it('shows an unknown state instead of zero when /events/count fails (#555)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      eventsFetch(() => pageOf([]), new Response('fail', { status: 500 })),
-    );
-    render(<EventsBrowser />);
-    expect(await screen.findByText('Всего: …')).toBeInTheDocument();
-    expect(screen.queryByText('Всего: 0')).not.toBeInTheDocument();
   });
 });
 
@@ -531,7 +432,7 @@ describe('EventsBrowser — ошибка первой страницы', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
-    expect(await screen.findByTitle('ID события evt00001')).toBeInTheDocument();
+    expect(await screen.findByTitle('ID события 1')).toBeInTheDocument();
     expect(listUrls(fetchMock)).toHaveLength(2);
     expect(screen.queryByText('Сервер вернул ошибку (код 500).')).not.toBeInTheDocument();
   });
@@ -539,27 +440,24 @@ describe('EventsBrowser — ошибка первой страницы', () => {
 
 describe('EventsBrowser — смена фильтра во время подгрузки', () => {
   it('сбрасывает курсор и занятость подгрузки: следующая страница идёт с новым курсором', async () => {
-    const fetchMock = eventsFetch(
-      (url) => {
-        if (url.includes('cursor=cursor-1')) return new Promise<Response>(() => {});
-        return url.includes('kind=player.disconnected')
-          ? pageOf([eventItem('evtfltrd', 'player.disconnected')], 'cursor-2')
-          : pageOf([eventItem('evt00001')], 'cursor-1');
-      },
-      { total: 2 },
-    );
+    const fetchMock = eventsFetch((url) => {
+      if (url.includes('cursor=cursor-1')) return new Promise<Response>(() => {});
+      return url.includes('types=PLAYER_DISCONNECTED')
+        ? pageOf([eventItem('evt09002', 'PLAYER_DISCONNECTED')], 'cursor-2')
+        : pageOf([eventItem('evt00001')], 'cursor-1');
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
+    await screen.findByTitle('ID события 1');
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() =>
       expect(listUrls(fetchMock).some((u) => u.includes('cursor=cursor-1'))).toBe(true),
     );
 
-    mockSearchParams = new URLSearchParams('kinds=player.disconnected');
+    mockSearchParams = new URLSearchParams('kinds=PLAYER_DISCONNECTED');
     rerender(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evtfltrd');
+    await screen.findByTitle('ID события 9002');
 
     // The superseded load-more never settles; the new list must not stay locked.
     const button = screen.getByRole('button', { name: 'Показать ещё' });
@@ -568,7 +466,7 @@ describe('EventsBrowser — смена фильтра во время подгр
     await waitFor(() =>
       expect(listUrls(fetchMock).some((u) => u.includes('cursor=cursor-2'))).toBe(true),
     );
-    const afterFilter = listUrls(fetchMock).filter((u) => u.includes('kind=player.disconnected'));
+    const afterFilter = listUrls(fetchMock).filter((u) => u.includes('types=PLAYER_DISCONNECTED'));
     expect(afterFilter[0]).not.toContain('cursor=');
   });
 });
@@ -577,8 +475,8 @@ describe('EventsBrowser — живое обновление и смена фил
   it('не подмешивает строки старого фильтра, если отложенное обновление сработало после смены фильтра', async () => {
     let unfilteredCalls = 0;
     const fetchMock = eventsFetch((url) => {
-      if (url.includes('kind=player.disconnected')) {
-        return pageOf([eventItem('evtfltrd', 'player.disconnected')]);
+      if (url.includes('types=PLAYER_DISCONNECTED')) {
+        return pageOf([eventItem('evt09002', 'PLAYER_DISCONNECTED')]);
       }
       unfilteredCalls += 1;
       return pageOf(
@@ -589,7 +487,7 @@ describe('EventsBrowser — живое обновление и смена фил
     });
     vi.stubGlobal('fetch', fetchMock);
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
+    await screen.findByTitle('ID события 1');
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
@@ -602,7 +500,7 @@ describe('EventsBrowser — живое обновление и смена фил
           liveHandlers.get('server.events.appended')?.({
             type: 'server.events.appended',
             ts: '2026-09-25T10:00:01.000Z',
-            data: { server_id: 'srv-1', kinds: ['player.connected', 'player.disconnected'] },
+            data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED', 'PLAYER_DISCONNECTED'] },
           });
         });
 
@@ -612,15 +510,15 @@ describe('EventsBrowser — живое обновление и смена фил
 
       // A second frame inside the throttle window schedules a refresh ~5 s out.
       await frame();
-      mockSearchParams = new URLSearchParams('kinds=player.disconnected');
+      mockSearchParams = new URLSearchParams('kinds=PLAYER_DISCONNECTED');
       rerender(<EventsBrowser lockedServerId="srv-1" />);
       await advance(1);
-      expect(screen.getByTitle('ID события evtfltrd')).toBeInTheDocument();
+      expect(screen.getByTitle('ID события 9002')).toBeInTheDocument();
 
       await advance(6000);
       expect(unfilteredCalls).toBe(2);
-      expect(screen.queryByTitle('ID события evtold02')).not.toBeInTheDocument();
-      expect(screen.queryByTitle('ID события evtold03')).not.toBeInTheDocument();
+      expect(screen.queryByTitle('ID события 6002')).not.toBeInTheDocument();
+      expect(screen.queryByTitle('ID события 6003')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -644,7 +542,7 @@ describe('EventsBrowser — живое обновление и смена фил
       liveHandlers.get('server.events.appended')?.({
         type: 'server.events.appended',
         ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['player.connected'] },
+        data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
       });
     });
     expect(listCall).toBe(1);
@@ -653,9 +551,7 @@ describe('EventsBrowser — живое обновление и смена фил
       resolveFirst?.();
       await Promise.resolve();
     });
-    expect(
-      await screen.findByTitle('ID события evt00002', {}, { timeout: 2000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByTitle('ID события 2', {}, { timeout: 2000 })).toBeInTheDocument();
     expect(listCall).toBe(2);
   });
 
@@ -675,20 +571,18 @@ describe('EventsBrowser — живое обновление и смена фил
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
+    await screen.findByTitle('ID события 1');
 
     await act(async () => {
       liveHandlers.get('server.events.appended')?.({
         type: 'server.events.appended',
         ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['player.connected'] },
+        data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
       });
     });
-    expect(
-      await screen.findByTitle('ID события pg01-00', {}, { timeout: 3000 }),
-    ).toBeInTheDocument();
+    expect(await screen.findByTitle('ID события 70100', {}, { timeout: 3000 })).toBeInTheDocument();
     // Ten pages were walked without meeting the old head: it is dropped and paging resumes after the last fetched page.
-    expect(screen.queryByTitle('ID события evt00001')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('ID события 1')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
     await waitFor(() =>
       expect(listUrls(fetchMock).some((u) => u.includes('cursor=page-11'))).toBe(true),
@@ -696,19 +590,102 @@ describe('EventsBrowser — живое обновление и смена фил
   }, 20_000);
 });
 
-describe('EventsBrowser — конверт события', () => {
-  it('показывает русское описание ошибки загрузки конверта', async () => {
+describe('EventsBrowser — запись события', () => {
+  it('показывает запись строки без отдельного запроса (GET /events/{id} нет)', async () => {
+    const fetchMock = eventsFetch(() => pageOf([eventItem('evt00001')]));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    await screen.findByTitle('ID события 1');
+    fireEvent.click(screen.getByTitle('Показать событие #1'));
+    expect(await screen.findByText(/"event_type": "PLAYER_CONNECTED"/)).toBeInTheDocument();
+    expect(listUrls(fetchMock)).toHaveLength(1);
+  });
+});
+
+describe('EventsBrowser — запрос garnison-backend', () => {
+  it('без периода не шлёт from/to (бэкенд берёт 24 часа), типы — через запятую, один сервер', async () => {
+    mockSearchParams = new URLSearchParams(
+      'kinds=PLAYER_DIED,player.connected,CHAT_MESSAGE&servers=11111111-1111-4111-8111-111111111111,22222222-2222-4222-8222-222222222222&order=asc&rule=x',
+    );
+    const fetchMock = mockFetch();
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser />);
+    await screen.findByText('Ничего не нашлось');
+    const url = new URL(listUrls(fetchMock)[0] ?? '', 'http://panel.test');
+    expect(url.searchParams.get('types')).toBe('PLAYER_DIED,CHAT_MESSAGE');
+    expect(url.searchParams.get('server_id')).toBe('11111111-1111-4111-8111-111111111111');
+    expect(url.searchParams.has('from')).toBe(false);
+    expect(url.searchParams.has('order')).toBe(false);
+    expect(url.searchParams.get('limit')).toBe('50');
+    expect(screen.queryByRole('link', { name: /Экспорт/ })).not.toBeInTheDocument();
+  });
+
+  it('сводит SteamID64 к players.id через профиль, прежде чем читать журнал', async () => {
+    mockSearchParams = new URLSearchParams('q=76561198000733103');
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/v1/players/76561198000733103')) {
+        return Promise.resolve(
+          json({ id: 1001, last_name: 'Krovlin', steam_id: '76561198000733103', eos_id: null }),
+        );
+      }
+      if (url.startsWith('/api/v1/events')) return Promise.resolve(pageOf([eventItem('evt00007')]));
+      if (url.startsWith('/api/v1/servers'))
+        return Promise.resolve(json({ items: [], next_cursor: null }));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser />);
+    await screen.findByTitle('ID события 7');
+    const urls = listUrls(fetchMock);
+    expect(urls).toHaveLength(1);
+    expect(new URL(urls[0] ?? '', 'http://panel.test').searchParams.get('player_id')).toBe('1001');
+  });
+
+  it('просит выбрать игрока, если ник подошёл нескольким, и не читает журнал', async () => {
+    mockSearchParams = new URLSearchParams('q=Kro');
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/v1/players?')) {
+        return Promise.resolve(
+          json({
+            items: [
+              { id: 1001, last_name: 'Krovlin', steam_id: null, eos_id: null },
+              { id: 1005, last_name: 'Kronos', steam_id: null, eos_id: null },
+            ],
+            next_cursor: null,
+          }),
+        );
+      }
+      if (url.startsWith('/api/v1/servers'))
+        return Promise.resolve(json({ items: [], next_cursor: null }));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser />);
+    expect(await screen.findByText('Под «Kro» подходят несколько игроков')).toBeInTheDocument();
+    expect(listUrls(fetchMock)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Kronos' }));
+    expect(replaceMock).toHaveBeenCalledWith('/events?q=1005');
+  });
+
+  it('называет недостающее право на 403', async () => {
     vi.stubGlobal(
       'fetch',
-      eventsFetch((url) =>
-        /^\/api\/v1\/events\/[^?]+$/.test(url)
-          ? new Response(null, { status: 500 })
-          : pageOf([eventItem('evt00001')]),
+      eventsFetch(() =>
+        json(
+          {
+            code: 'forbidden',
+            message: 'missing permission',
+            details: { permission: 'history:read' },
+            request_id: null,
+          },
+          403,
+        ),
       ),
     );
-    render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события evt00001');
-    fireEvent.click(screen.getByTitle(/Показать конверт события/));
-    expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
+    render(<EventsBrowser />);
+    expect(await screen.findByText('Нет доступа')).toBeInTheDocument();
+    expect(screen.getByText(/history:read/)).toBeInTheDocument();
   });
 });

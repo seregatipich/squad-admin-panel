@@ -1,251 +1,205 @@
-import { EVENT_TYPES } from '@squad/shared-types';
 import { describe, expect, it } from 'vitest';
+import { EVENT_TYPES, type EventRecord } from '@/lib/data/dto';
 import {
-  buildCountApiQuery,
-  buildExportApiQuery,
-  buildListApiQuery,
   buildQueryString,
   defaultFilters,
+  EVENT_TYPE_OPTIONS,
   type EventFilters,
-  type EventListItem,
-  eventServer,
+  eventActor,
+  eventKey,
   eventsBatchAffectsList,
+  eventsQuery,
+  hasActiveFilters,
   kindLabel,
-  kindOptionsFromEvents,
-  kindTone,
   PLAYER_QUERY_MAX_LENGTH,
   parseFilters,
   shortServerName,
 } from './helpers';
 
-function params(query: string): URLSearchParams {
-  return new URLSearchParams(query);
+const A = '11111111-1111-4111-8111-111111111111';
+const B = '22222222-2222-4222-8222-222222222222';
+
+function filters(overrides: Partial<EventFilters> = {}): EventFilters {
+  return { ...defaultFilters(), ...overrides };
 }
 
-function makeEvent(overrides: Partial<EventListItem> = {}): EventListItem {
+function record(data: unknown, ctx: Partial<EventRecord['payload']['ctx']> = {}): EventRecord {
   return {
-    event_id: overrides.event_id ?? '11111111-1111-1111-1111-111111111111',
-    server_id: overrides.server_id === undefined ? 'srv-1' : overrides.server_id,
-    server_name: overrides.server_name === undefined ? 'Main Server' : overrides.server_name,
-    server_slug: overrides.server_slug === undefined ? 'main' : overrides.server_slug,
-    occurred_at: overrides.occurred_at ?? '2026-07-02T10:00:00.000Z',
-    kind: overrides.kind ?? 'player.connected',
-    version: overrides.version ?? 1,
-    actor_kind: overrides.actor_kind === undefined ? 'system' : overrides.actor_kind,
-    actor_id: overrides.actor_id === undefined ? 'plr-1' : overrides.actor_id,
-    actor_nickname: overrides.actor_nickname === undefined ? 'Rambo' : overrides.actor_nickname,
-    correlation_id: overrides.correlation_id === undefined ? null : overrides.correlation_id,
+    server_id: A,
+    id: 9,
+    event_at: '2026-12-03T05:00:00Z',
+    event_type: 'PLAYER_DIED',
+    match_id: null,
+    payload: {
+      data,
+      ctx: {
+        match_id: null,
+        steam_id: null,
+        eos_id: null,
+        team_id: null,
+        squad_id: null,
+        participants: [],
+        teamkill: null,
+        by: null,
+        backfill: false,
+        ...ctx,
+      },
+    },
   };
 }
 
-describe('events helpers', () => {
-  it('round-trips filters through the query string', () => {
-    const filters: EventFilters = {
-      servers: ['aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb'],
-      kinds: ['player.connected', 'match.ended'],
-      playerQuery: 'rambo',
-      ruleId: '22222222-2222-2222-2222-222222222222',
-      preset: 'custom',
-      from: '2026-07-01',
-      to: '2026-07-31',
-      order: 'asc',
-    };
-    const parsed = parseFilters(params(buildQueryString(filters)));
-    expect(parsed).toEqual(filters);
-  });
-
-  it('round-trips the rule filter through the "rule" query param', () => {
-    const filters: EventFilters = {
-      ...defaultFilters(),
-      ruleId: '33333333-3333-4333-8333-333333333333',
-    };
-    const qs = buildQueryString(filters);
-    expect(new URLSearchParams(qs).get('rule')).toBe('33333333-3333-4333-8333-333333333333');
-    expect(parseFilters(params(qs))).toEqual(filters);
-  });
-
-  it('sends the rule filter as ruleId on list/count/export API queries', () => {
-    const filters: EventFilters = {
-      ...defaultFilters(),
-      ruleId: '33333333-3333-4333-8333-333333333333',
-    };
-    for (const qs of [
-      buildListApiQuery(filters),
-      buildCountApiQuery(filters),
-      buildExportApiQuery(filters),
-    ]) {
-      expect(new URLSearchParams(qs).get('ruleId')).toBe('33333333-3333-4333-8333-333333333333');
-    }
-  });
-
-  it('defaults to empty desc filters', () => {
-    expect(parseFilters(params(''))).toEqual(defaultFilters());
-  });
-
-  it('appends repeated serverId and kind params for the API', () => {
-    const filters: EventFilters = {
-      ...defaultFilters(),
-      servers: ['a', 'b'],
-      kinds: ['player.connected', 'player.disconnected'],
-      playerQuery: 'ghost',
-    };
-    const qs = buildListApiQuery(filters, { limit: 25 });
-    const search = new URLSearchParams(qs);
-    expect(search.getAll('serverId')).toEqual(['a', 'b']);
-    expect(search.getAll('kind')).toEqual(['player.connected', 'player.disconnected']);
-    expect(search.get('playerQuery')).toBe('ghost');
-    expect(search.get('order')).toBe('desc');
-    expect(search.get('limit')).toBe('25');
-  });
-
-  it('locks the server id when provided and ignores filter servers', () => {
-    const filters: EventFilters = { ...defaultFilters(), servers: ['ignored'] };
-    const search = new URLSearchParams(buildListApiQuery(filters, { lockedServerId: 'locked-id' }));
-    expect(search.getAll('serverId')).toEqual(['locked-id']);
-  });
-
-  it('adds the csv format flag to the export query', () => {
-    const search = new URLSearchParams(
-      buildExportApiQuery(defaultFilters(), { lockedServerId: 'srv-x' }),
+describe('events URL filters', () => {
+  it('round-trips and defaults to the last 24 hours', () => {
+    const parsed = parseFilters(
+      new URLSearchParams(`servers=${A},${B}&kinds=PLAYER_DIED,CHAT_MESSAGE&q=Krovlin&preset=week`),
     );
-    expect(search.get('format')).toBe('csv');
-    expect(search.getAll('serverId')).toEqual(['srv-x']);
+    expect(parsed).toEqual({
+      servers: [A],
+      kinds: ['PLAYER_DIED', 'CHAT_MESSAGE'],
+      playerQuery: 'Krovlin',
+      preset: 'week',
+      from: '',
+      to: '',
+    });
+    expect(parseFilters(new URLSearchParams(buildQueryString(parsed)))).toEqual(parsed);
+    expect(parseFilters(new URLSearchParams(''))).toEqual(defaultFilters());
+    expect(buildQueryString(defaultFilters())).toBe('');
   });
 
-  it('omits pagination fields from the count query', () => {
-    const search = new URLSearchParams(buildCountApiQuery(defaultFilters()));
-    expect(search.get('limit')).toBeNull();
-    expect(search.get('cursor')).toBeNull();
-  });
-
-  it('derives server and kind options from loaded events', () => {
-    const items = [
-      makeEvent({ event_id: 'e1', server_id: 'srv-1', kind: 'player.connected' }),
-      makeEvent({ event_id: 'e2', server_id: 'srv-2', kind: 'combat.custom' }),
-      makeEvent({ event_id: 'e3', server_id: null }),
-    ];
-    expect(items.map((item) => eventServer(item)?.id ?? null)).toEqual(['srv-1', 'srv-2', null]);
-    expect(kindOptionsFromEvents(items).map((entry) => entry.value)).toContain('combat.custom');
-  });
-
-  it('labels known kinds and tones crash events red', () => {
-    expect(kindLabel('player.connected')).toBe('Игрок подключился');
-    expect(kindLabel('unknown.kind')).toBe('unknown.kind');
-    expect(kindTone('server.crashed')).toContain('red');
-    expect(kindTone('player.connected')).toContain('emerald');
-  });
-
-  it('labels banname.matched and tones it amber', () => {
-    expect(kindLabel('banname.matched')).toBe('Совпадение по запрещённому нику');
-    expect(kindTone('banname.matched')).toContain('amber');
-  });
-
-  it('labels the squad history kinds in Russian and offers them as filters', () => {
-    expect(kindLabel('squad.created')).toBe('Отряд создан');
-    expect(kindLabel('squad.leader_changed')).toBe('Смена командира отряда');
-    expect(kindLabel('squad.disbanded')).toBe('Отряд распущен');
-    expect(kindOptionsFromEvents([]).map((option) => option.value)).toEqual(
-      expect.arrayContaining(['squad.created', 'squad.leader_changed', 'squad.disbanded']),
-    );
-  });
-
-  it('falls back through slug, name, id for the server label', () => {
-    expect(shortServerName(makeEvent({ server_slug: 'main' }))).toBe('main');
-    expect(shortServerName(makeEvent({ server_slug: null, server_name: 'Named' }))).toBe('Named');
-    expect(
-      shortServerName(
-        makeEvent({ server_slug: null, server_name: null, server_id: 'abcdefgh1234' }),
+  it('drops what the backend would reject and ignores retired params', () => {
+    const parsed = parseFilters(
+      new URLSearchParams(
+        `servers=not-a-uuid&kinds=player.connected,PLAYER_DIED&preset=all&order=asc&rule=${A}&q=${'x'.repeat(200)}`,
       ),
-    ).toBe('abcdefgh');
+    );
+    expect(parsed.servers).toEqual([]);
+    expect(parsed.kinds).toEqual(['PLAYER_DIED']);
+    expect(parsed.preset).toBe('24h');
+    expect(parsed.playerQuery).toHaveLength(PLAYER_QUERY_MAX_LENGTH);
+  });
+
+  it('keeps custom bounds only for the custom preset, incl. the UTC instants statistics links use', () => {
+    const custom = parseFilters(
+      new URLSearchParams(
+        'preset=custom&from=2026-07-04T00:00:00.000Z&to=2026-07-04T23:59:59.999Z',
+      ),
+    );
+    expect(custom).toMatchObject({
+      from: '2026-07-04T00:00:00.000Z',
+      to: '2026-07-04T23:59:59.999Z',
+    });
+    expect(parseFilters(new URLSearchParams('preset=week&from=2026-07-01'))).toMatchObject({
+      from: '',
+    });
+  });
+
+  it('counts active filters', () => {
+    expect(hasActiveFilters(defaultFilters())).toBe(false);
+    expect(hasActiveFilters(filters({ preset: 'today' }))).toBe(true);
+  });
+});
+
+describe('eventsQuery', () => {
+  const now = new Date('2026-12-03T12:00:00');
+
+  it('sends no period for the default window and joins the types', () => {
+    expect(eventsQuery(filters({ kinds: ['PLAYER_DIED'], servers: [A] }), { now })).toEqual({
+      serverId: A,
+      playerId: undefined,
+      types: ['PLAYER_DIED'],
+      from: undefined,
+      to: undefined,
+      cursor: null,
+      limit: 50,
+    });
+  });
+
+  it('resolves presets, prefers the locked server and passes players.id and the cursor', () => {
+    const query = eventsQuery(filters({ preset: 'today', servers: [A] }), {
+      now,
+      lockedServerId: B,
+      playerId: '1001',
+      cursor: 'c',
+      limit: 100,
+    });
+    expect(query).toMatchObject({ serverId: B, playerId: '1001', cursor: 'c', limit: 100 });
+    expect(query.from).toBe(new Date('2026-12-03T00:00:00').toISOString());
+    expect(query.to).toBe(now.toISOString());
+  });
+});
+
+describe('rows', () => {
+  it('keys a row by server and id', () => {
+    expect(eventKey({ server_id: A, id: 5 })).toBe(`${A}:5`);
+  });
+
+  it('finds the actor in payload.data, then ctx', () => {
+    expect(eventActor(record({ name: 'Krovlin' }))).toBe('Krovlin');
+    expect(eventActor(record({ attacker_name: 'Медведь', victim_name: 'x' }))).toBe('Медведь');
+    expect(eventActor(record({}, { steam_id: '76561198000733103' }))).toBe('76561198000733103');
+    expect(eventActor(record(null, { eos_id: 'abc' }))).toBe('abc');
+    expect(eventActor(record({ name: '  ' }))).toBeNull();
+  });
+
+  it('labels every backend type in Russian and falls back to the raw type', () => {
+    for (const type of EVENT_TYPES) expect(kindLabel(type)).not.toBe(type);
+    expect(kindLabel('SOMETHING_NEW')).toBe('SOMETHING_NEW');
+    expect(EVENT_TYPE_OPTIONS).toHaveLength(EVENT_TYPES.length);
+  });
+
+  it('shortens server names', () => {
+    expect(shortServerName('Гарнизон | Narva')).toBe('Narva');
+    expect(shortServerName('Narva')).toBe('Narva');
   });
 });
 
 describe('eventsBatchAffectsList', () => {
-  const batch = { server_id: 'srv-1', kinds: ['player.connected', 'combat_damage'] };
+  const batch = (server_id: string | null, kinds: string[]) => ({ server_id, kinds });
+  const now = new Date('2026-12-03T12:00:00');
 
-  it('refreshes the default newest-first list for any server', () => {
-    expect(eventsBatchAffectsList(batch, defaultFilters())).toBe(true);
-    expect(eventsBatchAffectsList({ server_id: null, kinds: ['x'] }, defaultFilters())).toBe(true);
+  it('refreshes the default list for any server', () => {
+    expect(
+      eventsBatchAffectsList(batch(A, ['PLAYER_DIED']), defaultFilters(), undefined, now),
+    ).toBe(true);
   });
 
-  it('on a server page, reacts only to that server', () => {
-    expect(eventsBatchAffectsList(batch, defaultFilters(), 'srv-1')).toBe(true);
-    expect(eventsBatchAffectsList(batch, defaultFilters(), 'srv-2')).toBe(false);
-    expect(eventsBatchAffectsList({ ...batch, server_id: null }, defaultFilters(), 'srv-1')).toBe(
+  it('on a server page or with a server filter, reacts only to that server', () => {
+    expect(eventsBatchAffectsList(batch(B, []), defaultFilters(), A, now)).toBe(false);
+    expect(eventsBatchAffectsList(batch(B, []), filters({ servers: [A] }), undefined, now)).toBe(
       false,
     );
-  });
-
-  it('honours the server filter of the global list', () => {
-    const filters: EventFilters = { ...defaultFilters(), servers: ['srv-2'] };
-    expect(eventsBatchAffectsList(batch, filters)).toBe(false);
-    expect(eventsBatchAffectsList({ ...batch, server_id: null }, filters)).toBe(false);
-    expect(eventsBatchAffectsList(batch, { ...filters, servers: ['srv-2', 'srv-1'] })).toBe(true);
-  });
-
-  it('skips batches whose kinds the list filters out', () => {
-    expect(eventsBatchAffectsList(batch, { ...defaultFilters(), kinds: ['match.ended'] })).toBe(
-      false,
-    );
-    expect(eventsBatchAffectsList(batch, { ...defaultFilters(), kinds: ['combat_damage'] })).toBe(
+    expect(eventsBatchAffectsList(batch(A, []), filters({ servers: [A] }), undefined, now)).toBe(
       true,
     );
   });
 
-  it('leaves oldest-first lists and windows that already ended alone', () => {
-    expect(eventsBatchAffectsList(batch, { ...defaultFilters(), order: 'asc' })).toBe(false);
-    expect(eventsBatchAffectsList(batch, { ...defaultFilters(), preset: 'yesterday' })).toBe(false);
-    expect(
-      eventsBatchAffectsList(batch, { ...defaultFilters(), preset: 'custom', to: '2026-01-01' }),
-    ).toBe(false);
-    expect(
-      eventsBatchAffectsList(batch, { ...defaultFilters(), preset: 'custom', from: '2026-01-01' }),
-    ).toBe(true);
-  });
-
-  it('still appends to a custom range ending today, since the range covers now', () => {
-    const now = new Date('2026-07-02T10:00:00.000Z');
+  it('skips batches whose types the list filters out and windows that already ended', () => {
     expect(
       eventsBatchAffectsList(
-        batch,
-        { ...defaultFilters(), preset: 'custom', to: '2026-07-02' },
+        batch(A, ['CHAT_MESSAGE']),
+        filters({ kinds: ['PLAYER_DIED'] }),
+        undefined,
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      eventsBatchAffectsList(batch(A, []), filters({ preset: 'yesterday' }), undefined, now),
+    ).toBe(false);
+    expect(
+      eventsBatchAffectsList(
+        batch(A, []),
+        filters({ preset: 'custom', from: '2026-11-01', to: '2026-11-02' }),
+        undefined,
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      eventsBatchAffectsList(
+        batch(A, []),
+        filters({ preset: 'custom', from: '2026-12-01', to: '2026-12-03' }),
         undefined,
         now,
       ),
     ).toBe(true);
-  });
-});
-
-describe('parseFilters — values the API would answer with a 400', () => {
-  const serverId = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
-
-  it('drops servers that are not uuids and keeps the valid ones', () => {
-    const parsed = parseFilters(params(`servers=${serverId},not-a-uuid,,srv-1`));
-    expect(parsed.servers).toEqual([serverId]);
-  });
-
-  it('drops a rule that is not a uuid', () => {
-    expect(parseFilters(params('rule=rule-abc')).ruleId).toBe('');
-  });
-
-  it('cuts an over-long player query to the API limit', () => {
-    const parsed = parseFilters(params(`q=${'x'.repeat(300)}`));
-    expect(parsed.playerQuery).toHaveLength(PLAYER_QUERY_MAX_LENGTH);
-  });
-
-  it('drops kinds longer than the API allows', () => {
-    const parsed = parseFilters(params(`kinds=match.ended,${'k'.repeat(65)}`));
-    expect(parsed.kinds).toEqual(['match.ended']);
-  });
-});
-
-describe('kindLabel', () => {
-  it('has a Russian label for every event type the API can emit', () => {
-    const unlabelled = EVENT_TYPES.filter((type) => kindLabel(type) === type);
-    expect(unlabelled).toEqual([]);
-  });
-
-  it('falls back to the raw kind for an unknown type', () => {
-    expect(kindLabel('something.new')).toBe('something.new');
   });
 });

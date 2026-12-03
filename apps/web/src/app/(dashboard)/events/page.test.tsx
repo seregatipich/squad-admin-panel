@@ -8,16 +8,15 @@ import EventsPage from './page';
 function mockFetch() {
   return vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input.toString();
-    if (url.startsWith('/api/v1/events/count')) {
-      return Promise.resolve(new Response(JSON.stringify({ total: 0 }), { status: 200 }));
-    }
     if (url.startsWith('/api/v1/events')) {
       return Promise.resolve(
-        new Response(JSON.stringify({ items: [], next_cursor: null, limit: 50 }), { status: 200 }),
+        new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }),
       );
     }
     if (url.startsWith('/api/v1/servers')) {
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+      return Promise.resolve(
+        new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }),
+      );
     }
     return Promise.reject(new Error(`unexpected fetch: ${url}`));
   });
