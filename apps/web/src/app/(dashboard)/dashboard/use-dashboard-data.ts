@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { ApiError, apiFetch } from '@/lib/api';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
+import { toAuditRows } from './audit-row';
 import type { AuditRow, ServerRow } from './types';
 
 /**
@@ -48,7 +49,7 @@ export function useDashboardData() {
   );
   const auditResource = usePolledResource<{ items: AuditRow[] }>(
     'dashboard:audit',
-    (signal) => fetchJson(AUDIT_PATH, signal),
+    async (signal) => ({ items: toAuditRows(await fetchJson(AUDIT_PATH, signal)) }),
     { intervalMs: SLOW_POLL_MS },
   );
   const { setData: setServersData, refresh: refreshServers } = serversResource;
