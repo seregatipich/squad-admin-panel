@@ -215,11 +215,7 @@ function stubFetch(scenario: Scenario = {}) {
       case `/api/v1/players/${PLAYER_ID}/coplay`:
         return json([]);
       case `/api/v1/players/${PLAYER_ID}/notes`:
-        return json({
-          items: scenario.notes ?? [],
-          next_cursor: null,
-          total: (scenario.notes ?? []).length,
-        });
+        return json({ items: scenario.notes ?? [], next_cursor: null });
       case `/api/v1/players/${PLAYER_ID}/presence`:
         return json({
           totals: {},
@@ -658,19 +654,33 @@ describe('player profile page', () => {
     stubFetch({
       notes: [
         {
-          id: 'n1',
-          player_id: PLAYER_ID,
-          author: { id: 'a', name: 'Kot_31', role_color: null },
+          id: 1,
+          player_id: Number(PLAYER_ID),
           body: 'Предупреждён устно',
+          created_by_player_id: 501,
+          created_by_service_account_id: null,
           created_at: iso(10, 20, 8, 5),
-          updated_at: null,
-          edited: false,
+          updated_at: iso(10, 20, 8, 5),
+        },
+        {
+          id: 2,
+          player_id: Number(PLAYER_ID),
+          body: 'Из бота',
+          created_by_player_id: null,
+          created_by_service_account_id: 'svc-1',
+          created_at: iso(10, 20, 8, 6),
+          updated_at: iso(10, 20, 8, 6),
         },
       ],
     });
     await renderPage();
     expect(await screen.findByText('Предупреждён устно')).toBeTruthy();
-    expect(screen.getByText('Kot_31')).toBeTruthy();
+    const notes = screen.getByRole('list', { name: 'Заметки модераторов' });
+    expect(await within(notes).findByRole('link', { name: 'Тестикулы' })).toHaveAttribute(
+      'href',
+      '/all-players/501',
+    );
+    expect(within(notes).getByText('Сервис')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Новая заметка'), { target: { value: 'новая' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));

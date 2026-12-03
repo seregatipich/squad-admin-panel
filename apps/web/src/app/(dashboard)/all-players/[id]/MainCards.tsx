@@ -5,9 +5,11 @@ import { useEffect, useId, useState } from 'react';
 import { apiFetch } from '@/lib/api';
 import type { ActiveRole } from '@/lib/data/dto';
 import { describeLoadError } from '@/lib/load-error';
-import { parseNotesPage } from '@/lib/player-notes';
+import { actionAuthor, actionAuthorText } from '@/lib/moderation-actions';
+import { usePlayerNames } from '@/lib/use-player-names';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { type CoplayPartner, coplayUrl, parseCoplayPartners } from './coplay';
+import { notesListPath, notesPostPath, parseNotes } from './notes';
 import s from './profile.module.css';
 import { fmtShortDateTime } from './profile-format';
 import { StarGlyph } from './profile-icons';
@@ -105,9 +107,9 @@ export function NotesCard({
   /** Сообщает число заметок для счётчика вкладки профиля. */
   onTotal?: (total: number) => void;
 }) {
-  const notesPath = `/api/v1/players/${encodeURIComponent(playerId)}/notes`;
-  const read = useApiResource(notesPath, { parse: parseNotesPage });
-  const total = read.data?.total;
+  const read = useApiResource(notesListPath(playerId), { parse: parseNotes });
+  // The backend sends no total: the counter shows the notes loaded (up to the card's limit).
+  const total = read.data?.items.length;
   useEffect(() => {
     if (total !== undefined) onTotal?.(total);
   }, [total, onTotal]);
@@ -122,7 +124,7 @@ export function NotesCard({
     setBusy(true);
     setError(null);
     try {
-      await apiFetch(notesPath, { method: 'POST', json: { body } });
+      await apiFetch(notesPostPath(playerId), { method: 'POST', json: { body } });
       setDraft('');
       await read.refresh();
     } catch (err) {
@@ -133,6 +135,11 @@ export function NotesCard({
   }
 
   const notes = read.data?.items ?? [];
+  const names = usePlayerNames(
+    notes.flatMap((note) =>
+      note.created_by_player_id === null ? [] : [note.created_by_player_id],
+    ),
+  );
 
   return (
     <section aria-label="Заметки" className={s.card}>
@@ -169,15 +176,28 @@ export function NotesCard({
         <div className={s.errText}>{read.errorMessage}</div>
       ) : notes.length > 0 ? (
         <ul className={s.list} aria-label="Заметки модераторов">
-          {notes.map((note) => (
-            <li key={note.id} className={s.note}>
-              <div className={s.nil}>
-                <b>{note.author.name}</b> ·{' '}
-                <span className={s.mono}>{fmtShortDateTime(note.created_at)}</span>
-              </div>
-              <div className={s.noteBody}>{note.body}</div>
-            </li>
-          ))}
+          {notes.map((note) => {
+            const author = actionAuthor(note);
+            const authorText = actionAuthorText(
+              author,
+              author.kind === 'player' ? names.get(author.id) : null,
+            );
+            return (
+              <li key={note.id} className={s.note}>
+                <div className={s.nil}>
+                  <b>
+                    {author.kind === 'player' ? (
+                      <Link href={`/all-players/${author.id}`}>{authorText}</Link>
+                    ) : (
+                      authorText
+                    )}
+                  </b>{' '}
+                  · <span className={s.mono}>{fmtShortDateTime(note.created_at)}</span>
+                </div>
+                <div className={s.noteBody}>{note.body}</div>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </section>
