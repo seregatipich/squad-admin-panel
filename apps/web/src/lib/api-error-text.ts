@@ -43,29 +43,3 @@ export function describeKnownError(
     describeLoadError(error)
   );
 }
-
-const HOST_ACTION_ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  bridge_unreachable: 'Агент хоста недоступен',
-  docker_prune_failed: 'Очистка docker завершилась ошибкой',
-  backup_run_failed: 'Скрипт резервного копирования завершился ошибкой',
-  backup_restore_failed: 'Скрипт восстановления завершился ошибкой',
-  confirm_required: 'Нужно подтверждение: введите идентификатор снимка',
-};
-
-/**
- * Причина отказа операции хоста (`POST /api/v1/host/*`: очистка docker, бэкап,
- * восстановление) для строки ошибки кнопки.
- *
- * Известный код ошибки даёт русскую формулировку; для неизвестного берётся
- * `detail` ответа, а если и его нет — статус HTTP.
- */
-export function describeHostActionError(error: ApiError): string {
-  const body = error.jsonBody<{ error?: unknown; detail?: unknown }>();
-  const code = typeof body?.error === 'string' ? body.error : undefined;
-  const message =
-    code !== undefined && Object.hasOwn(HOST_ACTION_ERROR_MESSAGES, code)
-      ? HOST_ACTION_ERROR_MESSAGES[code]
-      : undefined;
-  if (message) return message;
-  return typeof body?.detail === 'string' ? body.detail : `HTTP ${error.status}`;
-}

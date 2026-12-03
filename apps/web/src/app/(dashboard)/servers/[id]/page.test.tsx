@@ -9,15 +9,6 @@ vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/servers/abc'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
-const pageRenders = vi.hoisted(() => ({ count: 0 }));
-// The banner is rendered by the page itself on every pass, so its render count
-// is the page's render count.
-vi.mock('@/components/AdminsCfgDriftBanner', () => ({
-  AdminsCfgDriftBanner: () => {
-    pageRenders.count += 1;
-    return null;
-  },
-}));
 vi.mock('./ChatPanel', () => ({
   broadcastFieldId: (serverId: string) => `server-broadcast-${serverId}`,
   ChatPanel: ({ canBan }: { canBan?: boolean }) => (
