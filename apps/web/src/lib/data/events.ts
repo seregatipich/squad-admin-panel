@@ -17,8 +17,8 @@ export const EVENTS_MAX_LIMIT = 1000;
  */
 export interface EventsQuery {
   readonly serverId?: string;
-  /** `players.id`, `SteamID64` or EOS ID. */
-  readonly playerRef?: string;
+  /** `players.id` only (`history/service.rs:125`); see `resolvePlayerId`. */
+  readonly playerId?: PlayerId | string;
   /** `EVENT_TYPES` values; empty means all. */
   readonly types?: readonly string[];
   readonly from?: string;
@@ -30,7 +30,7 @@ export interface EventsQuery {
 function toQuery(query: EventsQuery): Query {
   return {
     server_id: query.serverId,
-    player_id: query.playerRef,
+    player_id: query.playerId === undefined ? undefined : String(query.playerId),
     types: query.types && query.types.length > 0 ? query.types.join(',') : undefined,
     from: query.from,
     to: query.to,
@@ -49,7 +49,7 @@ export function listEvents(
 /** `GET /players/{id}/events` — the same rows as `GET /events?player_id=`. */
 export function listPlayerEvents(
   player: PlayerId | string,
-  query: Omit<EventsQuery, 'playerRef'> = {},
+  query: Omit<EventsQuery, 'playerId'> = {},
   options?: CallOptions,
 ): Promise<Page<EventRecord>> {
   return getJson<Page<EventRecord>>(
