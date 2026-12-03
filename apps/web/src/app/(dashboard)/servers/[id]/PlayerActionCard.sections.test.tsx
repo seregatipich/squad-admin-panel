@@ -60,36 +60,28 @@ describe('PlayerActionCard — шапка и досье', () => {
     expect(screen.getByText('Часы в Steam').closest('div')).toHaveTextContent('10ч');
   });
 
-  it('привязанный Discord, прайм-тайм и название страны', async () => {
+  it('прайм-тайм и название страны, без строки Discord', async () => {
     stubApi([
       profileRoute({
         player: { ...PROFILE, vac_ban_count: 0, steam_playtime_minutes: 0 },
         locations: [{ country_code: 'DE', country_name: 'Германия' }],
       }),
-      playerRoute(`/api/v1/players/${PLAYER_ID}/discord`, { linked: true, discord_username: null }),
       playerRoute(`/api/v1/players/${PLAYER_ID}/primetime`, { primetime: { label: 'вечер' } }),
     ]);
     await renderCard();
 
     expect(screen.getByText('VAC').nextElementSibling).toHaveTextContent(/^да$/);
-    expect(screen.getByText('Discord').nextElementSibling).toHaveTextContent('привязан');
+    expect(screen.queryByText('Discord')).not.toBeInTheDocument();
     expect(screen.getByText('Прайм-тайм').nextElementSibling).toHaveTextContent('вечер');
     expect(screen.getByText('Локация').nextElementSibling).toHaveTextContent('Германия');
     expect(screen.getByText('Часы в Steam').closest('div')).toHaveTextContent('—');
   });
 
-  it('VAC «нет» и непривязанный Discord; иконка кита вместо аватара', async () => {
-    stubApi([
-      profileRoute({ player: { ...PROFILE, avatar_url: null, vac_banned: false } }),
-      playerRoute(`/api/v1/players/${PLAYER_ID}/discord`, {
-        linked: false,
-        discord_username: null,
-      }),
-    ]);
+  it('VAC «нет»; иконка кита вместо аватара', async () => {
+    stubApi([profileRoute({ player: { ...PROFILE, avatar_url: null, vac_banned: false } })]);
     await renderCard({ player: { ...PLAYER, role: 'USA_Medic_01' } });
 
     expect(screen.getByText('VAC').nextElementSibling).toHaveTextContent('нет');
-    expect(screen.getByText('Discord').nextElementSibling).toHaveTextContent('нет');
     expect(screen.getByAltText('Medic')).toHaveAttribute('src', '/kits/medic.png');
   });
 
