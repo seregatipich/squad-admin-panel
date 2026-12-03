@@ -19,7 +19,7 @@ vi.mock('@/lib/dal', () => ({
   requireSession: requireSessionMock,
   SESSION_COOKIE: '__Host-sid',
 }));
-vi.mock('./UsersBrowser', () => ({ UsersBrowser: () => null }));
+vi.mock('./StaffBrowser', () => ({ StaffBrowser: () => null }));
 
 import UsersPage from './page';
 
@@ -29,7 +29,7 @@ describe('UsersPage', () => {
     expect(typeof UsersPage).toBe('function');
   });
 
-  it('redirects to /dashboard when the session lacks user:view (#740)', async () => {
+  it('redirects to /dashboard when the session lacks roles:read', async () => {
     redirectMock.mockClear();
     requireSessionMock.mockResolvedValue({
       steam_id64: '1',
@@ -40,12 +40,12 @@ describe('UsersPage', () => {
     expect(redirectMock).toHaveBeenCalledWith('/dashboard');
   });
 
-  it('does not redirect when the session has user:view', async () => {
+  it('does not redirect when the session has roles:read', async () => {
     redirectMock.mockClear();
     requireSessionMock.mockResolvedValue({
       steam_id64: '1',
       canonical_name: 'HasAccess',
-      permissions: ['user:view'],
+      permissions: ['roles:read'],
     });
     await UsersPage();
     expect(redirectMock).not.toHaveBeenCalled();
