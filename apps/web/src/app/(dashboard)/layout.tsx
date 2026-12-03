@@ -4,7 +4,6 @@ import { AuthFailureHandler } from '@/components/AuthFailureHandler';
 import { CommandPalette } from '@/components/CommandPalette';
 import { ConnectionBanner } from '@/components/connection-banner';
 import { DashboardShell } from '@/components/DashboardShell';
-import { ForcedLogout } from '@/components/ForcedLogout';
 import { ReturnToRestorer } from '@/components/ReturnToRestorer';
 import { MAIN_CONTENT_ID, SkipToContent } from '@/components/SkipToContent';
 import { FlashToasts } from '@/components/ui/FlashToasts';
@@ -33,7 +32,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
   return (
     <div className="min-h-screen">
       <SkipToContent />
-      <ForcedLogout />
       {/* 401 → /login with return-to; 403 reauth_required → fresh Steam login dialog. */}
       <AuthFailureHandler />
       <ReturnToRestorer />

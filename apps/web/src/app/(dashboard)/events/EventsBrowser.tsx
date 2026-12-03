@@ -25,7 +25,6 @@ import { exportEvents, listEvents } from '@/lib/data/events';
 import { playerLabel } from '@/lib/data/players';
 import { listServerRefs } from '@/lib/data/servers';
 import { mergeById, useCursorList } from '@/lib/use-cursor-list';
-import { useLiveSubscription } from '@/lib/use-live-bus';
 import { usePlayerId } from '@/lib/use-player-id';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
@@ -35,17 +34,16 @@ import { EventList } from './EventList';
 import {
   buildQueryString,
   defaultFilters,
-  type EventsAppendedBatch,
   eventKey,
-  eventsBatchAffectsList,
   eventsQuery,
+  eventsWindowIsLive,
   hasActiveFilters,
   PAGE_LIMIT,
   parseFilters,
 } from './helpers';
 
-/** Минимальный промежуток между живыми перечитываниями первой страницы. */
-const LIVE_REFRESH_MS = 5000;
+/** Период опроса первой страницы, пока вкладка видима: бэкенд не шлёт события журнала без server_id. */
+const LIVE_POLL_MS = 3000;
 /** Верхняя граница страниц догонки в одном живом перечитывании. */
 const MAX_CATCHUP_PAGES = 10;
 /** Верхняя граница длины списка: не даёт долгоживущей вкладке расти вечно. */
@@ -108,12 +106,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     }
   }, [filters, lockedServerId, playerId]);
 
-  // Live-refresh bookkeeping. A new first page cancels the pending refresh of the previous query.
-  const liveRef = useRef({ inFlight: false, again: false, lastAt: 0 });
-  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Set when a live frame arrives while the first page is loading: that frame
-  // may postdate the response, so the head is refetched once loading ends.
-  const missedWhileLoadingRef = useRef(false);
+  // True while a head refresh is running: a poll tick never starts a second one.
+  const refreshingRef = useRef(false);
 
   const fetchPage = useCallback(
     async (cursor: string | null) => {
@@ -134,12 +128,6 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     },
     onRestart: () => {
       setFailure(null);
-      missedWhileLoadingRef.current = false;
-      // A refresh scheduled under the previous query would merge that query's
-      // rows into the list this first page is about to replace.
-      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
-      liveTimerRef.current = null;
-      liveRef.current = { inFlight: false, again: false, lastAt: 0 };
     },
   });
   const { items, setItems, loading, error, track, replaceList } = list;
@@ -154,109 +142,82 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     itemsRef.current = items;
   }, [items]);
 
-  // Живая лента: кадр `server.events.appended` не несёт событий, поэтому список подтягивает
-  // первую страницу через REST (с проверкой прав) не чаще раза в LIVE_REFRESH_MS.
-  const refreshHead = useCallback(async () => {
-    const live = liveRef.current;
-    if (live.inFlight) {
-      live.again = true;
-      return;
-    }
-    live.inFlight = true;
-    live.lastAt = Date.now();
-    const isCurrent = track();
-    try {
-      // One refresh sees only PAGE_LIMIT new rows and the cursor resumes from the *old* head, so
-      // walk forward page by page (bounded) until a known row is found; otherwise a burst larger
-      // than one page leaves a permanent gap.
-      const known = new Set(itemsRef.current.map(eventKey));
-      let collected: EventRecord[] = [];
-      let cursor: string | undefined;
-      // Cursor after the last collected row: it resumes paging from there when
-      // `collected` replaces the list.
-      let tailCursor: string | null = null;
-      let joinsKnownRows = false;
-      let reachedEnd = false;
-      for (let page = 0; page < MAX_CATCHUP_PAGES; page++) {
-        const data = await listEvents(
-          eventsQuery(filters, { limit: PAGE_LIMIT, cursor, lockedServerId, playerId }),
-        ).catch(() => null);
-        if (data === null) break;
-        collected = collected.concat(data.items);
-        tailCursor = data.next_cursor;
-        if (data.items.some((event) => known.has(eventKey(event)))) {
-          joinsKnownRows = true;
-          break;
+  // Живая лента: канал `events` в `GET /ws` требует один server_id, а список бывает по всем серверам,
+  // поэтому первая страница перечитывается через REST раз в LIVE_POLL_MS (только в видимой вкладке).
+  const refreshHead = useCallback(
+    async (signal: AbortSignal) => {
+      if (refreshingRef.current) return;
+      refreshingRef.current = true;
+      const isCurrent = track();
+      try {
+        // One refresh sees only PAGE_LIMIT new rows and the cursor resumes from the *old* head, so
+        // walk forward page by page (bounded) until a known row is found; otherwise a burst larger
+        // than one page leaves a permanent gap.
+        const known = new Set(itemsRef.current.map(eventKey));
+        let collected: EventRecord[] = [];
+        let cursor: string | undefined;
+        // Cursor after the last collected row: it resumes paging from there when
+        // `collected` replaces the list.
+        let tailCursor: string | null = null;
+        let joinsKnownRows = false;
+        let reachedEnd = false;
+        for (let page = 0; page < MAX_CATCHUP_PAGES; page++) {
+          const data = await listEvents(
+            eventsQuery(filters, { limit: PAGE_LIMIT, cursor, lockedServerId, playerId }),
+            { signal },
+          ).catch(() => null);
+          if (data === null) break;
+          collected = collected.concat(data.items);
+          tailCursor = data.next_cursor;
+          if (data.items.some((event) => known.has(eventKey(event)))) {
+            joinsKnownRows = true;
+            break;
+          }
+          if (!data.next_cursor || data.items.length < PAGE_LIMIT) {
+            reachedEnd = true;
+            break;
+          }
+          cursor = data.next_cursor;
         }
-        if (!data.next_cursor || data.items.length < PAGE_LIMIT) {
-          reachedEnd = true;
-          break;
+        if (!isCurrent() || signal.aborted) return;
+        // Rows between the fetched prefix and the list's old head are missing
+        // when the walk neither met a known row nor reached the end of the data
+        // (the page budget ran out, or a page failed). Splicing would leave a
+        // silent gap, so the fetched prefix replaces the list instead.
+        const hasGap = collected.length > 0 && !joinsKnownRows && !reachedEnd;
+        // A long-lived tab must not grow this list forever. The paging cursor points past the
+        // loaded tail, so trimming the tail would lose rows; restart paging from the fetched prefix.
+        const overflows = mergeById(collected, itemsRef.current, eventKey).length > ITEMS_CAP;
+        if (hasGap || overflows) {
+          replaceList(collected, tailCursor);
+          return;
         }
-        cursor = data.next_cursor;
+        setItems((prev) => mergeById(collected, prev, eventKey));
+      } catch {
+        // Живое обновление — надбавка; при ошибке список ждёт следующего опроса.
+      } finally {
+        refreshingRef.current = false;
       }
-      if (!isCurrent()) return;
-      // Rows between the fetched prefix and the list's old head are missing
-      // when the walk neither met a known row nor reached the end of the data
-      // (the page budget ran out, or a page failed). Splicing would leave a
-      // silent gap, so the fetched prefix replaces the list instead.
-      const hasGap = collected.length > 0 && !joinsKnownRows && !reachedEnd;
-      // A long-lived tab must not grow this list forever. The paging cursor points past the
-      // loaded tail, so trimming the tail would lose rows; restart paging from the fetched prefix.
-      const overflows = mergeById(collected, itemsRef.current, eventKey).length > ITEMS_CAP;
-      if (hasGap || overflows) {
-        replaceList(collected, tailCursor);
-        return;
-      }
-      setItems((prev) => mergeById(collected, prev, eventKey));
-    } catch {
-      // Живое обновление — надбавка; при ошибке список просто ждёт следующего кадра.
-    } finally {
-      live.inFlight = false;
-      if (live.again && isCurrent()) {
-        live.again = false;
-        liveTimerRef.current = setTimeout(() => {
-          // Without this reset, `onEventsAppended`'s `if (liveTimerRef.current) return;` guard blocks
-          // every further live refresh once this retry timer has fired.
-          liveTimerRef.current = null;
-          void refreshHead();
-        }, LIVE_REFRESH_MS);
-      }
-    }
-  }, [filters, lockedServerId, playerId, track, replaceList, setItems]);
-
-  const scheduleHeadRefresh = useCallback(() => {
-    if (liveTimerRef.current) return;
-    const wait = Math.max(0, liveRef.current.lastAt + LIVE_REFRESH_MS - Date.now());
-    liveTimerRef.current = setTimeout(() => {
-      liveTimerRef.current = null;
-      void refreshHead();
-    }, wait);
-  }, [refreshHead]);
-
-  const onEventsAppended = useCallback(
-    (event: { data: EventsAppendedBatch }) => {
-      if (listBlocked || !eventsBatchAffectsList(event.data, filters, lockedServerId)) return;
-      if (loading) {
-        missedWhileLoadingRef.current = true;
-        return;
-      }
-      scheduleHeadRefresh();
     },
-    [filters, listBlocked, loading, lockedServerId, scheduleHeadRefresh],
+    [filters, lockedServerId, playerId, track, replaceList, setItems],
   );
-  useLiveSubscription('server.events.appended', onEventsAppended);
+
+  const liveWindow = eventsWindowIsLive(filters);
   useEffect(() => {
-    if (loading || error || !missedWhileLoadingRef.current) return;
-    missedWhileLoadingRef.current = false;
-    scheduleHeadRefresh();
-  }, [loading, error, scheduleHeadRefresh]);
-  useEffect(
-    () => () => {
-      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
-      liveTimerRef.current = null;
-    },
-    [],
-  );
+    if (listBlocked || loading || error || !liveWindow) return;
+    const controller = new AbortController();
+    const tick = () => {
+      if (document.visibilityState !== 'visible') return;
+      void refreshHead(controller.signal);
+    };
+    const timer = setInterval(tick, LIVE_POLL_MS);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      controller.abort();
+    };
+  }, [listBlocked, loading, error, liveWindow, refreshHead]);
 
   const filtersApplied = hasActiveFilters(filters);
 

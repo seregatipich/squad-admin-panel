@@ -40,8 +40,7 @@ async function loadHistory(serverId: string, signal: AbortSignal): Promise<ChatH
  * that arrived meanwhile. A local announcement is a live row until a later archive
  * read is newer than it.
  *
- * The legacy `chat.message` live-bus frames are not sent by garnison-backend; this
- * hook subscribes to `{ channel: 'chat', server_id }` and maps `CHAT_MESSAGE`
+ * This hook subscribes to `{ channel: 'chat', server_id }` and maps `CHAT_MESSAGE`
  * event frames. History is re-read after a reconnect, `resync_required`, or a
  * return to a visible tab, to catch lines missed while the socket was down.
  */

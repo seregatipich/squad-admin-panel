@@ -14,16 +14,12 @@ const mockUseIsMobile = vi.fn(() => false);
 vi.mock('@/hooks/use-mobile', () => ({
   useIsMobile: () => mockUseIsMobile(),
 }));
-vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: vi.fn(),
-}));
 vi.mock('@/lib/api', () => ({
   apiFetch: vi.fn(() => Promise.resolve({ total: 0 })),
   apiResult: vi.fn(),
 }));
 
 import { apiFetch } from '@/lib/api';
-import { useLiveSubscription } from '@/lib/use-live-bus';
 import { DashboardShell } from './DashboardShell';
 
 afterEach(() => {
@@ -75,9 +71,6 @@ describe('DashboardShell', () => {
 
     const urls = vi.mocked(apiFetch).mock.calls.map((call) => String(call[0]));
     expect(urls.some((url) => url.includes('/api/v1/reports'))).toBe(false);
-    const types = vi.mocked(useLiveSubscription).mock.calls.map((call) => call[0]);
-    expect(types).not.toContain('report.created');
-    expect(types).not.toContain('report.updated');
     expect(screen.queryByText(/Жалоб в очереди/)).not.toBeInTheDocument();
   });
 

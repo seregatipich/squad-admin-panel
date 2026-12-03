@@ -12,7 +12,6 @@ let frameHandler: FrameHandler | null = null;
 
 vi.mock('@/lib/use-live-bus', () => ({
   useLiveBusState: () => 'open',
-  useLiveSubscription: () => {},
   useLiveChannel: (_target: WsSubscription, handler: FrameHandler) => {
     frameHandler = handler;
   },

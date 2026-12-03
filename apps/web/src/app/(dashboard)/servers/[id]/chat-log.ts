@@ -53,7 +53,7 @@ export function formatChatTime(ts: string): string {
 }
 
 /**
- * The archive scopes the live bus can carry (`chat.message` channels). Announcements
+ * The archive scopes the live bus can carry (channels of `GET /ws` channel `chat`). Announcements
  * (`broadcast`) are loaded only for the unfiltered feed; `direct` is never requested.
  */
 export const CHAT_FILTER_SCOPES = ['all', 'team', 'squad', 'admin'] as const;
