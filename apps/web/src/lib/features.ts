@@ -12,10 +12,8 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   // Evidence upload page: multipart + timecodes; the backend takes a raw body with an `X-Upload-Token` header.
   '/upload',
   '/settings/backup',
-  '/settings/whitelist',
   '/settings/message-templates',
   '/settings/integrations/discord',
-  '/public/whitelist',
 ];
 
 /** Path of the placeholder a hidden section's URL shows. */
