@@ -1,18 +1,17 @@
 'use client';
 
-import type { LogSourceSummary } from '@squad/shared-types';
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { StatusState } from '@/components/ui';
-import { apiSend, describeHttpError } from '@/lib/api';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
-import { useLiveSubscription } from '@/lib/use-live-bus';
+import { type ServerLive, type ServerPorts, toServerLive } from '@/lib/server-model';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { type A2sStatus, currentMapName } from '../a2s-view';
+import { currentMapName } from '../a2s-view';
 
 /** From here the overview is the desktop console; below it, the phone tabs. */
 export const OVERVIEW_DESKTOP_QUERY = '(min-width: 1024px)';
 
-const POLL_INTERVAL_MS = 3000;
+const POLL_INTERVAL_MS = 5000;
+const STATE_POLL_INTERVAL_MS = 5000;
 const NO_PERMISSIONS: readonly string[] = [];
 
 const STATUS_VIEW: Record<string, { state: StatusState; label: string }> = {
@@ -26,69 +25,76 @@ const STATUS_VIEW: Record<string, { state: StatusState; label: string }> = {
   failed: { state: 'crit', label: 'сбой' },
 };
 
+/** `GET /servers/{id}` of garnison-backend: `Server` + `ports` + `maintenance` (aliases added). */
 export interface ServerRow {
   id: string;
   display_name: string;
-  slug: string;
   status: string;
-  runtime?: string;
-  created_at: string;
-  updated_at: string;
+  observed_state: string;
+  desired_state: string;
+  slot: number | null;
+  build_id: string | null;
+  memory_max_mb: number | null;
+  ports: ServerPorts | null;
+  /** Active maintenance plan (`pending | sent | ready`), else `null`. */
+  maintenance: { state: string; mode: string; force_at: string; reasons: string[] } | null;
 }
 
-interface ServerSettings {
-  server_id: string;
-  game_port: number;
-  query_port: number;
-  beacon_port: number;
-  rcon_port: number;
-  max_players: number;
-  tickrate: number;
-  multihome: string;
-  install_path: string;
-  seed_live_at?: number;
-  seed_hysteresis?: number;
-}
-
+/**
+ * What the overview still reads of the old RCON status: the connection to the bridge as a state
+ * word and the player count, both taken from `GET /servers/{id}/state`.
+ */
 export interface RconStatus {
   state: 'connected' | 'disconnected' | 'connecting' | 'paused' | 'not_polled';
-  ts?: string;
-  until?: string;
-  by_name?: string | null;
-  reason?: string | null;
   player_count?: number;
-  last_poll_at?: string;
-  backoffMs?: number;
-  tickrate_rt?: number;
-  current_map?: string;
-  licensed_server?: boolean;
-  password_protected?: boolean;
 }
 
-interface ServerResponse {
-  server: ServerRow;
-  settings: ServerSettings | null;
-  rcon_status: RconStatus;
-  container: unknown;
-  host: unknown;
-  log_source?: LogSourceSummary | null;
-  connection?: { rcon_host: string | null; rcon_port: number | null } | null;
-  a2s_status?: A2sStatus | null;
-  crash_loop?: boolean;
-  crash_count?: number;
+/** Bridge connection from the live snapshot: fresh = connected, lagging = disconnected. */
+export function connectionOf(live: ServerLive | null): RconStatus {
+  if (!live) return { state: 'not_polled' };
+  return { state: live.stale ? 'disconnected' : 'connected', player_count: live.players };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Reads `GET /servers/{id}`; `null` for a body without id and name. */
+export function toDetailRow(raw: unknown): ServerRow | null {
+  if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return null;
+  const observed = typeof raw.observed_state === 'string' ? raw.observed_state : 'unknown';
+  const plan = isRecord(raw.maintenance) ? raw.maintenance : null;
+  return {
+    id: raw.id,
+    display_name: raw.name,
+    status: typeof raw.status === 'string' ? raw.status : observed,
+    observed_state: observed,
+    desired_state: typeof raw.desired_state === 'string' ? raw.desired_state : 'stopped',
+    slot: typeof raw.slot === 'number' ? raw.slot : null,
+    build_id: typeof raw.build_id === 'string' ? raw.build_id : null,
+    memory_max_mb: typeof raw.memory_max_mb === 'number' ? raw.memory_max_mb : null,
+    ports: isRecord(raw.ports) ? (raw.ports as unknown as ServerPorts) : null,
+    maintenance: plan
+      ? {
+          state: String(plan.state ?? ''),
+          mode: String(plan.mode ?? ''),
+          force_at: String(plan.force_at ?? ''),
+          reasons: Array.isArray(plan.reasons) ? plan.reasons.map(String) : [],
+        }
+      : null,
+  };
 }
 
 export interface ServerOverviewReady {
   id: string;
   server: ServerRow;
-  settings: ServerSettings | null;
+  /** Only `max_players` is known (from the live snapshot). */
+  settings: { max_players: number } | null;
   rconStatus: RconStatus;
-  a2sStatus: A2sStatus | null;
+  live: ServerLive | null;
   crashLoop: boolean;
   err: string | null;
   refresh: (options?: { skipIfInFlight?: boolean }) => Promise<void>;
-  resumeError: string | null;
-  resumeRcon: () => Promise<void>;
   canChat: boolean;
   canSquadActions: boolean;
   canChangeMap: boolean;
@@ -96,7 +102,6 @@ export interface ServerOverviewReady {
   canViewChat: boolean;
   canDownloadLogs: boolean;
   canSyncAdminsCfg: boolean;
-  canResumeRcon: boolean;
   canViewCombat: boolean;
   modPermissions: readonly string[];
   panelPermissions: readonly string[];
@@ -122,9 +127,12 @@ export function useServerOverview(id: string): ServerOverview {
     data = null,
     errorMessage: err,
     refresh,
-    setData,
-  } = useApiResource<ServerResponse>(`/api/v1/servers/${id}`, {
+  } = useApiResource<unknown>(`/api/v1/servers/${id}`, {
     intervalMs: POLL_INTERVAL_MS,
+    pauseWhenHidden: true,
+  });
+  const stateResource = useApiResource<unknown>(`/api/v1/servers/${id}/state`, {
+    intervalMs: STATE_POLL_INTERVAL_MS,
     pauseWhenHidden: true,
   });
   const { me } = useMe();
@@ -141,60 +149,28 @@ export function useServerOverview(id: string): ServerOverview {
   const canViewChat = hasPermission(me, 'events:view');
   const canDownloadLogs = hasPermission(me, 'server:download_logs');
   const canSyncAdminsCfg = hasPermission(me, 'admin_group:edit');
-  const canResumeRcon = hasPermission(me, 'server:rcon_pause');
-  const [resumeError, setResumeError] = useState<string | null>(null);
-  const resumeRcon = useCallback(async () => {
-    setResumeError(null);
-    try {
-      await apiSend(`/api/v1/servers/${id}/rcon-pause`, { method: 'DELETE' });
-      await refresh();
-    } catch (error) {
-      setResumeError(describeHttpError(error));
-    }
-  }, [id, refresh]);
   const modPermissions = useMemo(
     () => panelPermissions.filter((key) => key.startsWith('mod:')),
     [panelPermissions],
   );
-  const onLiveStatus = useCallback(
-    (event: { data: { server_id: string; status: string } }) => {
-      if (event.data.server_id !== id) return;
-      setData((prev) =>
-        prev ? { ...prev, server: { ...prev.server, status: event.data.status } } : prev,
-      );
-    },
-    [id, setData],
-  );
-  useLiveSubscription('server.status', onLiveStatus);
-  const onLiveRcon = useCallback(
-    (event: { data: { server_id: string } }) => {
-      if (event.data.server_id === id) void refresh({ skipIfInFlight: true });
-    },
-    [id, refresh],
-  );
-  useLiveSubscription('rcon.status', onLiveRcon);
-
   if (err && !data) return { phase: 'error', message: err, refresh };
   if (!data) return { phase: 'loading' };
 
-  const { server, settings, rcon_status } = data;
-  const external = server.runtime === 'external';
-  const containerLogsExist =
-    !external &&
-    (server.status === 'running' || server.status === 'starting' || server.status === 'stopping');
+  const server = toDetailRow(data);
+  if (!server) return { phase: 'error', message: 'Некорректный ответ сервера', refresh };
+  const live = stateResource.data ? toServerLive(stateResource.data) : null;
+  const running = server.status === 'running';
 
   return {
     phase: 'ready',
     id,
     server,
-    settings,
-    rconStatus: rcon_status,
-    a2sStatus: data.a2s_status ?? null,
-    crashLoop: data.crash_loop === true,
+    settings: live ? { max_players: live.max_players } : null,
+    rconStatus: running ? connectionOf(live) : { state: 'not_polled' },
+    live,
+    crashLoop: server.observed_state === 'crashed',
     err,
     refresh,
-    resumeError,
-    resumeRcon,
     canChat,
     canSquadActions,
     canChangeMap,
@@ -202,14 +178,15 @@ export function useServerOverview(id: string): ServerOverview {
     canViewChat,
     canDownloadLogs,
     canSyncAdminsCfg,
-    canResumeRcon,
     canViewCombat: me?.combat_view === true,
     modPermissions,
     panelPermissions,
     statusView: STATUS_VIEW[server.status] ?? { state: 'idle', label: server.status },
-    currentMap: currentMapName(rcon_status.current_map, data.a2s_status),
-    external,
-    logsEnabled: containerLogsExist && canDownloadLogs,
-    containerLogsExist,
+    currentMap: live?.layer ? currentMapName(live.layer, null) : null,
+    external: false,
+    // The container log panel streams `/servers/{id}/logs/ws`, which garnison-backend lacks
+    // (it has `GET /servers/{id}/log`): the panel stays hidden until it reads that route.
+    logsEnabled: false,
+    containerLogsExist: false,
   };
 }

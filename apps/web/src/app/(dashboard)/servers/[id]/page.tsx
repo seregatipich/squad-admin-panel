@@ -51,7 +51,7 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
     );
   }
 
-  const { server, rconStatus } = overview;
+  const { server } = overview;
   return (
     <PageContainer>
       {overview.err ? (
@@ -69,28 +69,18 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
 
       <AdminsCfgDriftBanner serverId={server.id} canSync={overview.canSyncAdminsCfg} />
 
-      {rconStatus.state === 'paused' ? (
+      {server.maintenance ? (
         <InlineBanner
           tone="warn"
-          title={`RCON приостановлен${rconStatus.until ? ` до ${formatClock(rconStatus.until) ?? '—'}` : ''}${rconStatus.by_name ? ` (${rconStatus.by_name})` : ''}`}
-          description={
-            overview.resumeError ??
-            'Панель не подключается к серверу: чат не архивируется, список игроков пуст, команды из панели не отправляются.'
-          }
-          action={
-            overview.canResumeRcon ? (
-              <Button size="sm" onClick={() => void overview.resumeRcon()}>
-                Возобновить
-              </Button>
-            ) : undefined
-          }
+          title={`Запланировано обслуживание: ${server.maintenance.mode === 'round_end' ? 'по окончании раунда' : 'сейчас'}`}
+          description={`Рестарт принудительно в ${formatClock(server.maintenance.force_at) ?? '—'}. Причины: ${server.maintenance.reasons.join(', ') || '—'}.`}
         />
       ) : null}
 
       {overview.crashLoop ? (
         <InlineBanner
           tone="crit"
-          title="Сервер в цикле аварий — автоперезапуск отключён"
+          title="Сервер упал"
           description="Проверьте журнал контейнера и запустите сервер вручную в «Настройках»."
         />
       ) : null}
