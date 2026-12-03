@@ -19,7 +19,7 @@ vi.mock('react', async (importOriginal) => {
 
 import * as nextHeaders from 'next/headers';
 import { ApiError, ApiResponseError } from './api';
-import { getSession, parseMe, requireSession, SESSION_COOKIE } from './dal';
+import { forwardedCookieHeader, getSession, parseMe, requireSession, SESSION_COOKIE } from './dal';
 
 const ME_VIEW = {
   kind: 'session',
@@ -128,6 +128,16 @@ describe('getSession', () => {
       vi.unstubAllEnvs();
     }
     expect(fetchMock.mock.calls[0]?.[0].headers.get('cookie')).toBe('mock-role=moderator');
+  });
+
+  it('forwardedCookieHeader keeps mock-* out in real mode and adds them in mock mode', async () => {
+    expect(await forwardedCookieHeader()).toBe('__Host-sid=test-session');
+    vi.stubEnv('NEXT_PUBLIC_API_MODE', 'mock');
+    try {
+      expect(await forwardedCookieHeader()).toBe('__Host-sid=test-session; mock-role=moderator');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('returns null without a session cookie and asks nothing', async () => {

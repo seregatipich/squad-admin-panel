@@ -18,7 +18,7 @@ vi.mock('@/lib/dal', () => ({
     canonical_name: 'T',
     permissions: ['servers.view'],
   }),
-  SESSION_COOKIE: '__Host-sid',
+  forwardedCookieHeader: vi.fn().mockResolvedValue('__Host-sid=x'),
 }));
 vi.mock('@/lib/api', () => ({ apiFetch: vi.fn().mockResolvedValue([]) }));
 vi.mock('@/components/LogList', () => ({ LogList: () => null }));
