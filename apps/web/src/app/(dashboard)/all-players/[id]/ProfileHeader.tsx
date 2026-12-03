@@ -293,14 +293,15 @@ export function ProfileHeader({
   function confirmNickBan() {
     void run(async () => {
       try {
+        // `CreateNameRule` (moderation/types.rs:391) denies unknown fields.
         await apiFetch('/api/v1/banned-names', {
           method: 'POST',
           json: {
+            mode: 'exact',
             pattern: name,
-            match_type: 'exact',
             action: 'kick',
-            reason: reason.trim() || null,
-            is_active: true,
+            kick_message: reason.trim() || null,
+            enabled: true,
           },
         });
         return null;
