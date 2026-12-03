@@ -198,6 +198,20 @@ function stubFetch(scenario: Scenario = {}) {
           : json(
               dossierBody({ online: scenario.online, roles: scenario.roles, bans: scenario.bans }),
             );
+      case `/api/v1/players/${PLAYER_ID}/events`:
+        return json({
+          items: [
+            {
+              server_id: 'srv-1',
+              id: 900,
+              event_at: iso(10, 20, 18, 0),
+              event_type: 'PLAYER_CONNECTED',
+              match_id: null,
+              payload: { data: {}, ctx: {} },
+            },
+          ],
+          next_cursor: null,
+        });
       case `/api/v1/players/${PLAYER_ID}/coplay`:
         return json({ partners: [] });
       case `/api/v1/players/${PLAYER_ID}/notes`:
@@ -575,21 +589,24 @@ describe('player profile page', () => {
     expect(screen.queryByRole('menuitem', { name: 'Забанить ник…' })).toBeNull();
   });
 
-  it('offers the «Админ» activity filter only for a member of the administration', async () => {
-    stubFetch();
+  it('reads the player events with player-scoped types instead of the old «Админ» filter', async () => {
+    const fetchMock = stubFetch({ permissions: ['events:view'] });
     await renderPage();
     const select = screen.getByLabelText('Активность: тип событий');
     expect(within(select).queryByRole('option', { name: 'Админ' })).toBeNull();
-    cleanup();
-    invalidateReadCache();
-    stubFetch({ roles: [{ assignment_id: 1, role: 'Администратор', server_id: null }] });
-    await renderPage();
-    const staffSelect = screen.getByLabelText('Активность: тип событий');
-    await waitFor(() =>
-      expect(within(staffSelect).getByRole('option', { name: 'Админ' })).toBeTruthy(),
-    );
-    fireEvent.change(staffSelect, { target: { value: 'admin' } });
-    expect(screen.getByLabelText('Действия админа: тип')).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(select, { target: { value: 'joins' } });
+    });
+    const list = await screen.findByRole('list', { name: 'События игрока' });
+    expect(within(list).getByText('Вход')).toBeTruthy();
+    expect(within(list).getByText(/\[RU\] Deadline/)).toBeTruthy();
+    const url = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .find((u) => u.startsWith(`/api/v1/players/${PLAYER_ID}/events?`));
+    const params = new URL(url ?? '', 'http://x').searchParams;
+    expect(params.get('types')).toBe('PLAYER_CONNECTED,PLAYER_DISCONNECTED');
+    expect(params.get('from')).toBeTruthy();
+    expect(params.get('playerId')).toBeNull();
   });
 
   it('lists the active role assignments of the dossier', async () => {
