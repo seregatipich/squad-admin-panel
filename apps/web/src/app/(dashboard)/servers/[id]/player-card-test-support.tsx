@@ -65,7 +65,7 @@ const DEFAULT_BODIES: Array<[string, unknown]> = [
   ['/dossier', DOSSIER],
   ['/presence/daily', { series: [] }],
   ['active=true', { items: [], next_cursor: null }],
-  ['/moderation-actions', { actions: [] }],
+  ['/moderation-actions', { items: [], next_cursor: null }],
   ['/marks', { items: [] }],
   ['/mark-types', []],
 ];

@@ -2,17 +2,13 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
+import type { ActionView } from '@/lib/data/moderation';
+import { actionAuthor, actionAuthorText } from '@/lib/moderation-actions';
+import { usePlayerNames } from '@/lib/use-player-names';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { kindLabel } from '../../events/helpers';
 import s from './profile.module.css';
-import {
-  type ActivityAction,
-  activityAuthor,
-  activityDetails,
-  activityTag,
-  fmtShortDateTime,
-  type TagTone,
-} from './profile-format';
+import { activityDetails, activityTag, fmtShortDateTime, type TagTone } from './profile-format';
 import { ChevronIcon } from './profile-icons';
 
 /** Activity filter values; `admin` is offered only for members of the administration. */
@@ -94,20 +90,31 @@ export function ActivityCard({
   playerName,
   actions,
   actionsError,
+  activeBanIds,
+  serverNames,
   isStaff,
   canViewEvents,
 }: {
   playerId: string;
   playerName: string;
   /** Moderation journal of the player; `undefined` while loading. */
-  actions: ActivityAction[] | undefined;
+  actions: readonly ActionView[] | undefined;
   actionsError: string | null;
+  /** Ids of the dossier's active bans: a ban row is red only while its ban binds. */
+  activeBanIds: ReadonlySet<number>;
+  /** `server_id` → display name; a missing server prints nothing. */
+  serverNames: ReadonlyMap<string, string>;
   isStaff: boolean;
   canViewEvents: boolean;
 }) {
   const [filter, setFilter] = useState<ActivityFilter>('punish');
   const [adminFilter, setAdminFilter] = useState<AdminFilter>('all');
   const filterId = useId();
+  const authorIds = (actions ?? []).flatMap((a) => {
+    const author = actionAuthor(a);
+    return author.kind === 'player' ? [author.id] : [];
+  });
+  const authorNames = usePlayerNames(authorIds);
   const adminId = useId();
 
   const eventKinds: readonly string[] | null =
@@ -132,14 +139,30 @@ export function ActivityCard({
       return (
         <ul className={s.list} aria-label="События игрока">
           {actions.map((action) => {
-            const details = activityDetails(action);
+            const details = activityDetails(
+              action,
+              action.server_id === null
+                ? 'все серверы'
+                : (serverNames.get(action.server_id) ?? null),
+            );
+            const author = actionAuthor(action);
+            const authorText = actionAuthorText(
+              author,
+              author.kind === 'player' ? authorNames.get(author.id) : null,
+            );
             return (
               <Row
                 key={action.id}
                 time={fmtShortDateTime(action.created_at)}
-                tag={activityTag(action)}
+                tag={activityTag(action, activeBanIds)}
               >
-                <b>{activityAuthor(action)}</b>
+                {author.kind === 'player' ? (
+                  <Link href={`/all-players/${author.id}`}>
+                    <b>{authorText}</b>
+                  </Link>
+                ) : (
+                  <b>{authorText}</b>
+                )}
                 {details ? <span className={s.nil}> · {details}</span> : null}
               </Row>
             );

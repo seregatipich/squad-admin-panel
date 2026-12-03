@@ -170,6 +170,11 @@ function stubFetch(scenario: Scenario = {}) {
       }
       return json({}, 200);
     }
+    const author = /^\/api\/v1\/players\/(50\d)$/.exec(path ?? '');
+    if (author) {
+      const names: Record<string, string> = { '501': 'Тестикулы', '502': 'ALFA' };
+      return json({ id: Number(author[1]), last_name: names[author[1] ?? ''] ?? null });
+    }
     switch (path) {
       case '/api/v1/servers':
         return json({
@@ -186,7 +191,7 @@ function stubFetch(scenario: Scenario = {}) {
           combat_view: scenario.combatView ?? false,
         });
       case `/api/v1/players/${PLAYER_ID}/moderation-actions`:
-        return json({ actions: scenario.actions ?? [] });
+        return json({ items: scenario.actions ?? [], next_cursor: null });
       case `/api/v1/players/${PLAYER_ID}/dossier`:
         return scenario.dossierStatus && scenario.dossierStatus !== 200
           ? json({ error: 'forbidden' }, scenario.dossierStatus)
@@ -295,16 +300,35 @@ afterEach(() => {
   invalidateReadCache();
 });
 
-const ACTIVE_BAN = {
-  id: 'act-ban',
-  action_type: 'ban',
-  reason: 'Тимкилл',
-  context: { expires_at: iso(12, 22) },
-  created_at: iso(10, 19, 15, 34),
-  reverted_at: null,
-  in_force: true,
-  author: { kind: 'player', id: 'a1', name: 'Тестикулы' },
-};
+function actionView(overrides: Record<string, unknown>) {
+  return {
+    id: 1,
+    kind: 'ban',
+    server_id: null,
+    target_player_id: 42,
+    ban_id: null,
+    rule_code: null,
+    text: null,
+    via_api_key: false,
+    created_by_player_id: null,
+    created_by_service_account_id: null,
+    result: 'ok',
+    reverted_at: null,
+    reverted_by_player_id: null,
+    reverted_by_service_account_id: null,
+    revert_reason: null,
+    created_at: iso(10, 19, 15, 34),
+    ...overrides,
+  };
+}
+
+const ACTIVE_BAN = actionView({
+  id: 11,
+  kind: 'ban',
+  ban_id: 77,
+  text: 'Тимкилл',
+  created_by_player_id: 501,
+});
 /** `dossier.bans` entry of {@link ACTIVE_BAN}. */
 const DOSSIER_BAN = {
   id: 77,
@@ -313,16 +337,13 @@ const DOSSIER_BAN = {
   expires_at: iso(12, 22),
   created_at: iso(10, 19, 15, 34),
 };
-const UNBAN = {
-  id: 'act-unban',
-  action_type: 'unban',
-  reason: 'руин админки',
-  context: {},
+const UNBAN = actionView({
+  id: 12,
+  kind: 'unban',
+  text: 'руин админки',
+  created_by_player_id: 502,
   created_at: iso(10, 19, 15, 36),
-  reverted_at: null,
-  in_force: null,
-  author: { kind: 'player', id: 'a2', name: 'ALFA' },
-};
+});
 
 describe('player profile page', () => {
   it('shows the evidence card with the upload-link button', async () => {
@@ -418,9 +439,12 @@ describe('player profile page', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(within(rows[0] as HTMLElement).getByText('Разбан')).toBeTruthy();
-    expect(within(rows[0] as HTMLElement).getByText('ALFA')).toBeTruthy();
+    expect(
+      await within(rows[0] as HTMLElement).findByRole('link', { name: 'ALFA' }),
+    ).toHaveAttribute('href', '/all-players/502');
     expect(within(rows[0] as HTMLElement).getByText(/причина: руин админки/)).toBeTruthy();
-    expect(within(rows[1] as HTMLElement).getByText(/до 22\.12 · Тимкилл/)).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByText('Бан')).toBeTruthy();
+    expect(within(rows[1] as HTMLElement).getByText(/Тимкилл · все серверы/)).toBeTruthy();
     expect(screen.getByText('Забанен до 22.12 · Тимкилл')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Разбанить' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Забанить' })).toBeNull();
