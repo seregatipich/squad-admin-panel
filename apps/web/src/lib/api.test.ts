@@ -515,3 +515,56 @@ describe('describeHttpError', () => {
     expect(describeHttpError('plain')).toBe('plain');
   });
 });
+
+describe('garnison-backend error envelope', () => {
+  const envelope =
+    '{"code":"reauth_required","message":"log in again","details":{"permission":"roles:manage"},"request_id":"01a23a9a-bcf2-75e3-8330-bd222973223f"}';
+
+  it('reads code, details and request_id from the envelope', () => {
+    const error = new ApiError('/api/v1/roles', 403, envelope);
+    expect(error.errorCode()).toBe('reauth_required');
+    expect(error.codeOrStatus()).toBe('reauth_required');
+    expect(error.errorBody()?.details).toEqual({ permission: 'roles:manage' });
+    expect(error.requestId()).toBe('01a23a9a-bcf2-75e3-8330-bd222973223f');
+  });
+
+  it('still reads the old `{error}` body', () => {
+    const error = new ApiError('/api/v1/x', 409, '{"error":"conflict"}');
+    expect(error.errorCode()).toBe('conflict');
+    expect(error.errorBody()).toBeNull();
+    expect(error.requestId()).toBeUndefined();
+  });
+});
+
+describe('Origin on server-side mutations', () => {
+  const originalOrigin = process.env.APP_ORIGIN;
+  afterEach(() => {
+    if (originalOrigin === undefined) delete process.env.APP_ORIGIN;
+    else process.env.APP_ORIGIN = originalOrigin;
+  });
+
+  function sentHeaders(mock: ReturnType<typeof vi.fn>): Headers {
+    return (mock.mock.calls[0]?.[1] as RequestInit).headers as Headers;
+  }
+
+  it('sets APP_ORIGIN on a POST and leaves reads alone', async () => {
+    process.env.APP_ORIGIN = 'https://panel.test';
+    const post = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', post);
+    await apiSend('/api/v1/auth/logout', { method: 'POST' });
+    expect(sentHeaders(post).get('origin')).toBe('https://panel.test');
+
+    const get = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', get);
+    await apiFetch('/api/v1/me');
+    expect(sentHeaders(get).has('origin')).toBe(false);
+  });
+
+  it('sends no Origin when APP_ORIGIN is unset', async () => {
+    delete process.env.APP_ORIGIN;
+    const post = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', post);
+    await apiSend('/api/v1/auth/logout', { method: 'POST' });
+    expect(sentHeaders(post).has('origin')).toBe(false);
+  });
+});

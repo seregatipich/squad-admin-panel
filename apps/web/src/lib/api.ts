@@ -1,4 +1,22 @@
+import { classifyAuthFailure, type ErrorBody, parseErrorBody } from '@squad/api-client';
+import { notifyAuthFailure } from './auth-failure';
+
+/**
+ * Base URL of the backend for server-side requests (runtime env, read by the
+ * Node server, never inlined into the client bundle). On the stand this is the
+ * public origin, e.g. `https://168-113-195-63.sslip.io`; browsers always use
+ * same-origin relative paths.
+ */
 const API_URL = process.env.API_URL ?? 'http://api:3000';
+
+/**
+ * The panel's public origin (`APP_ORIGIN`, runtime env). garnison-backend
+ * rejects a cookie-authenticated mutation whose `Origin` differs from it
+ * (CSRF); browsers send it themselves, a server-side request must set it.
+ */
+export function appOrigin(): string | undefined {
+  return process.env.APP_ORIGIN || undefined;
+}
 
 /**
  * Default upper bound for one API request, in milliseconds. Every panel
@@ -81,8 +99,26 @@ export class ApiError extends Error {
     }
   }
 
-  /** The API's machine `error` code from a JSON body; `undefined` when there is none. */
+  /**
+   * The body as garnison-backend's error envelope
+   * `{code, message, details, request_id}`; `null` for any other body.
+   */
+  errorBody(): ErrorBody | null {
+    return parseErrorBody(this.responseText);
+  }
+
+  /** The backend's `request_id` for a support report; `undefined` when absent. */
+  requestId(): string | undefined {
+    return this.errorBody()?.request_id ?? undefined;
+  }
+
+  /**
+   * The API's machine error code: `code` of the garnison-backend envelope, or
+   * the old `error` field; `undefined` when there is none.
+   */
   errorCode(): string | undefined {
+    const envelope = this.errorBody();
+    if (envelope) return envelope.code;
     const code = this.jsonBody<{ error?: unknown } | null>()?.error;
     return typeof code === 'string' ? code : undefined;
   }
@@ -156,7 +192,13 @@ async function request(path: string, opts: RequestOptions<unknown>): Promise<Res
   const body = opts.json === undefined ? opts.body : JSON.stringify(opts.json);
   if (body && !headers.has('content-type')) headers.set('content-type', 'application/json');
 
-  const url = typeof window === 'undefined' ? `${API_URL}${path}` : path;
+  const onServer = typeof window === 'undefined';
+  const origin = appOrigin();
+  if (onServer && origin && !isRead(opts.method) && !headers.has('origin')) {
+    headers.set('origin', origin);
+  }
+
+  const url = onServer ? `${API_URL}${path}` : path;
   const {
     parse: _parse,
     json: _json,
@@ -173,7 +215,14 @@ async function request(path: string, opts: RequestOptions<unknown>): Promise<Res
     cache: 'no-store',
     signal: requestSignal(opts),
   });
-  if (!res.ok) throw new ApiError(path, res.status, await readErrorBody(res));
+  if (!res.ok) {
+    const error = new ApiError(path, res.status, await readErrorBody(res));
+    if (!onServer) {
+      const failure = classifyAuthFailure(error.status, error.errorBody());
+      if (failure) notifyAuthFailure(failure);
+    }
+    throw error;
+  }
   return res;
 }
 
