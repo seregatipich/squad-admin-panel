@@ -1,46 +1,49 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PlayerMark } from '@/lib/marks';
+import type { MarkTypeView, MarkView } from '@/lib/marks';
 import { json } from '@/test-support';
-import { PLAYER_ID, type Route, renderCard, stubApi, urlsOf } from './player-card-test-support';
+import {
+  PLAYER_ID,
+  type Route,
+  renderCard,
+  stubApi as stubRoutes,
+  urlsOf,
+} from './player-card-test-support';
 
-function markOf(id: string, label: string, severity: number, over: Partial<PlayerMark> = {}) {
+/** Типы меток стенда: `aimbot` — читерский (crit), `griefing` — поведение (warn), остальные неизвестны словарю. */
+const TYPES: MarkTypeView[] = [
+  { code: 'aimbot', title: 'Токсик', active: true },
+  { code: 'griefing', title: 'Спорный', active: true },
+  { code: 'newbie', title: 'Новичок', active: true },
+  { code: 'cheat_q', title: 'Читер?', active: true },
+  { code: 'hidden', title: 'Скрытый', active: true },
+  { code: 'old', title: 'Старая', active: true },
+];
+
+function markOf(id: number, code: string, over: Partial<MarkView> = {}): MarkView {
   return {
     id,
-    player_id: PLAYER_ID,
-    mark_type_id: Number(id.replace('m', '')),
+    player_id: Number(PLAYER_ID) || 1,
+    mark_type: code,
     comment: null,
-    created_by: 'u1',
-    created_by_name: null,
+    created_by_player_id: 2,
+    created_by_service_account_id: null,
     created_at: '2026-07-01T10:00:00.000Z',
-    cleared_by: null,
-    cleared_by_name: null,
-    cleared_at: null,
-    clear_reason: null,
-    active: true,
-    mark_type: {
-      id: Number(id.replace('m', '')),
-      slug: id,
-      label_en: label,
-      label_ru: label,
-      icon: 'flag',
-      severity,
-    },
+    removed_at: null,
+    removed_by_player_id: null,
+    removed_by_service_account_id: null,
+    remove_reason: null,
     ...over,
-  } satisfies PlayerMark;
+  };
 }
 
-const MARK_TYPE = {
-  id: 90,
-  slug: 'toxic',
-  label_en: 'Toxic',
-  label_ru: 'Токсичный',
-  icon: 'flag',
-  severity: 2,
-  is_active: true,
-  sort_order: 1,
-};
+const MARK_TYPE: MarkTypeView = { code: 'toxic', title: 'Токсичный', active: true };
+
+/** Маршруты теста раньше общего `/mark-types` стенда: тест может подменить типы. */
+function stubApi(routes: Array<[string, Route]> = []) {
+  return stubRoutes([...routes, ['/mark-types', () => json({ items: TYPES })]]);
+}
 
 afterEach(() => {
   cleanup();
@@ -49,20 +52,19 @@ afterEach(() => {
 
 describe('PlayerActionCard — метки', () => {
   const ACTIVE = [
-    markOf('m1', 'Токсик', 3, { comment: 'грубит', created_by_name: 'Вася' }),
-    markOf('m2', 'Спорный', 2),
-    markOf('m3', 'Новичок', 1),
-    markOf('m4', 'Читер?', 1),
-    markOf('m5', 'Скрытый', 1),
+    markOf(1, 'aimbot', { comment: 'грубит' }),
+    markOf(2, 'griefing'),
+    markOf(3, 'newbie'),
+    markOf(4, 'cheat_q'),
+    markOf(5, 'hidden'),
   ];
-  const CLEARED = markOf('m6', 'Старая', 1, {
-    active: false,
+  const CLEARED = markOf(6, 'old', {
     comment: 'раньше',
-    cleared_by_name: 'Петя',
-    cleared_at: '2026-07-02T10:00:00.000Z',
-    clear_reason: 'ошибка',
+    removed_by_player_id: 3,
+    removed_at: '2026-07-02T10:00:00.000Z',
+    remove_reason: 'ошибка',
   });
-  const marksRoute = (items: PlayerMark[]): [string, Route] => [
+  const marksRoute = (items: MarkView[]): [string, Route] => [
     'marks?all=true',
     () => json({ items }),
   ];
@@ -78,10 +80,11 @@ describe('PlayerActionCard — метки', () => {
     stubApi([marksRoute([...ACTIVE, CLEARED])]);
     await renderCard();
 
+    // Тон — из локального словаря по коду; подпись — из `/mark-types`, подсказка — комментарий.
     const sev3 = await screen.findByTitle('грубит');
-    expect(sev3).toHaveClass('border-l-crit');
-    expect(screen.getByTitle('Спорный')).toHaveClass('border-l-warn');
-    expect(screen.getByTitle('Новичок')).toHaveClass('border-l-accent');
+    expect(sev3).toHaveClass('text-crit-ink');
+    expect(await screen.findByTitle('Спорный')).toHaveClass('text-warn-ink');
+    expect(screen.getByTitle('Новичок')).toHaveClass('text-ink-2');
     expect(screen.queryByTitle('Скрытый')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '+1' }));
@@ -103,12 +106,11 @@ describe('PlayerActionCard — метки', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(within(panel).getByText('грубит')).toBeInTheDocument();
-    expect(within(panel).getByText(/поставил Вася/)).toBeInTheDocument();
     fireEvent.click(toggle);
     expect(within(panel).queryByText('грубит')).not.toBeInTheDocument();
 
     expect(within(panel).getByText('Снятые метки (1)')).toBeInTheDocument();
-    expect(within(panel).getByText(/снял Петя/)).toBeInTheDocument();
+    expect(within(panel).getByText(/снята ·/)).toBeInTheDocument();
     expect(within(panel).getByText(/«ошибка»/)).toBeInTheDocument();
     expect(within(panel).getByText(/раньше/)).toBeInTheDocument();
   });
@@ -124,7 +126,7 @@ describe('PlayerActionCard — метки', () => {
   it('снятие метки: причина уходит в DELETE, диалог закрывается', async () => {
     const fetchMock = stubApi([
       marksRoute(ACTIVE),
-      [`/marks/m1`, (_url, init) => (init?.method === 'DELETE' ? json({ ok: true }) : undefined)],
+      [`/marks/1`, (_url, init) => (init?.method === 'DELETE' ? json({ ok: true }) : undefined)],
     ]);
     await renderCard();
     const panel = await openMarks();
@@ -138,7 +140,7 @@ describe('PlayerActionCard — метки', () => {
     });
 
     const deletion = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE');
-    expect(String(deletion?.[0])).toBe(`/api/v1/players/${PLAYER_ID}/marks/m1`);
+    expect(String(deletion?.[0])).toBe(`/api/v1/players/${PLAYER_ID}/marks/1`);
     expect(JSON.parse(String(deletion?.[1]?.body))).toEqual({ reason: 'прощён' });
     await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
   });
@@ -146,7 +148,10 @@ describe('PlayerActionCard — метки', () => {
   it('отказ «уже снята» показывается по-русски и закрывает диалог', async () => {
     stubApi([
       marksRoute(ACTIVE),
-      [`/marks/m1`, () => json({ error: 'mark_already_cleared' }, 409)],
+      [
+        `/marks/1`,
+        () => json({ code: 'not_found', message: 'gone', details: null, request_id: 'r1' }, 404),
+      ],
     ]);
     await renderCard();
     const panel = await openMarks();
@@ -159,13 +164,13 @@ describe('PlayerActionCard — метки', () => {
     });
 
     expect(
-      await within(panel).findByText('Метка уже снята — список обновлён.'),
+      await within(panel).findByText('Метка уже снята или игрок не найден — список обновлён.'),
     ).toBeInTheDocument();
     expect((dialog as HTMLDialogElement).open).toBe(false);
   });
 
   it('другой отказ при снятии оставляет диалог, «Отмена» его закрывает', async () => {
-    stubApi([marksRoute(ACTIVE), [`/marks/m1`, () => json({ error: 'forbidden' }, 403)]]);
+    stubApi([marksRoute(ACTIVE), [`/marks/1`, () => json({ error: 'forbidden' }, 403)]]);
     await renderCard();
     const panel = await openMarks();
 
@@ -185,7 +190,10 @@ describe('PlayerActionCard — метки', () => {
   it('постановка метки: тип выбирается и снимается, комментарий уходит в POST', async () => {
     const fetchMock = stubApi([
       marksRoute([]),
-      ['/mark-types', () => json([MARK_TYPE, { ...MARK_TYPE, id: 91, is_active: false }])],
+      [
+        '/mark-types',
+        () => json({ items: [MARK_TYPE, { code: 'gone', title: 'Устаревший', active: false }] }),
+      ],
       [`/marks`, (_url, init) => (init?.method === 'POST' ? json({ ok: true }) : undefined)],
     ]);
     await renderCard();
@@ -205,13 +213,15 @@ describe('PlayerActionCard — метки', () => {
     });
 
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ mark_type_id: 90, comment: 'повод' });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ mark_type: 'toxic', comment: 'повод' });
     await waitFor(() => expect(screen.getByLabelText('Комментарий к метке')).toHaveValue(''));
     expect(within(panel).getByText('Активных меток нет.')).toBeInTheDocument();
   });
 
   it('типы меток можно перезагрузить после сбоя', async () => {
-    const fetchMock = stubApi([['/mark-types', () => json({ error: 'boom' }, 500)]]);
+    const fetchMock = stubApi([
+      ['/mark-types', () => json({ code: 'internal', message: 'boom', details: null }, 500)],
+    ]);
     await renderCard();
     const panel = await openMarks();
     const loads = () => urlsOf(fetchMock).filter((url) => url.includes('/mark-types')).length;
@@ -225,8 +235,8 @@ describe('PlayerActionCard — метки', () => {
 
   it('когда все типы уже стоят, предлагать нечего', async () => {
     stubApi([
-      marksRoute([markOf('m90', 'Токсичный', 2)]),
-      ['/mark-types', () => json([MARK_TYPE])],
+      marksRoute([markOf(90, 'toxic')]),
+      ['/mark-types', () => json({ items: [MARK_TYPE] })],
     ]);
     await renderCard();
     const panel = await openMarks();

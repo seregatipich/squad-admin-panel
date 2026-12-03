@@ -1,7 +1,17 @@
 'use client';
 import { useState } from 'react';
 import { Modal } from '@/components/ui';
-import type { PlayerMark } from '@/lib/marks';
+import {
+  isActiveMark,
+  itemsOf,
+  MARK_TYPES_PATH,
+  type MarkItems,
+  type MarkTypeView,
+  type MarkView,
+  markTitles,
+  playerMarksPath,
+  playerMarksPrefix,
+} from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
 import { PlayerActions } from './player-card-actions';
@@ -93,9 +103,8 @@ function PlayerCard({
   // Досье, метки и журнал грузятся лениво и по-отдельности через общий кэш
   // (его греет hover-префетч ростера); сбой секции не ломает остальные.
   const playerPath = playerId ? `/api/v1/players/${playerId}` : null;
-  const marksRead = useCachedResource<{ items?: PlayerMark[] }>(
-    playerPath && `${playerPath}/marks?all=true`,
-  );
+  const marksRead = useCachedResource<MarkItems<MarkView>>(playerId && playerMarksPath(playerId));
+  const markTypes = useCachedResource<MarkItems<MarkTypeView>>(playerId && MARK_TYPES_PATH).data;
   const activeBanRead = useCachedResource<{ actions?: ModerationActionRow[] }>(
     playerId && activeBansPath(playerId),
   );
@@ -108,7 +117,7 @@ function PlayerCard({
     live?: { online: boolean; since: string | null };
   }>(playerId && presenceDailyPath(playerId, presenceRange));
 
-  const marks = marksRead.data?.items ?? [];
+  const marks = itemsOf(marksRead.data);
   const combat = dossier?.combat ?? null;
   const profile = toProfilePlayer(profileBody, dossier);
   const presence = presenceRead.data?.series ?? [];
@@ -122,7 +131,7 @@ function PlayerCard({
       void activeBanRead.refresh();
     },
   });
-  const activeMarks = marks.filter((m) => m.active);
+  const activeMarks = marks.filter(isActiveMark);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_perm');
 
@@ -140,6 +149,7 @@ function PlayerCard({
           player={player}
           profile={profile}
           activeMarks={activeMarks}
+          markTitles={markTitles(itemsOf(markTypes))}
           onOpenMarks={() => setTab('marks')}
         />
 
@@ -194,7 +204,7 @@ function PlayerCard({
             activeMarkCount={activeMarks.length}
             onMarksChanged={() => {
               // Метки изменены действием — свежий ответ не должен прийти из кэша, который грел hover-префетч.
-              invalidateReadCache(`/api/v1/players/${playerId}/marks`);
+              invalidateReadCache(playerMarksPrefix(playerId));
               void marksRead.refresh();
             }}
             historyVersion={historyVersion}

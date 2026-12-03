@@ -1,74 +1,35 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SuspectsBrowser } from './SuspectsBrowser';
+import { SuspectsBrowser, suspectsPath } from './SuspectsBrowser';
 
-const MARK_TYPES = [
-  {
-    id: 1,
-    slug: 'cheater',
-    label_en: 'Cheater',
-    label_ru: 'Читер',
-    icon: 'skull',
-    severity: 5,
-    sort_order: 1,
-  },
-];
+const MARK_TYPES = { items: [{ code: 'aimbot', title: 'Аимбот', active: true }] };
 
 const SUSPECT = {
-  id: 'player-1',
-  steam_id64: '76561197999270002',
-  eos_id: null,
-  canonical_name: 'Alphazz',
-  last_seen_at: '2026-05-06T07:08:09.000Z',
-  role: null,
-  marks: [
-    {
-      mark_type_id: 1,
-      slug: 'cheater',
-      label_en: 'Cheater',
-      label_ru: 'Читер',
-      icon: 'skull',
-      severity: 5,
-    },
-  ],
-  has_active_ban: true,
+  player_id: 1,
+  name: 'Alphazz',
+  marks: ['aimbot', 'future_cheat'],
+  last_marked_at: '2026-05-06T07:08:09.000Z',
 };
 
-const CLEAN_SUSPECT = {
-  ...SUSPECT,
-  id: 'player-2',
-  canonical_name: 'Bravozz',
-  has_active_ban: false,
-};
+const OTHER_SUSPECT = { ...SUSPECT, player_id: 2, name: 'Bravozz', marks: ['aimbot'] };
 
-interface MockOptions {
-  items?: unknown[];
-  /** Anything but 200 on the list route drives the error banner. */
-  listStatus?: number;
-  nextCursor?: string | null;
-}
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 /** Records every `/api/v1/suspects` URL the browser requests, in order. */
-function mockFetch(opts: MockOptions = {}): string[] {
+function mockFetch(opts: { items?: unknown[]; listStatus?: number } = {}): string[] {
   const listUrls: string[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn((input: unknown) => {
       const url = String(input);
-      if (url.startsWith('/api/v1/mark-types')) {
-        return Promise.resolve(new Response(JSON.stringify(MARK_TYPES), { status: 200 }));
-      }
+      if (url.startsWith('/api/v1/mark-types')) return json(MARK_TYPES);
       if (url.startsWith('/api/v1/suspects')) {
         listUrls.push(url);
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: opts.items ?? [SUSPECT, CLEAN_SUSPECT],
-              next_cursor: opts.nextCursor ?? null,
-            }),
-            { status: opts.listStatus ?? 200 },
-          ),
+        return json(
+          { items: opts.items ?? [SUSPECT, OTHER_SUSPECT], next_cursor: null },
+          opts.listStatus ?? 200,
         );
       }
       return Promise.reject(new Error(`unexpected fetch: ${url}`));
@@ -82,105 +43,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('SuspectsBrowser', () => {
-  it('lists suspects in a table whose columns are named in Russian', async () => {
-    mockFetch();
-    render(<SuspectsBrowser />);
-
-    const table = await screen.findByRole('table', { name: 'Игроки с активными метками' });
-    for (const header of ['Игрок', 'Метки', 'Последний визит', 'Бан']) {
-      expect(within(table).getByRole('columnheader', { name: header })).toBeInTheDocument();
-    }
-    expect(within(table).getByRole('link', { name: 'Alphazz' })).toHaveAttribute(
-      'href',
-      '/all-players/player-1',
-    );
+describe('suspectsPath', () => {
+  it('sends only the SuspectsQuery fields', () => {
+    expect(suspectsPath('', null)).toBe('/api/v1/suspects');
+    expect(suspectsPath('aimbot', 'c1')).toBe('/api/v1/suspects?mark_type=aimbot&cursor=c1');
   });
+});
 
-  it('states the ban in words, and only on the banned row', async () => {
+describe('SuspectsBrowser', () => {
+  it('lists suspects with titled mark badges, an unknown type as its code', async () => {
     mockFetch();
     render(<SuspectsBrowser />);
-
-    const banned = (await screen.findByText('Alphazz')).closest('tr');
-    expect(banned).not.toBeNull();
-    expect(within(banned as HTMLElement).getByText('забанен')).toBeInTheDocument();
-
-    const clean = screen.getByText('Bravozz').closest('tr');
-    expect(within(clean as HTMLElement).queryByText('забанен')).toBeNull();
+    const table = await screen.findByRole('table', { name: 'Игроки с активными метками' });
+    expect(within(table).getByText('Alphazz')).toBeInTheDocument();
+    expect(within(table).getAllByText('Аимбот')).toHaveLength(2);
+    expect(within(table).getByText('future_cheat')).toBeInTheDocument();
+    expect(
+      within(table).getByRole('columnheader', { name: 'Последняя метка' }),
+    ).toBeInTheDocument();
   });
 
   it('offers a retry when the list request fails', async () => {
-    const listUrls = mockFetch({ listStatus: 500 });
+    mockFetch({ listStatus: 500 });
     render(<SuspectsBrowser />);
-
-    const banner = await screen.findByRole('alert');
-    expect(within(banner).getByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
-
-    const before = listUrls.length;
-    fireEvent.click(within(banner).getByRole('button', { name: 'Повторить' }));
-    await waitFor(() => expect(listUrls.length).toBeGreaterThan(before));
+    expect(await screen.findByText('Не удалось загрузить список')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
   });
 
-  it('reports mark-type filter state in the «Тип метки» menu and narrows the query', async () => {
+  it('narrows the query by one mark type', async () => {
     const listUrls = mockFetch();
     render(<SuspectsBrowser />);
-
-    // Типы меток — в «Тип метки ▾» (§2.C): состояние пункта — aria-checked.
-    fireEvent.click(await screen.findByRole('button', { name: 'Тип метки' }));
-    const item = await screen.findByRole('menuitemcheckbox', { name: /Читер/ });
-    expect(item).toHaveAttribute('aria-checked', 'false');
-
-    fireEvent.click(item);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Тип метки (1)' })).toBeInTheDocument(),
-    );
-    await waitFor(() => {
-      expect(listUrls).toContain('/api/v1/suspects?mark_type_ids=1');
-    });
+    await screen.findByText('Alphazz');
+    const select = screen.getByLabelText('Тип метки');
+    await screen.findByRole('option', { name: 'Аимбот' });
+    fireEvent.change(select, { target: { value: 'aimbot' } });
+    await waitFor(() => expect(listUrls).toContain('/api/v1/suspects?mark_type=aimbot'));
   });
 
   it('explains an empty list instead of showing an empty table', async () => {
     mockFetch({ items: [] });
     render(<SuspectsBrowser />);
-
     expect(await screen.findByText('Подозреваемых не найдено.')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('drops a "load more" page that finishes after the filter changed', async () => {
-    const OTHER = { ...SUSPECT, id: 'player-9', canonical_name: 'Stalezz' };
-    let releaseMore: (response: Response) => void = () => {};
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: unknown) => {
-        const url = String(input);
-        if (url.startsWith('/api/v1/mark-types')) {
-          return Promise.resolve(new Response(JSON.stringify(MARK_TYPES), { status: 200 }));
-        }
-        if (url.includes('cursor=')) {
-          return new Promise<Response>((resolve) => {
-            releaseMore = resolve;
-          });
-        }
-        const body = url.includes('mark_type_ids=1')
-          ? { items: [CLEAN_SUSPECT], next_cursor: null }
-          : { items: [SUSPECT], next_cursor: 'c1' };
-        return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-      }),
-    );
-    render(<SuspectsBrowser />);
-    await screen.findByText('Alphazz');
-
-    fireEvent.click(await screen.findByRole('button', { name: /Показать ещё/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Тип метки' }));
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Читер/ }));
-    await screen.findByText('Bravozz');
-
-    releaseMore(
-      new Response(JSON.stringify({ items: [OTHER], next_cursor: 'stale' }), { status: 200 }),
-    );
-
-    await waitFor(() => expect(screen.queryByText('Alphazz')).not.toBeInTheDocument());
-    expect(screen.queryByText('Stalezz')).not.toBeInTheDocument();
   });
 });

@@ -1,20 +1,30 @@
 'use client';
 import { useId, useState } from 'react';
+import { MarkTypeIcon } from '@/components/MarkTypeIcon';
+import { markBorderClass } from '@/components/mark-style';
 import {
   AlertDialog,
   Button,
   ChevronDownIcon,
   DateTime,
-  FlagIcon,
   InlineBanner,
   TextInput,
 } from '@/components/ui';
 import { apiSend } from '@/lib/api';
-import type { PlayerMark } from '@/lib/marks';
+import {
+  isActiveMark,
+  itemsOf,
+  MARK_TYPES_PATH,
+  type MarkItems,
+  type MarkTypeView,
+  type MarkView,
+  markTitle,
+  markTitles,
+  playerMarksPrefix,
+} from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
-import { useApiResource } from '@/lib/use-polled-resource';
-import type { MarkType } from '../../settings/mark-types/helpers';
-import { describeMarkError, isStaleMarkError, markToneClass } from './player-card-helpers';
+import { useCachedResource } from '@/lib/use-polled-resource';
+import { describeMarkError, isStaleMarkError } from './player-card-helpers';
 
 /**
  * Одна активная метка: заголовок с типом всегда виден, а комментарий и автор
@@ -23,11 +33,13 @@ import { describeMarkError, isStaleMarkError, markToneClass } from './player-car
  */
 function MarkCard({
   mark,
+  title,
   canEdit,
   busy,
   onClear,
 }: {
-  mark: PlayerMark;
+  mark: MarkView;
+  title: string;
   canEdit: boolean;
   busy: boolean;
   onClear: () => void;
@@ -35,7 +47,7 @@ function MarkCard({
   const [open, setOpen] = useState(false);
   return (
     <li
-      className={`rounded-ctl border border-line border-l-2 bg-raised px-3 py-2 ${markToneClass(mark.mark_type.severity)}`}
+      className={`rounded-ctl border border-line border-l-2 bg-raised px-3 py-2 ${markBorderClass(mark.mark_type)}`}
     >
       <div className="flex items-start justify-between gap-2">
         <button
@@ -45,8 +57,8 @@ function MarkCard({
           className="inline-flex min-w-0 items-center gap-1.5 text-left text-[13px] font-medium"
           title={open ? 'Скрыть детали метки' : 'Показать комментарий и детали'}
         >
-          <FlagIcon className="size-3.5 shrink-0" />
-          <span className="truncate">{mark.mark_type.label_ru}</span>
+          <MarkTypeIcon code={mark.mark_type} className="size-3.5 shrink-0" />
+          <span className="truncate">{title}</span>
           <ChevronDownIcon
             className={`size-3 shrink-0 text-ink-3 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
           />
@@ -61,7 +73,7 @@ function MarkCard({
         <>
           {mark.comment ? <p className="mt-1 text-xs text-ink-2">{mark.comment}</p> : null}
           <p className="mt-1 text-2xs text-ink-4">
-            {mark.created_by_name ? `поставил ${mark.created_by_name} · ` : ''}
+            {mark.created_by_service_account_id ? 'поставил сервис · ' : ''}
             <DateTime value={mark.created_at} />
           </p>
         </>
@@ -84,51 +96,55 @@ export function MarksPanel({
   onChanged,
 }: {
   playerId: string;
-  marks: PlayerMark[];
+  marks: MarkView[];
   failed: boolean;
   canEdit: boolean;
   onChanged: () => void;
 }) {
-  const typesRead = useApiResource<MarkType[]>('/api/v1/mark-types', { enabled: canEdit });
-  const types = (Array.isArray(typesRead.data) ? typesRead.data : []).filter((t) => t.is_active);
-  const [typeId, setTypeId] = useState<number | null>(null);
+  // Типы нужны и без права ставить метки: из них берутся подписи.
+  const typesRead = useCachedResource<MarkItems<MarkTypeView>>(MARK_TYPES_PATH);
+  const allTypes = itemsOf(typesRead.data);
+  const titles = markTitles(allTypes);
+  const types = allTypes.filter((t) => t.active);
+  const [typeCode, setTypeCode] = useState<string | null>(null);
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [clearTarget, setClearTarget] = useState<PlayerMark | null>(null);
+  const [clearTarget, setClearTarget] = useState<MarkView | null>(null);
   const [clearReason, setClearReason] = useState('');
   const [clearBusy, setClearBusy] = useState(false);
   const [reasonMissing, setReasonMissing] = useState(false);
   const reasonId = useId();
 
-  const activeMarks = marks.filter((m) => m.active);
-  const clearedMarks = marks.filter((m) => !m.active);
-  const activeTypeIds = new Set(activeMarks.map((m) => m.mark_type.id));
-  const options = types.filter((t) => !activeTypeIds.has(t.id));
+  const activeMarks = marks.filter(isActiveMark);
+  const clearedMarks = marks.filter((m) => !isActiveMark(m));
+  const activeCodes = new Set(activeMarks.map((m) => m.mark_type));
+  const options = types.filter((t) => !activeCodes.has(t.code));
+  const marksPrefix = playerMarksPrefix(playerId);
 
   async function add() {
-    if (!typeId || busy) return;
+    if (!typeCode || busy) return;
     setBusy(true);
     setError(null);
     // Кэш меток сбрасывается до запроса и после него: чтение, стартовавшее
     // посреди мутации, иначе закэшировало бы список «до» на весь TTL.
-    invalidateReadCache(`/api/v1/players/${playerId}/marks`);
+    invalidateReadCache(marksPrefix);
     try {
-      await apiSend(`/api/v1/players/${playerId}/marks`, {
+      await apiSend(marksPrefix, {
         method: 'POST',
-        json: { mark_type_id: typeId, comment: comment.trim() || undefined },
+        json: { mark_type: typeCode, comment: comment.trim() || undefined },
       });
-      setTypeId(null);
+      setTypeCode(null);
       setComment('');
       onChanged();
     } catch (e) {
       setError(describeMarkError(e));
       if (isStaleMarkError(e)) {
-        setTypeId(null);
+        setTypeCode(null);
         onChanged();
       }
     } finally {
-      invalidateReadCache(`/api/v1/players/${playerId}/marks`);
+      invalidateReadCache(marksPrefix);
       setBusy(false);
     }
   }
@@ -142,9 +158,9 @@ export function MarksPanel({
     }
     setClearBusy(true);
     setError(null);
-    invalidateReadCache(`/api/v1/players/${playerId}/marks`);
+    invalidateReadCache(marksPrefix);
     try {
-      await apiSend(`/api/v1/players/${playerId}/marks/${clearTarget.id}`, {
+      await apiSend(`${marksPrefix}/${clearTarget.id}`, {
         method: 'DELETE',
         json: { reason: clearReason.trim() },
       });
@@ -158,7 +174,7 @@ export function MarksPanel({
         onChanged();
       }
     } finally {
-      invalidateReadCache(`/api/v1/players/${playerId}/marks`);
+      invalidateReadCache(marksPrefix);
       setClearBusy(false);
     }
   }
@@ -183,6 +199,7 @@ export function MarksPanel({
             <MarkCard
               key={mark.id}
               mark={mark}
+              title={markTitle(titles, mark.mark_type)}
               canEdit={canEdit}
               busy={busy || clearBusy}
               onClear={() => {
@@ -211,21 +228,21 @@ export function MarksPanel({
           ) : options.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {options.map((t) => {
-                const selected = typeId === t.id;
+                const selected = typeCode === t.code;
                 return (
                   <button
-                    key={t.id}
+                    key={t.code}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => setTypeId(selected ? null : t.id)}
+                    onClick={() => setTypeCode(selected ? null : t.code)}
                     className={`inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-xs transition ${
                       selected
                         ? 'border-accent bg-accent-dim font-medium text-ink'
                         : 'border-line bg-raised text-ink-2 hover:border-line-2 hover:text-ink'
                     }`}
                   >
-                    <FlagIcon className="size-3 shrink-0" />
-                    {t.label_ru}
+                    <MarkTypeIcon code={t.code} className="size-3 shrink-0" />
+                    {t.title}
                   </button>
                 );
               })}
@@ -247,7 +264,7 @@ export function MarksPanel({
               size="sm"
               variant="primary"
               onClick={() => void add()}
-              disabled={!typeId || busy}
+              disabled={!typeCode || busy}
               loading={busy}
             >
               Поставить
@@ -270,16 +287,14 @@ export function MarksPanel({
                 className="rounded-ctl border border-line bg-raised/40 px-3 py-1.5 text-xs opacity-70"
               >
                 <span className="font-medium text-ink-2 line-through">
-                  {mark.mark_type.label_ru}
+                  {markTitle(titles, mark.mark_type)}
                 </span>
                 {mark.comment ? <span className="text-ink-3"> — {mark.comment}</span> : null}
                 <span className="block text-2xs text-ink-4">
-                  {mark.created_by_name ? `поставил ${mark.created_by_name} · ` : ''}
                   <DateTime value={mark.created_at} />
-                  {' → '}
-                  {mark.cleared_by_name ? `снял ${mark.cleared_by_name} · ` : 'снята · '}
-                  <DateTime value={mark.cleared_at} />
-                  {mark.clear_reason ? ` · «${mark.clear_reason}»` : ''}
+                  {' → снята · '}
+                  <DateTime value={mark.removed_at} />
+                  {mark.remove_reason ? ` · «${mark.remove_reason}»` : ''}
                 </span>
               </li>
             ))}
@@ -301,7 +316,7 @@ export function MarksPanel({
           setClearTarget(null);
           setReasonMissing(false);
         }}
-        title={`Снять метку «${clearTarget?.mark_type.label_ru ?? ''}»`}
+        title={`Снять метку «${clearTarget ? markTitle(titles, clearTarget.mark_type) : ''}»`}
         confirmLabel="Снять метку"
         tone="default"
         busy={clearBusy}
