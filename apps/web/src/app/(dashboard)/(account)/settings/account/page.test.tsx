@@ -9,31 +9,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
 vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
-// Блоки статистики покрыты своими тестами; идентификатор проверяется атрибутом, так как
-// страница не должна печатать uuid игрока.
-vi.mock('@/components/DossierSection', () => ({
-  DossierSection: ({
-    playerId,
-    title,
-    serverFilter = true,
-  }: {
-    playerId: string;
-    title?: string;
-    serverFilter?: boolean;
-  }) => (
-    <div
-      data-testid="dossier"
-      data-player-id={playerId}
-      data-title={title ?? 'Досье'}
-      data-server-filter={String(serverFilter)}
-    />
-  ),
-}));
-vi.mock('@/components/RecentMatchesSection', () => ({
-  RecentMatchesSection: ({ playerId }: { playerId: string }) => (
-    <div data-testid="recent-matches" data-player-id={playerId} />
-  ),
-}));
 
 import AccountPage from './page';
 
