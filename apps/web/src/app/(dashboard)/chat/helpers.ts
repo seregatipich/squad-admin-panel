@@ -1,15 +1,14 @@
 import type { ChatListQuery } from '@/lib/data/chat';
 import type { ChatChannel as ArchiveChannel, ChatDto } from '@/lib/data/dto';
 import { CHAT_CHANNELS } from '@/lib/data/dto';
-import { type PlayerId, parsePlayerId, playerHref as playerPageHref } from '@/lib/ids';
-import type { ChatChannel, ChatMessage } from '@/lib/live-bus';
+import { type PlayerId, playerHref as playerPageHref } from '@/lib/ids';
+import type { ChatChannel } from '@/lib/live-bus';
 
 /** Каналы архива — ровно те, что пишет бэкенд (`ChatDto.channel`). */
 export const CHAT_SCOPES = CHAT_CHANNELS;
 export type ChatScope = ArchiveChannel;
 
 export const CHAT_PAGE_LIMIT = 100;
-const LIVE_CAP = 200;
 
 export type ScopeIconKey = 'globe' | 'users' | 'shield' | 'wrench' | 'megaphone' | 'mail' | 'chat';
 
@@ -153,71 +152,25 @@ export function hasActiveFilters(filters: ChatFilters): boolean {
 export interface ChatRow {
   key: string;
   playerId: PlayerId | null;
-  /** Ник из живого кадра; у строк архива ника нет — он подтягивается по `playerId`. */
-  liveName: string | null;
   scope: ChatScope;
   message: string;
   teamId: number | null;
   serverId: string;
   sentAt: string;
   isFlagged: boolean;
-  live: boolean;
 }
 
 export function dtoToRow(dto: ChatDto): ChatRow {
   return {
     key: `db:${dto.server_id}:${dto.event_id}`,
     playerId: dto.player_id,
-    liveName: null,
     scope: isChatScope(dto.channel) ? dto.channel : 'all',
     message: dto.message,
     teamId: dto.team_id,
     serverId: dto.server_id,
     sentAt: dto.at,
     isFlagged: dto.is_flagged,
-    live: false,
   };
-}
-
-export function liveMessageToRow(message: ChatMessage): ChatRow {
-  return {
-    key: `live:${message.id}`,
-    playerId: message.player_id === null ? null : parsePlayerId(message.player_id),
-    liveName: message.player_name,
-    scope: channelToScope(message.channel),
-    message: message.message,
-    teamId: null,
-    serverId: message.server_id,
-    sentAt: message.ts,
-    isFlagged: false,
-    live: true,
-  };
-}
-
-function words(text: string): string[] {
-  return text.toLowerCase().split(/\s+/).filter(Boolean);
-}
-
-/**
- * Проходит ли живой кадр дешёвые фильтры на клиенте (сервер, текст — все слова, как
- * `plainto_tsquery`). Фильтр игрока не проверяется: вызывающий перечитывает голову архива.
- */
-export function liveRowMatchesFilters(row: ChatRow, filters: ChatFilters): boolean {
-  if (filters.flaggedOnly) return false;
-  const server = filters.serverIds[0];
-  if (server && row.serverId !== server) return false;
-  const message = row.message.toLowerCase();
-  return words(filters.text).every((word) => message.includes(word));
-}
-
-export function prependLiveRow(
-  current: ChatRow[],
-  incoming: ChatRow,
-  cap: number = LIVE_CAP,
-): ChatRow[] {
-  if (current.some((row) => row.key === incoming.key)) return current;
-  const next = [incoming, ...current];
-  return next.length > cap ? next.slice(0, cap) : next;
 }
 
 /**
@@ -230,23 +183,12 @@ export function mergeHeadRows(current: ChatRow[], head: ChatRow[]): ChatRow[] {
   return fresh.length > 0 ? [...fresh, ...current] : current;
 }
 
-function rowSignature(row: ChatRow): string {
-  return `${row.serverId}|${Date.parse(row.sentAt)}|${row.playerId ?? ''}|${row.message}`;
-}
-
-export function combineRows(liveRows: ChatRow[], pageRows: ChatRow[]): ChatRow[] {
-  const liveSignatures = new Set(liveRows.map(rowSignature));
-  const deduped = pageRows.filter((row) => !liveSignatures.has(rowSignature(row)));
-  return [...liveRows, ...deduped];
-}
-
 export function playerHref(row: ChatRow): string | null {
   return row.playerId === null ? null : playerPageHref(row.playerId);
 }
 
-/** Подпись автора: ник живого кадра, затем ник из профиля, затем `#id`; без игрока — «Сервер». */
+/** Подпись автора: ник из профиля, затем `#id`; без игрока — «Сервер». */
 export function rowAuthor(row: ChatRow, names: ReadonlyMap<PlayerId, string | null>): string {
-  if (row.liveName) return row.liveName;
   if (row.playerId === null) return 'Сервер';
   return names.get(row.playerId) ?? `#${row.playerId}`;
 }

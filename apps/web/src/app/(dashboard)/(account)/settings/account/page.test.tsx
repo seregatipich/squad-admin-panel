@@ -8,7 +8,6 @@ vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/settings/account'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
-vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
 
 import AccountPage from './page';
 

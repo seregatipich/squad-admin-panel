@@ -80,7 +80,7 @@ describe('live bus event subscriptions (browser)', () => {
 
   it('subscribes on the first consumer of a target and unsubscribes after the last one leaves', async () => {
     const bus = await freshBus();
-    const keepAlive = bus.subscribe(() => {});
+    const keepAlive = bus.retain();
     const socket = FakeSocket.instances[0] as FakeSocket;
     socket.open();
 
@@ -97,14 +97,6 @@ describe('live bus event subscriptions (browser)', () => {
     keepAlive();
   });
 
-  it('sends no frame for a legacy event type (garnison-backend has no such subscription)', async () => {
-    const bus = await freshBus();
-    bus.subscribe(() => {}, 'chat.message');
-    const socket = FakeSocket.instances[0] as FakeSocket;
-    socket.open();
-    expect(socket.sent).toEqual([]);
-  });
-
   it('re-declares channels on a reconnected socket', async () => {
     const bus = await freshBus();
     bus.subscribeChannel({ channel: 'jobs' }, () => {});
@@ -119,7 +111,7 @@ describe('live bus event subscriptions (browser)', () => {
 
   it('reconnects at once on 4001 and goes to login on 4003', async () => {
     const bus = await freshBus();
-    bus.subscribe(() => {});
+    bus.retain();
     const failures: unknown[] = [];
     const onFailure = (event: Event) => failures.push((event as CustomEvent).detail);
     window.addEventListener('squad:auth-failure', onFailure);
@@ -159,7 +151,7 @@ describe('live bus reconnect after an expired session (browser)', () => {
     const fetchMock = vi.fn(async () => ({ status: 401 }));
     vi.stubGlobal('fetch', fetchMock);
     const bus = await freshBus();
-    bus.subscribe(() => {});
+    bus.retain();
 
     await failSockets(3);
     const socketsBefore = FakeSocket.instances.length;
@@ -176,7 +168,7 @@ describe('live bus reconnect after an expired session (browser)', () => {
       vi.fn(async () => ({ status: 200 })),
     );
     const bus = await freshBus();
-    bus.subscribe(() => {});
+    bus.retain();
 
     await failSockets(3);
     const before = FakeSocket.instances.length;

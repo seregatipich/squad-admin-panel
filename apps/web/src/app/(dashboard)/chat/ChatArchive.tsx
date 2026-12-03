@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { BannedNameRuleModal } from '@/components/BannedNameRuleModal';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
 import { LoadFailureState } from '@/components/LoadFailureState';
@@ -42,10 +42,8 @@ import {
 } from '@/lib/data/players';
 import { listServerRefs } from '@/lib/data/servers';
 import type { PlayerId } from '@/lib/ids';
-import type { LiveEvent } from '@/lib/live-bus';
 import { canBanNick, useMe } from '@/lib/me-context';
 import { useCursorList } from '@/lib/use-cursor-list';
-import { useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import {
@@ -53,17 +51,13 @@ import {
   type ChatFilters,
   type ChatRow,
   chatListQuery,
-  combineRows,
   dtoToRow,
   EMPTY_FILTERS,
   hasActiveFilters,
   hasDateFilter,
-  liveMessageToRow,
-  liveRowMatchesFilters,
   mergeHeadRows,
   parseFilters,
   playerHref,
-  prependLiveRow,
   rowAuthor,
   scopeMeta,
   teamFlagMeta,
@@ -75,8 +69,8 @@ const NO_NAMES: ReadonlyMap<PlayerId, string | null> = new Map();
 
 const chatRowKey = (row: ChatRow) => row.key;
 
-/** Delay between a live frame and the archive head refetch used while a player filter is active. */
-const HEAD_REFETCH_DELAY_MS = 1000;
+/** Period of the archive head poll while the live feed is on (tab visible, one request at a time). */
+const CHAT_POLL_MS = 3000;
 
 /** Состояние фильтра игрока: ник сводится к id до запроса чата (`GET /chat` ника не понимает). */
 type PlayerFilterState =
@@ -112,7 +106,7 @@ function useAuthorNames(rows: readonly ChatRow[]): ReadonlyMap<PlayerId, string 
   const missing = useMemo(() => {
     const ids = new Set<PlayerId>();
     for (const row of rows) {
-      if (row.playerId !== null && !row.liveName && !names.has(row.playerId)) ids.add(row.playerId);
+      if (row.playerId !== null && !names.has(row.playerId)) ids.add(row.playerId);
     }
     return [...ids].sort((a, b) => a - b);
   }, [rows, names]);
@@ -139,13 +133,9 @@ function useAuthorNames(rows: readonly ChatRow[]): ReadonlyMap<PlayerId, string 
 export function ChatArchive() {
   const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
-  const [liveRows, setLiveRows] = useState<ChatRow[]>([]);
   const [liveEnabled, setLiveEnabled] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
-  // The filters a pending head refetch is valid for (null while the live feed is off); a mismatching refetch is discarded.
-  const headRefetchFiltersRef = useRef<ChatFilters | null>(null);
-  const headRefetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const serversResource = usePolledResource('chat:servers', () => listServerRefs());
   const servers = serversResource.data ?? NO_SERVERS;
@@ -172,10 +162,7 @@ export function ChatArchive() {
   const list = useCursorList<ChatRow>({
     fetchPage,
     getId: chatRowKey,
-    onRestart: () => {
-      setLiveRows([]);
-      setFailure(null);
-    },
+    onRestart: () => setFailure(null),
     onFirstPageError: (error) => {
       setFailure(error);
       return true;
@@ -183,55 +170,43 @@ export function ChatArchive() {
   });
   const { items: pageRows, setItems: setPageRows, loading } = list;
 
+  // garnison-backend has no chat stream for a cross-server archive (the `chat` channel of `/ws`
+  // needs one `server_id`), so while «Живой поток» is on the head page is re-read every
+  // CHAT_POLL_MS. Only while the tab is visible; a tick never starts over an unfinished request;
+  // rows already in the list are skipped by key, so the pagination cursor stays valid.
   useEffect(() => {
-    headRefetchFiltersRef.current = liveOn ? filters : null;
-    return () => {
-      headRefetchFiltersRef.current = null;
-      if (headRefetchTimerRef.current) clearTimeout(headRefetchTimerRef.current);
-      headRefetchTimerRef.current = null;
-    };
-  }, [liveOn, filters]);
-
-  // A live frame cannot be checked against the player filter (the archive resolves past
-  // nicknames, SteamID64 and EOS ID); while it is active a frame only triggers a throttled
-  // refetch of the archive head through the same endpoint, merged into the list.
-  const scheduleHeadRefetch = useCallback(() => {
-    if (headRefetchTimerRef.current) return;
-    headRefetchTimerRef.current = setTimeout(async () => {
-      headRefetchTimerRef.current = null;
+    if (!liveOn || listBlocked) return;
+    const controller = new AbortController();
+    let inFlight = false;
+    const tick = async () => {
+      if (inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
       try {
-        const page = await listChat(chatListQuery(filters, playerRef));
-        if (headRefetchFiltersRef.current !== filters) return;
+        const page = await listChat(chatListQuery(filters, playerRef), {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
         setPageRows((prev) => mergeHeadRows(prev, page.items.map(dtoToRow)));
       } catch {
-        // The next live frame schedules another refetch; a failed one needs no banner.
+        // The next tick retries; a failed poll needs no banner.
+      } finally {
+        inFlight = false;
       }
-    }, HEAD_REFETCH_DELAY_MS);
-  }, [filters, playerRef, setPageRows]);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void tick();
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), CHAT_POLL_MS);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      controller.abort();
+    };
+  }, [liveOn, listBlocked, filters, playerRef, setPageRows]);
 
-  const onChat = useCallback(
-    (event: Extract<LiveEvent, { type: 'chat.message' }>) => {
-      if (!liveOn || listBlocked) return;
-      const row = liveMessageToRow(event.data);
-      if (!liveRowMatchesFilters(row, filters)) return;
-      if (filters.playerQuery) {
-        scheduleHeadRefetch();
-        return;
-      }
-      setLiveRows((prev) => prependLiveRow(prev, row));
-    },
-    [liveOn, listBlocked, filters, scheduleHeadRefetch],
-  );
-  useLiveSubscription('chat.message', onChat);
-
-  useEffect(() => {
-    if (!liveAvailable) setLiveRows([]);
-  }, [liveAvailable]);
-
-  const rows = useMemo(
-    () => combineRows(liveOn ? liveRows : [], pageRows),
-    [liveOn, liveRows, pageRows],
-  );
+  const rows = pageRows;
   const names = useAuthorNames(rows);
 
   const filtersApplied = hasActiveFilters(filters);
@@ -639,8 +614,7 @@ function ChatLine({
   const team = teamFlagMeta(row.teamId);
   const href = playerHref(row);
   // Забанить можно только известный ник: `#id` и «Сервер» — не ники.
-  const nickKnown =
-    row.liveName !== null || (row.playerId !== null && author !== `#${row.playerId}`);
+  const nickKnown = row.playerId !== null && author !== `#${row.playerId}`;
   const tone = row.isFlagged
     ? 'shadow-[inset_2px_0_0_var(--color-warn)] bg-warn/5'
     : row.scope === 'admin'

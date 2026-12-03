@@ -25,14 +25,10 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
-import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
 import { useLatestRequest } from '@/lib/use-latest-request';
-import { useLiveSubscription } from '@/lib/use-live-bus';
 import { describeDevice, formatPermissionCount, formatRelative } from './helpers';
-
-type SessionRevokedEvent = Extract<LiveEvent, { type: 'session.revoked' }>;
 
 const POLL_MS = 30_000;
 
@@ -66,12 +62,6 @@ export default function AccountSettings() {
   // Какой запрос упал последним: «Повторить» повторяет именно его.
   const lastFailedRef = useRef<'sessions' | null>(null);
 
-  const onSessionRevoked = useCallback((event: SessionRevokedEvent) => {
-    // Редирект своей вкладки делает <ForcedLogout /> в layout; здесь только убираем строку.
-    setSessions((prev) => prev.filter((s) => s.id !== event.data.session_id));
-  }, []);
-  useLiveSubscription('session.revoked', onSessionRevoked);
-
   const startSessionsRequest = useLatestRequest();
   const loadSessions = useCallback(async () => {
     const revision = sessionsRevisionRef.current;
@@ -103,7 +93,7 @@ export default function AccountSettings() {
 
   useEffect(() => {
     const t = setInterval(() => {
-      // Список обновляется событием session.revoked; опрос в скрытой вкладке не нужен.
+      // Бэкенд не шлёт события сессий: список перечитывается опросом, в скрытой вкладке он не нужен.
       if (document.visibilityState !== 'visible') return;
       void loadSessions();
     }, POLL_MS);
