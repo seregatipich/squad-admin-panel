@@ -5,6 +5,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isMockMode, mockSessionActive } from '@/lib/api-mode';
 import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/csp';
+import { isRouteHidden, SOON_PATH } from '@/lib/features';
 
 const SESSION_COOKIE = '__Host-sid';
 
@@ -60,6 +61,14 @@ export function proxy(req: NextRequest) {
     // (`isSafeReturnPath`) before keeping it, so this never redirects off-site.
     url.search = '';
     url.searchParams.set('next', `${pathname}${req.nextUrl.search}`);
+    return NextResponse.redirect(url);
+  }
+
+  // A section not yet on garnison-backend shows «раздел скоро будет», not a failing screen.
+  if (isRouteHidden(pathname)) {
+    const url = req.nextUrl.clone();
+    url.pathname = SOON_PATH;
+    url.search = '';
     return NextResponse.redirect(url);
   }
 

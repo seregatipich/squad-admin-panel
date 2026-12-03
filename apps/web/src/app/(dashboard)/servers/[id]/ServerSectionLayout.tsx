@@ -13,6 +13,7 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { isSegmentActive } from '@/components/ui/SegmentedNav';
+import { isRouteHidden } from '@/lib/features';
 import { overviewTabLabel } from '@/lib/shell-trail';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -88,10 +89,12 @@ export default function ServerSectionLayout({
     [...CONTAINER_ONLY_PATHS].some((path) => isSegmentActive(pathname, `/servers/${id}${path}`));
   const items: SegmentedNavItem[] = SECTIONS.filter(
     (section) => showContainerSections || !CONTAINER_ONLY_PATHS.has(section.path),
-  ).map((section) => ({
-    href: `/servers/${id}${section.path}`,
-    label: section.label,
-  }));
+  )
+    .map((section) => ({
+      href: `/servers/${id}${section.path}`,
+      label: section.label,
+    }))
+    .filter((item) => !isRouteHidden(item.href));
 
   // Ширину держит раздел, а не страница, иначе шапка и содержимое расходились бы по левому
   // краю (§3). Обзор получает `full` — живой состав в две колонки; настройки и журналы
