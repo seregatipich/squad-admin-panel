@@ -750,7 +750,6 @@ export function ProfileHeader({
       {warnDialog ? (
         <QuickModerationDialog
           serverId={warnDialog.serverId}
-          {...(warnDialog.serverName ? { serverName: warnDialog.serverName } : {})}
           request={{ action: 'warn', target: { playerId, name } } satisfies QuickRequest}
           permissions={permissions}
           onClose={() => setWarnDialog(null)}

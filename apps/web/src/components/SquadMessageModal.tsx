@@ -3,9 +3,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { AlertDialog, Button, InlineBanner, Modal, TextInput } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
-import { useApiResource } from '@/lib/use-polled-resource';
-import { TemplatePicker } from './TemplatePicker';
 
 // Mirrors the zod body schema on
 // POST /api/v1/servers/:serverId/squads/:squadId/message.
@@ -79,9 +76,6 @@ export function SquadMessageModal({
   target: SquadMessageTarget | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  // Best-effort: without the template list the free-text input still works.
-  const templates =
-    useApiResource<MessageTemplate[]>(target ? '/api/v1/message-templates' : null).data ?? [];
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -98,10 +92,6 @@ export function SquadMessageModal({
 
   if (!target) return null;
 
-  const tokenContext = {
-    ...(target.leaderName ? { player: target.leaderName } : {}),
-    ...(target.serverName ? { server: target.serverName } : {}),
-  };
   const trimmed = message.trim();
   const tooShort = trimmed.length < MESSAGE_MIN;
 
@@ -164,17 +154,6 @@ export function SquadMessageModal({
         }
       >
         <div className="space-y-3">
-          {pickableTemplates(templates).length > 0 ? (
-            <TemplatePicker
-              templates={templates}
-              context={tokenContext}
-              onSelect={(text) => {
-                setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));
-                inputRef.current?.focus();
-              }}
-            />
-          ) : null}
-
           <div>
             <label htmlFor={inputId} className="sr-only">
               Текст сообщения

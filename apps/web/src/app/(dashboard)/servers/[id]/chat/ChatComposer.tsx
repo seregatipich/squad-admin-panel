@@ -9,12 +9,10 @@ import {
   InputGroupText,
   InputGroupTextarea,
 } from '@/components/shadcn/input-group';
-import { TemplatePicker } from '@/components/TemplatePicker';
 import { AlertDialog, InlineBanner } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { toSingleLine } from '@/lib/messageTemplates';
 
 const BROADCAST_MIN = 2;
 const BROADCAST_MAX = 300;
@@ -31,23 +29,18 @@ const SEND_ERROR_MESSAGES: Record<string, string> = {
  */
 export function ChatComposer({
   serverId,
-  serverName,
   canChat,
   fieldId,
   largeText = false,
   onSent,
 }: {
   serverId: string;
-  serverName: string;
   canChat: boolean;
   fieldId?: string;
   /** 16px type so a phone browser does not zoom the page when the field is focused. */
   largeText?: boolean;
   onSent: (message: string, requestId: string) => void;
 }) {
-  const templates =
-    useApiResource<MessageTemplate[]>(canChat ? '/api/v1/message-templates' : null).data ?? [];
-  const [showTemplates, setShowTemplates] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -99,28 +92,9 @@ export function ChatComposer({
 
   return (
     <div className="space-y-2 px-3 py-2">
-      {showTemplates ? (
-        <TemplatePicker
-          templates={templates}
-          context={{ server: serverName }}
-          onSelect={(text) => {
-            write(text);
-            setShowTemplates(false);
-          }}
-        />
-      ) : null}
       <InputGroup>
         <InputGroupAddon align="block-start" className="border-b border-line">
           <InputGroupText className="text-2xs text-ink-3">Кому: всем игрокам</InputGroupText>
-          {pickableTemplates(templates).length > 0 ? (
-            <InputGroupButton
-              variant="ghost"
-              className="ml-auto h-7 px-2 text-2xs"
-              onClick={() => setShowTemplates((open) => !open)}
-            >
-              {showTemplates ? 'Скрыть шаблоны' : 'Шаблоны'}
-            </InputGroupButton>
-          ) : null}
         </InputGroupAddon>
         <label htmlFor={inputId} className="sr-only">
           Текст объявления

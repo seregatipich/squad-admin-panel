@@ -2,14 +2,11 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { BAN_LENGTHS, BanLengthField, isBanLengthValid } from '@/components/BanLengthField';
 import { type BulkModerationTarget, TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
-import { TemplatePicker } from '@/components/TemplatePicker';
-import { AlertDialog, BanIcon, ButtonLink, Checkbox, FieldRow, Textarea } from '@/components/ui';
+import { AlertDialog, BanIcon, Checkbox, FieldRow, Textarea } from '@/components/ui';
 import { ApiError, ApiResponseError, apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
-import { useApiResource } from '@/lib/use-polled-resource';
 
 type QuickAction = 'warn' | 'kick' | 'ban';
 
@@ -106,7 +103,6 @@ const REQUEST_ERROR_LABEL: Record<string, string> = {
  */
 export function QuickModerationDialog({
   serverId,
-  serverName,
   request,
   permissions,
   onClose,
@@ -114,7 +110,6 @@ export function QuickModerationDialog({
 }: {
   serverId: string;
   /** Название сервера для подстановки `{server}` в шаблонах; без него маркер остаётся как есть. */
-  serverName?: string;
   request: QuickRequest | null;
   permissions: readonly string[];
   onClose: () => void;
@@ -128,13 +123,6 @@ export function QuickModerationDialog({
   // закрыта, чтобы прошедший вид не применился второй раз.
   const [partiallyApplied, setPartiallyApplied] = useState(false);
   const [busy, setBusy] = useState(false);
-  // Шаблоны подгружаются один раз на открытие окна и являются необязательным
-  // украшением: при ошибке (или не-массиве: ошибка прокси, устаревший бэкенд)
-  // список остаётся пустым, а поле причины работает.
-  const templatesBody = useApiResource<MessageTemplate[]>(
-    request ? '/api/v1/message-templates' : null,
-  ).data;
-  const templates = Array.isArray(templatesBody) ? templatesBody : [];
   const reasonId = useId();
   const lengthId = useId();
 
@@ -304,23 +292,6 @@ export function QuickModerationDialog({
               invalid={error !== null}
             />
           </FieldRow>
-          {pickableTemplates(templates).length > 0 ? (
-            <TemplatePicker
-              templates={templates}
-              context={{ player: target.name, ...(serverName ? { server: serverName } : {}) }}
-              onSelect={(text) => setReason(truncateReason(toSingleLine(text)))}
-            />
-          ) : null}
-          <p className="text-right">
-            <ButtonLink
-              variant="secondary"
-              size="sm"
-              href="/settings/message-templates"
-              target="_blank"
-            >
-              Создать шаблон
-            </ButtonLink>
-          </p>
           {action === 'ban' ? (
             <fieldset className="space-y-2">
               <legend className="text-xs font-medium text-ink-2">Что банить</legend>

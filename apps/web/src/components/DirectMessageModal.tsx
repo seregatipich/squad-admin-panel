@@ -15,9 +15,7 @@ import {
 } from '@/components/ui';
 import { ApiError, apiSend } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { TemplatePicker } from './TemplatePicker';
 
 // Mirrors the zod body schema on
 // POST /api/v1/servers/:serverId/players/:playerId/message. The 300-char cap is
@@ -58,8 +56,6 @@ export function DirectMessageModal({
 }) {
   const [selectedServerId, setSelectedServerId] = useState('');
   const [message, setMessage] = useState('');
-  // The server the picked template was resolved for; cleared on manual edits.
-  const [templateServerId, setTemplateServerId] = useState<string | null>(null);
   const [logToCard, setLogToCard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -73,11 +69,7 @@ export function DirectMessageModal({
   // `target`: родители (живой состав с секундным тикером) передают новый
   // объект на каждом рендере, и сброс по ссылке стирал бы ввод каждую секунду.
   const targetKey = target ? `${target.serverId ?? ''}:${target.playerId}` : null;
-  // Both reads are best-effort: without the template list the free-text input
-  // still works, without the server list the select stays empty and send disabled.
-  const templates =
-    useApiResource<MessageTemplate[]>(targetKey === null ? null : '/api/v1/message-templates')
-      .data ?? [];
+  // Best-effort: without the server list the select stays empty and send disabled.
   const servers =
     useApiResource<ServerListResponse>(needsServerPick ? '/api/v1/servers' : null).data?.items ??
     [];
@@ -85,7 +77,6 @@ export function DirectMessageModal({
   useEffect(() => {
     if (targetKey === null) return;
     setMessage('');
-    setTemplateServerId(null);
     setLogToCard(false);
     setSelectedServerId('');
     setFeedback(null);
@@ -97,20 +88,8 @@ export function DirectMessageModal({
   const trimmed = message.trim();
   const tooShort = trimmed.length < MESSAGE_MIN;
   const serverId = target.serverId ?? (selectedServerId || null);
-  const serverName =
-    target.serverName ?? servers.find((server) => server.id === serverId)?.display_name;
-  const tokenContext = {
-    player: target.playerName,
-    ...(serverName ? { server: serverName } : {}),
-  };
 
-  // `{server}` was substituted when the template was picked, so a different server makes the
-  // text wrong; drop it rather than send the name of the previous one.
   function pickServer(nextServerId: string) {
-    if (templateServerId !== null && templateServerId !== nextServerId) {
-      setMessage('');
-      setTemplateServerId(null);
-    }
     setSelectedServerId(nextServerId);
   }
 
@@ -188,19 +167,6 @@ export function DirectMessageModal({
             </FieldRow>
           ) : null}
 
-          {pickableTemplates(templates).length > 0 ? (
-            <TemplatePicker
-              templates={templates}
-              context={tokenContext}
-              onSelect={(text) => {
-                setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));
-                setTemplateServerId(serverId);
-                // Текст уезжает в поле ниже: фокус переводит туда взгляд и курсор, чтобы заготовку можно было сразу дописать.
-                inputRef.current?.focus();
-              }}
-            />
-          ) : null}
-
           <div>
             <label htmlFor={inputId} className="sr-only">
               Текст сообщения
@@ -209,10 +175,7 @@ export function DirectMessageModal({
               ref={inputRef}
               id={inputId}
               value={message}
-              onChange={(e) => {
-                setMessage(e.target.value);
-                setTemplateServerId(null);
-              }}
+              onChange={(e) => setMessage(e.target.value)}
               maxLength={MESSAGE_MAX}
               placeholder="Текст сообщения (мин. 2 символа)"
             />
