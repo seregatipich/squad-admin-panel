@@ -65,6 +65,31 @@ export interface ChatDto {
   flag_rule_ids: number[];
 }
 
+/** One `combat` row of a player's feed — `features/players/types.rs:205`. */
+export interface CombatEventDto {
+  server_id: Uuid;
+  event_id: number;
+  at: IsoDateTime;
+  match_id: Uuid | null;
+  /** `damage | wound | death | revive`. */
+  kind: string;
+  /** `players.id`; the medic of a revive. */
+  attacker_id: PlayerId | null;
+  /** `players.id`; the revived player of a revive. */
+  victim_id: PlayerId | null;
+  attacker_team: number | null;
+  attacker_kit: string | null;
+  victim_team: number | null;
+  victim_kit: string | null;
+  weapon: string | null;
+  /** The wound's weapon for a death after a wound. */
+  resolved_weapon: string | null;
+  damage: number | null;
+  /** `player | bleedout | world | ai | suicide | unknown`. */
+  cause_kind: string;
+  teamkill: boolean;
+}
+
 /** A participant of a combat event — `bridge-proto` `Participant`. */
 export interface EventParticipant {
   role: 'attacker' | 'victim' | 'medic' | 'revived' | 'crew';

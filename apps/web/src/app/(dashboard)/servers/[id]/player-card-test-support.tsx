@@ -4,7 +4,7 @@ import { json } from '@/test-support';
 import { PlayerActionCard } from './PlayerActionCard';
 import type { RosterPlayer } from './roster-format';
 
-export const PLAYER_ID = '019e2000-0000-7000-8000-0000000000aa';
+export const PLAYER_ID = '1001';
 const SERVER_ID = 'srv-1';
 const PERMISSIONS = ['player:view', 'events:view', 'player:set_flags', 'mod:unban', 'mod:ban_perm'];
 
@@ -106,6 +106,7 @@ interface CardOverrides {
   permissions?: string[];
   abilities?: { warn: boolean; kick: boolean; ban: boolean };
   canChat?: boolean;
+  combat?: boolean;
   onQuickAction?: () => void;
   onMessage?: () => void;
 }
@@ -116,6 +117,7 @@ export async function renderCard(overrides: CardOverrides = {}) {
       player={overrides.player ?? PLAYER}
       serverId={SERVER_ID}
       canChat={overrides.canChat ?? false}
+      canViewCombat={overrides.combat ?? false}
       abilities={overrides.abilities ?? { warn: true, kick: true, ban: true }}
       panelPermissions={overrides.permissions ?? PERMISSIONS}
       onClose={() => {}}
