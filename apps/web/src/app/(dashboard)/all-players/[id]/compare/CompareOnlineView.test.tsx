@@ -48,20 +48,12 @@ afterEach(() => {
 });
 
 /**
- * Types into the player picker and lets its 250 ms search debounce elapse on a
- * fake clock. Timers are real again on return: testing-library's `findBy*`
- * waits on a real `setTimeout` and would hang while it is faked.
+ * Types into the player picker. The 250 ms search debounce runs on the real clock: a fake clock
+ * switched back to real mid-flight dropped timers that the pending fetches still waited on, and
+ * the test hung under load. `findBy*` (5 s) then waits for the options.
  */
-async function typeSearchAndWaitForDebounce(input: HTMLElement, value: string) {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  try {
-    fireEvent.change(input, { target: { value } });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(300);
-    });
-  } finally {
-    vi.useRealTimers();
-  }
+function typeSearch(input: HTMLElement, value: string) {
+  fireEvent.change(input, { target: { value } });
 }
 
 describe('CompareOnlineView', () => {
@@ -90,7 +82,7 @@ describe('CompareOnlineView', () => {
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
 
-    await typeSearchAndWaitForDebounce(screen.getByRole('combobox'), 'Pla');
+    typeSearch(screen.getByRole('combobox'), 'Pla');
     fireEvent.click(await screen.findByRole('option', { name: 'PlayerC' }));
     await screen.findByText(/Игрок B \(PlayerC\)/);
 
@@ -178,7 +170,7 @@ describe('CompareOnlineView', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<CompareOnlineView playerId={PLAYER_A} />);
 
-    await typeSearchAndWaitForDebounce(screen.getByRole('combobox'), 'Pla');
+    typeSearch(screen.getByRole('combobox'), 'Pla');
     fireEvent.click(await screen.findByRole('option', { name: 'PlayerA' }));
 
     expect(await screen.findByText('Нельзя сравнивать игрока с самим собой.')).toBeInTheDocument();
