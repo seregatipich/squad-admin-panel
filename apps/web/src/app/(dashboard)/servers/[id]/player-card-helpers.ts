@@ -53,19 +53,68 @@ export function formatKd(kd: number | null, deaths: number): string {
   return kd.toFixed(2);
 }
 
-/** Строка игрока из `GET /api/v1/players/:id`, которую читает карточка. */
+/** Что карточка читает об игроке: плоский `PlayerProfile` плюс Steam и онлайн из `Dossier`. */
 export interface ProfilePlayer {
   steam_id64: string | null;
-  canonical_name: string;
+  eos_id: string | null;
   first_seen_at: string;
   last_seen_at: string;
-  total_time_played_seconds: number;
+  /** Онлайн за всё время (`Dossier.presence.play_minutes`); `null`, пока досье не пришло. */
+  total_time_played_seconds: number | null;
   avatar_url: string | null;
-  persona_name: string | null;
+  /** `null` — Steam-профиль ещё не запрашивался бэкендом. */
   vac_banned: boolean | null;
   vac_ban_count: number | null;
   game_ban_count: number | null;
+  /** Минуты в Squad по данным Steam. */
   steam_playtime_minutes: number | null;
+}
+
+/** `GET /players/{id}` — поля, которые читает карточка. */
+export interface PlayerProfileBody {
+  steam_id: string | null;
+  eos_id: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+}
+
+/** `GET /players/{id}/dossier` — секции, которые читает карточка. */
+export interface DossierBody {
+  steam: {
+    avatar_url: string;
+    vac_bans: number;
+    game_bans: number;
+    squad_minutes: number | null;
+  } | null;
+  combat?: { matches: number; kills: number; deaths: number; kd: number; teamkills: number };
+  presence?: { play_minutes: number };
+}
+
+/** Сводка для плашки боя. */
+export type CombatTotals = NonNullable<DossierBody['combat']>;
+
+/**
+ * Склеивает `PlayerProfile` и досье. Профиль приходит быстрее и сам по себе даёт ID и даты,
+ * поэтому без досье карточка показывает их, а Steam и часы остаются пустыми.
+ */
+export function toProfilePlayer(
+  profile: PlayerProfileBody | undefined,
+  dossier: DossierBody | undefined,
+): ProfilePlayer | null {
+  if (!profile) return null;
+  const steam = dossier?.steam ?? null;
+  return {
+    steam_id64: profile.steam_id,
+    eos_id: profile.eos_id,
+    first_seen_at: profile.first_seen_at,
+    last_seen_at: profile.last_seen_at,
+    total_time_played_seconds: dossier?.presence ? dossier.presence.play_minutes * 60 : null,
+    avatar_url: steam?.avatar_url ?? null,
+    vac_banned: steam ? steam.vac_bans > 0 : null,
+    vac_ban_count: steam?.vac_bans ?? null,
+    game_ban_count: steam?.game_bans ?? null,
+    steam_playtime_minutes: steam?.squad_minutes ?? null,
+  };
 }
 
 /** «2077ч 50м» — компактная запись часов для плашек статистики. */

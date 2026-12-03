@@ -55,7 +55,11 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
     if (url.includes('/mark-types')) return Promise.resolve(json([]));
     if (url.includes('/dossier')) {
       return Promise.resolve(
-        json({ skill: { kills: 12, deaths: 0, teamkills: 0, revives: 0, kd: 12, matches: 3 } }),
+        json({
+          combat: { kills: 12, deaths: 0, teamkills: 0, kd: 12, matches: 3 },
+          presence: { play_minutes: 0 },
+          steam: null,
+        }),
       );
     }
     if (url.includes('/presence')) return Promise.resolve(json({ sessions: [] }));

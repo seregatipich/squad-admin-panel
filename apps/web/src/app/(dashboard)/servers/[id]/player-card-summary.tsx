@@ -1,8 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
-import type { DossierSkill } from '@/components/dossier';
 import { formatDateTimeRu } from '@/lib/format';
-import { formatKd, type ProfilePlayer } from './player-card-helpers';
+import { type CombatTotals, formatKd, type ProfilePlayer } from './player-card-helpers';
 import { kitIconSrc, kitLabel, type RosterPlayer } from './roster-format';
 
 function describeVac(profile: ProfilePlayer | null): string {
@@ -15,24 +14,19 @@ function describeVac(profile: ProfilePlayer | null): string {
 export function PlayerIdentity({
   player,
   profile,
-  location,
-  primetime,
 }: {
   player: RosterPlayer;
   profile: ProfilePlayer | null;
-  location: string | null;
-  primetime: string | null;
 }) {
   const steamId = profile?.steam_id64 ?? player.steam_id64;
+  const eosId = profile?.eos_id ?? player.eos_id;
   const identRows: Array<{ label: string; value: ReactNode; title?: string }> = [
     { label: 'Steam ID', value: steamId ?? '—', title: steamId ?? undefined },
-    { label: 'EOS', value: player.eos_id || '—', title: player.eos_id || undefined },
+    { label: 'EOS', value: eosId || '—', title: eosId || undefined },
     {
       label: 'VAC',
       value: describeVac(profile),
     },
-    { label: 'Локация', value: location ?? '—' },
-    { label: 'Прайм-тайм', value: primetime ?? '—' },
     { label: 'Первый заход', value: formatDateTimeRu(profile?.first_seen_at ?? null) },
     { label: 'Последний заход', value: formatDateTimeRu(profile?.last_seen_at ?? null) },
   ];
@@ -52,7 +46,7 @@ export function PlayerIdentity({
 }
 
 /** Боевая сводка — плитки в одну строку. */
-export function CombatSummary({ skill, role }: { skill: DossierSkill; role: string | null }) {
+export function CombatSummary({ skill, role }: { skill: CombatTotals; role: string | null }) {
   const kit = kitLabel(role);
 
   return (

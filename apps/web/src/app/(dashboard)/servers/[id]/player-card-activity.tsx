@@ -35,7 +35,11 @@ export function PlayerActivity({
       <dl className="grid grid-cols-3 gap-2 sm:grid-cols-1">
         <StatPill
           label="Онлайн"
-          value={profile ? formatPlayedHours(profile.total_time_played_seconds) : '—'}
+          value={
+            profile?.total_time_played_seconds != null
+              ? formatPlayedHours(profile.total_time_played_seconds)
+              : '—'
+          }
           hint={liveSince ? 'сейчас в игре' : undefined}
         />
         <StatPill

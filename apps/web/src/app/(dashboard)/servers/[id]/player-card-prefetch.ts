@@ -28,7 +28,6 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
     paths.push(
       `/api/v1/players/${playerId}/dossier`,
       `/api/v1/players/${playerId}`,
-      `/api/v1/players/${playerId}/primetime`,
       activeBansPath(playerId),
       `/api/v1/players/${playerId}/moderation-actions?limit=50`,
       `/api/v1/players/${playerId}/marks?include_cleared=true`,

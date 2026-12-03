@@ -6,10 +6,11 @@ import { json } from '@/test-support';
 import { formatKd } from './player-card-helpers';
 import {
   ACTIVE_BAN,
+  DOSSIER,
+  dossierRoute,
   PLAYER,
   PLAYER_ID,
   PROFILE,
-  playerRoute,
   profileRoute,
   type Route,
   renderCard,
@@ -23,14 +24,8 @@ afterEach(() => {
 });
 
 describe('PlayerActionCard — шапка и досье', () => {
-  it('показывает аватар, клан, роль панели, командира и время на сервере', async () => {
-    stubApi([
-      profileRoute({
-        player: PROFILE,
-        clan: { name: 'Clan Name', tags: ['CLN'] },
-        locations: [{ country_code: 'DE', country_name: null }],
-      }),
-    ]);
+  it('показывает аватар, роль панели, командира и время на сервере', async () => {
+    stubApi([profileRoute(), dossierRoute()]);
     await renderCard({
       player: {
         ...PLAYER,
@@ -40,51 +35,60 @@ describe('PlayerActionCard — шапка и досье', () => {
       },
     });
 
-    expect(screen.getByAltText('Leader')).toHaveAttribute('src', PROFILE.avatar_url);
-    expect(screen.getByText('[CLN]')).toBeInTheDocument();
+    expect(await screen.findByAltText('Leader')).toHaveAttribute('src', DOSSIER.steam.avatar_url);
     expect(screen.getByText('Админ')).toBeInTheDocument();
     expect(screen.getByText(/командир/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Командир отряда' })).toBeInTheDocument();
     expect(screen.getByText(/на сервере/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Профиль' })).not.toBeInTheDocument();
-    expect(screen.getByText('Steam ID').nextElementSibling).toHaveTextContent(PROFILE.steam_id64);
+    expect(screen.getByText('Steam ID').nextElementSibling).toHaveTextContent(PROFILE.steam_id);
+    expect(screen.getByText('EOS').nextElementSibling).toHaveTextContent('eos-leader');
     expect(screen.getByText('VAC').nextElementSibling).toHaveTextContent('да ×2');
-    expect(screen.getByText('Локация').nextElementSibling).toHaveTextContent('DE');
     expect(screen.getByText('Первый заход').nextElementSibling).toHaveTextContent(
       formatDateTimeRu(PROFILE.first_seen_at),
     );
+    expect(screen.getByText('Последний заход').nextElementSibling).toHaveTextContent(
+      formatDateTimeRu(PROFILE.last_seen_at),
+    );
     expect(screen.getByText('Онлайн').closest('div')).toHaveTextContent('2ч 5м');
     expect(screen.getByText('Часы в Steam').closest('div')).toHaveTextContent('10ч');
+    expect(screen.getByText('Матчи').closest('div')).toHaveTextContent('3');
   });
 
-  it('прайм-тайм и название страны, без строки Discord', async () => {
-    stubApi([
-      profileRoute({
-        player: { ...PROFILE, vac_ban_count: 0, steam_playtime_minutes: 0 },
-        locations: [{ country_code: 'DE', country_name: 'Германия' }],
-      }),
-      playerRoute(`/api/v1/players/${PLAYER_ID}/primetime`, { primetime: { label: 'вечер' } }),
-    ]);
+  it('не рисует строки, которых нет в бэкенде: Discord, локация, прайм-тайм', async () => {
+    stubApi([profileRoute(), dossierRoute()]);
     await renderCard();
 
-    expect(screen.getByText('VAC').nextElementSibling).toHaveTextContent(/^да$/);
-    expect(screen.queryByText('Discord')).not.toBeInTheDocument();
-    expect(screen.getByText('Прайм-тайм').nextElementSibling).toHaveTextContent('вечер');
-    expect(screen.getByText('Локация').nextElementSibling).toHaveTextContent('Германия');
+    expect(screen.getByText('VAC')).toBeInTheDocument();
+    for (const label of ['Discord', 'Локация', 'Прайм-тайм']) {
+      expect(screen.queryByText(label)).not.toBeInTheDocument();
+    }
+  });
+
+  it('без Steam-профиля даёт ID и даты из PlayerProfile, а VAC и часы Steam — прочерком', async () => {
+    stubApi([profileRoute(), dossierRoute({ ...DOSSIER, steam: null })]);
+    await renderCard();
+
+    expect(screen.getByText('Steam ID').nextElementSibling).toHaveTextContent(PROFILE.steam_id);
+    expect(screen.getByText('VAC').nextElementSibling).toHaveTextContent('—');
     expect(screen.getByText('Часы в Steam').closest('div')).toHaveTextContent('—');
+    expect(screen.getByText('Онлайн').closest('div')).toHaveTextContent('2ч 5м');
   });
 
   it('VAC «нет»; иконка кита вместо аватара', async () => {
-    stubApi([profileRoute({ player: { ...PROFILE, avatar_url: null, vac_banned: false } })]);
+    stubApi([
+      profileRoute(),
+      dossierRoute({ ...DOSSIER, steam: { ...DOSSIER.steam, vac_bans: 0, avatar_url: '' } }),
+    ]);
     await renderCard({ player: { ...PLAYER, role: 'USA_Medic_01' } });
 
     expect(screen.getByText('VAC').nextElementSibling).toHaveTextContent('нет');
-    expect(screen.getByAltText('Medic')).toHaveAttribute('src', '/kits/medic.png');
+    expect(screen.getAllByAltText('Medic')[0]).toHaveAttribute('src', '/kits/medic.png');
   });
 
   it('боевая сводка: K/D, тимкиллы красным и иконка кита в плитке', async () => {
-    const skill = { kills: 10, deaths: 4, teamkills: 3, revives: 0, kd: 2.5, matches: 7 };
-    stubApi([playerRoute(`/api/v1/players/${PLAYER_ID}/dossier`, { skill })]);
+    const combat = { matches: 7, kills: 10, deaths: 4, teamkills: 3, kd: 2.5 };
+    stubApi([dossierRoute({ ...DOSSIER, steam: null, combat })]);
     await renderCard({ player: { ...PLAYER, role: 'USA_Medic_01' } });
 
     expect(screen.getByText('K/D').closest('div')).toHaveTextContent(formatKd(2.5, 4));
@@ -94,8 +98,8 @@ describe('PlayerActionCard — шапка и досье', () => {
   });
 
   it('кит без иконки показывается текстом в плитке и значком пользователя в шапке', async () => {
-    const skill = { kills: 1, deaths: 1, teamkills: 0, revives: 0, kd: 1, matches: 1 };
-    stubApi([playerRoute(`/api/v1/players/${PLAYER_ID}/dossier`, { skill })]);
+    const combat = { matches: 1, kills: 1, deaths: 1, teamkills: 0, kd: 1 };
+    stubApi([dossierRoute({ ...DOSSIER, combat })]);
     await renderCard({ player: { ...PLAYER, role: 'USA_Zzzz_01' } });
 
     expect(screen.getByText('Zzzz', { selector: 'dt' }).previousElementSibling).toHaveTextContent(
