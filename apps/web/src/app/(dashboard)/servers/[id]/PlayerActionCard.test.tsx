@@ -65,7 +65,7 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
         }),
       );
     }
-    if (url.includes('/presence')) return Promise.resolve(json({ sessions: [] }));
+    if (url.includes('/sessions?')) return Promise.resolve(json({ items: [], next_cursor: null }));
     if (url.includes('/chat?')) return Promise.resolve(json({ items: [] }));
     if (url.includes('/combat?')) return Promise.resolve(json({ items: [], next_cursor: null }));
     return Promise.resolve(json({}));

@@ -15,6 +15,9 @@ export const presenceRangePath = (playerId: string, range: string) =>
 /** `GET /players/{id}/chat` (last 24 h): one path for the card and the prefetch. */
 export const playerChatPath = (playerId: string) =>
   `/api/v1/players/${encodeURIComponent(playerId)}/chat?limit=50`;
+/** `GET /players/{id}/sessions` — вкладка «Заходы» и префетч. */
+export const sessionsPath = (playerId: string) =>
+  `/api/v1/players/${encodeURIComponent(playerId)}/sessions?limit=50`;
 /** Один путь для карточки и префетча — иначе прогретый ответ не попадёт в кэш. */
 export const activeBansPath = (playerId: string) => playerActiveBansPath(playerId);
 
@@ -34,7 +37,7 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
       `/api/v1/players/${playerId}/moderation-actions?limit=50`,
       `/api/v1/players/${playerId}/marks?all=true`,
       presenceRangePath(playerId, PRESENCE_DEFAULT_RANGE),
-      `/api/v1/players/${playerId}/presence`,
+      sessionsPath(playerId),
     );
   }
   if (permissions.includes('events:view')) {
