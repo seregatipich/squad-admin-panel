@@ -1,69 +1,85 @@
 import 'server-only';
+import {
+  type ApiClient,
+  createApiClient,
+  isMeView,
+  isMyPermissionsView,
+  type MeView,
+  type MyPermissionsView,
+} from '@squad/api-client';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
-import { ApiError, apiFetch } from './api';
-import { isArrayOf, isRecord } from './json-guards';
+import { API_TIMEOUT_MS, ApiError, ApiResponseError, appOrigin, serverApiUrl } from './api';
+import { type Me, toMe } from './session-model';
+
+export type { Me } from './session-model';
+export { parseMe } from './session-model';
 
 export const SESSION_COOKIE = '__Host-sid';
 
-export interface Me {
-  player_id: string;
-  steam_id64: string | null;
-  canonical_name: string;
-  avatar_url: string | null;
-  permissions: string[];
-  squad_permissions: string[];
-  can_manage_ban_sources?: boolean;
-  can_manage_clans?: boolean;
-  can_manage_media?: boolean;
-  /** Combat routes gate on this role flag, not on a catalogue key. */
-  combat_view?: boolean;
-}
-
-const isString = (value: unknown): value is string => typeof value === 'string';
-
 /**
- * Checks the `GET /api/v1/me` body: the layout and pages dereference
- * `permissions` at once, so a drifted or proxy-substituted body must fail here
- * as an {@link ApiResponseError} instead of a `TypeError` mid-render.
- *
- * @param body Decoded JSON response.
- * @returns The body, typed as {@link Me}.
- * @throws {TypeError} A field the panel relies on is missing or has the wrong type.
+ * The typed backend client for one server render: forwards the operator's
+ * `__Host-sid` cookie and, when `APP_ORIGIN` is set, the `Origin` the backend's
+ * CSRF check wants on mutations.
  */
-export function parseMe(body: unknown): Me {
-  if (!isRecord(body)) throw new TypeError('body must be an object');
-  if (typeof body.player_id !== 'string') throw new TypeError('player_id must be a string');
-  if (!isArrayOf(body.permissions, isString)) {
-    throw new TypeError('permissions must be an array of strings');
+export function serverApiClient(sessionToken: string): ApiClient {
+  const origin = appOrigin();
+  return createApiClient({
+    baseUrl: `${serverApiUrl()}/api/v1`,
+    headers: {
+      cookie: `${SESSION_COOKIE}=${sessionToken}`,
+      accept: 'application/json',
+      ...(origin ? { origin } : {}),
+    },
+  });
+}
+
+/** `null` for "no session" (401/403), the body otherwise; other failures throw. */
+async function read<T>(
+  path: '/me' | '/me/permissions',
+  answer: Promise<{ data?: unknown; error?: unknown; response: Response }>,
+  isBody: (body: unknown) => body is T,
+): Promise<T | null> {
+  const { data, error, response } = await answer;
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) return null;
+    const text =
+      typeof error === 'string' ? error : error === undefined ? '' : JSON.stringify(error);
+    throw new ApiError(`/api/v1${path}`, response.status, text);
   }
-  return body as unknown as Me;
+  if (!isBody(data)) throw new ApiResponseError(`/api/v1${path}`, 'unexpected shape');
+  return data;
 }
 
 /**
- * Current operator, resolved through `GET /api/v1/me` once per render.
+ * Current operator, resolved through `GET /api/v1/me` and
+ * `GET /api/v1/me/permissions` once per render and mapped onto {@link Me}.
  *
  * Returns `null` only when there is no session: no cookie, or the API rejects
  * it with 401/403. Any other failure (5xx, network error, timeout) is thrown so
  * the route's error boundary shows an outage instead of a fake logout.
  *
  * @throws {ApiError} The API failed with a status other than 401/403.
+ * @throws {ApiResponseError} A 2xx body of the wrong shape.
  * @throws {Error} The request failed or timed out before a response arrived.
  */
 export const getSession = cache(async (): Promise<Me | null> => {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  try {
-    return await apiFetch<Me>('/api/v1/me', {
-      cookie: `${SESSION_COOKIE}=${token}`,
-      parse: parseMe,
-    });
-  } catch (error) {
-    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return null;
-    throw error;
-  }
+  const client = serverApiClient(token);
+  const signal = AbortSignal.timeout(API_TIMEOUT_MS);
+  const [me, permissions] = await Promise.all([
+    read<MeView>('/me', client.GET('/me', { signal }), isMeView),
+    read<MyPermissionsView>(
+      '/me/permissions',
+      client.GET('/me/permissions', { signal }),
+      isMyPermissionsView,
+    ),
+  ]);
+  if (!me || !permissions) return null;
+  return toMe(me, permissions);
 });
 
 /**

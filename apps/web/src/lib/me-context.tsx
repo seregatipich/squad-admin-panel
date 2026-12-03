@@ -11,14 +11,17 @@ import {
   useRef,
   useState,
 } from 'react';
-import { apiFetch } from './api';
 import type { Me } from './dal';
 import { isDeepEqual } from './deep-equal';
+import { loadMe } from './load-me';
 import { useLatestRequest } from './use-latest-request';
-import { useApiResource } from './use-polled-resource';
+import { usePolledResource } from './use-polled-resource';
 
 /** A return to the tab or window refetches `/me` at most this often. */
 const REVALIDATE_MIN_INTERVAL_MS = 30_000;
+
+/** Bound of the provider-less read, as `useApiResource` used to apply. */
+const ME_TIMEOUT_MS = 30_000;
 
 /** Current operator as the hooks below expose it. */
 export interface MeState {
@@ -56,7 +59,7 @@ export function MeProvider({ initialMe, children }: { initialMe: Me; children: R
     lastRevalidatedAt.current = Date.now();
     const request = startRequest();
     try {
-      const fresh = await apiFetch<Me>('/api/v1/me', request);
+      const fresh = await loadMe(request);
       if (request.signal.aborted) return;
       setMe((current) => (isDeepEqual(current, fresh) ? current : fresh));
     } catch {
@@ -93,7 +96,10 @@ export function MeProvider({ initialMe, children }: { initialMe: Me; children: R
  */
 export function useMe(options: { enabled?: boolean } = {}): MeState {
   const provided = useContext(MeContext);
-  const resource = useApiResource<Me>(provided || options.enabled === false ? null : '/api/v1/me');
+  const resource = usePolledResource<Me>(
+    provided || options.enabled === false ? null : '/api/v1/me',
+    (signal) => loadMe({ signal, timeoutMs: ME_TIMEOUT_MS }),
+  );
   const { refresh: refreshResource } = resource;
   const refreshOwn = useCallback(() => refreshResource(), [refreshResource]);
   return useMemo(
