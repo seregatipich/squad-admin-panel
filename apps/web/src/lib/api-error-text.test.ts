@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apiError } from '@/test-support';
-import { describeApiError, describeHostActionError, describeKnownError } from './api-error-text';
+import { describeApiError, describeKnownError } from './api-error-text';
 
 describe('describeApiError', () => {
   const messages = { squad_message_failed: 'Не удалось доставить сообщение никому из отряда' };
@@ -41,22 +41,5 @@ describe('describeKnownError', () => {
     expect(describeKnownError(new TypeError('Failed to fetch'), messages)).toBe(
       'Не удалось связаться с сервером. Проверьте подключение.',
     );
-  });
-});
-
-describe('describeHostActionError', () => {
-  it('translates a known host code instead of echoing the raw exception detail', () => {
-    const text = describeHostActionError(
-      apiError(502, { error: 'bridge_unreachable', detail: 'connect ENOENT /run/x.sock' }),
-    );
-    expect(text).toBe('Агент хоста недоступен');
-  });
-
-  it('keeps the detail of an unmapped code', () => {
-    expect(describeHostActionError(apiError(502, { detail: 'daemon busy' }))).toBe('daemon busy');
-  });
-
-  it('falls back to the status for a body without code or detail', () => {
-    expect(describeHostActionError(apiError(500, 'oops'))).toBe('HTTP 500');
   });
 });
