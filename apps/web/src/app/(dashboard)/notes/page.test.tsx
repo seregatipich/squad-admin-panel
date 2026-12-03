@@ -47,14 +47,20 @@ afterEach(() => {
 });
 
 describe('Лента заметок', () => {
-  it('читает GET /notes без чужих параметров и показывает автора и игрока без ссылок', async () => {
+  it('читает GET /notes без чужих параметров и показывает автора и игрока ссылками на профиль', async () => {
     const fetchMock = stub(() => json({ items: [NOTE], next_cursor: null }));
     render(<NotesFeedPage />);
     expect(await screen.findByText('Подозрительная активность у точки')).toBeTruthy();
     await waitFor(() => expect(screen.getByText('Admin')).toBeTruthy());
     expect(screen.getByText('Target')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Target' }).getAttribute('href')).toBe(
+      '/all-players/11#notes',
+    );
+    expect(screen.getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe(
+      '/all-players/22',
+    );
     expect(screen.getByText('(изм.)')).toBeTruthy();
-    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.queryAllByRole('link')).toHaveLength(2);
     const urls = fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/notes'));
     expect(urls).toEqual(['/api/v1/notes?limit=50']);
   });

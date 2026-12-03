@@ -24,6 +24,7 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
+import { playerHref } from '@/lib/ids';
 import {
   itemsOf,
   MARK_TYPES_PATH,
@@ -162,7 +163,11 @@ export function SuspectsBrowser() {
                     {rows.map((suspect) => (
                       <TableRow key={suspect.player_id}>
                         <Td className="whitespace-nowrap">
-                          <PlayerIdentityCell name={playerLabel(suspect)} playerId={null} />
+                          <PlayerIdentityCell
+                            name={playerLabel(suspect)}
+                            href={playerHref(suspect.player_id)}
+                            playerId={null}
+                          />
                         </Td>
                         <Td>
                           <span className="flex flex-wrap gap-1">{badges(suspect)}</span>
@@ -178,6 +183,7 @@ export function SuspectsBrowser() {
               renderCard={(suspect) => (
                 <ListCard
                   title={playerLabel(suspect)}
+                  href={playerHref(suspect.player_id)}
                   meta={
                     <>
                       <span>{formatDateOrDash(suspect.last_marked_at)}</span>

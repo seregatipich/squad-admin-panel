@@ -56,6 +56,10 @@ describe('SuspectsBrowser', () => {
     render(<SuspectsBrowser />);
     const table = await screen.findByRole('table', { name: 'Игроки с активными метками' });
     expect(within(table).getByText('Alphazz')).toBeInTheDocument();
+    expect(within(table).getByRole('link', { name: 'Alphazz' })).toHaveAttribute(
+      'href',
+      '/all-players/1',
+    );
     expect(within(table).getAllByText('Аимбот')).toHaveLength(2);
     expect(within(table).getByText('future_cheat')).toBeInTheDocument();
     expect(

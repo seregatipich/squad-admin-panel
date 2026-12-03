@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isEosId, isPlayerRef, isSteamId, parsePlayerId } from './ids';
+import { isEosId, isPlayerRef, isSteamId, parsePlayerId, playerHref } from './ids';
 
 describe('parsePlayerId', () => {
   it('accepts a positive decimal players.id', () => {
@@ -41,5 +41,9 @@ describe('player references', () => {
     expect(isPlayerRef('76561198000733103')).toBe(true);
     expect(isPlayerRef('9e3779b19e3779b19e3779b19e3779b1')).toBe(true);
     expect(isPlayerRef('Медведь')).toBe(false);
+  });
+
+  it('links a profile by numeric id', () => {
+    expect(playerHref(1002)).toBe('/all-players/1002');
   });
 });

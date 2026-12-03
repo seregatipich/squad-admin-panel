@@ -83,12 +83,14 @@ afterEach(() => {
 });
 
 describe('PlayersPage on garnison-backend', () => {
-  it('renders the first cursor page without links to the profile', async () => {
+  it('renders the first cursor page with numeric ids in the profile links', async () => {
     const urls = mockFetch({ online: [1002] });
     render(<PlayersPage />);
     expect(await screen.findByText('Charliezz')).toBeInTheDocument();
-    expect(screen.getByText('Bravozz')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Bravozz' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Bravozz' })).toHaveAttribute(
+      'href',
+      '/all-players/1002',
+    );
     expect(urls[0]).toBe('/api/v1/players?limit=50');
     // No total on the backend: the header says what is loaded, not «всего».
     expect(screen.queryByText(/всего:/)).toBeNull();

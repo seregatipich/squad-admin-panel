@@ -13,6 +13,7 @@ import {
   liveRowMatchesFilters,
   mergeHeadRows,
   parseFilters,
+  playerHref,
   prependLiveRow,
   rowAuthor,
   scopeMeta,
@@ -149,6 +150,8 @@ describe('rows', () => {
     expect(rowAuthor(row(), names)).toBe('Krovlin');
     expect(rowAuthor(row({ playerId: 7 }), names)).toBe('#7');
     expect(rowAuthor(row({ playerId: null }), names)).toBe('Сервер');
+    expect(playerHref(row())).toBe('/all-players/1001');
+    expect(playerHref(row({ playerId: null }))).toBeNull();
   });
 
   it('checks live frames against server and every word of the text', () => {

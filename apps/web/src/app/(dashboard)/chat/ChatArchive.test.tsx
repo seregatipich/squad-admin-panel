@@ -263,7 +263,9 @@ describe('ChatArchive on GET /chat', () => {
     act(() => handler({ type: 'chat.message', data: frame }));
     const line = (await screen.findByText('живое сообщение')).closest('li') as HTMLElement;
     expect(within(line).getByText('Сапёр_Вася')).toBeTruthy();
-    expect(within(line).queryByRole('link')).toBeNull();
+    expect(within(line).getByRole('link', { name: 'Сапёр_Вася' }).getAttribute('href')).toBe(
+      '/all-players/1003',
+    );
   });
 
   it('labels server-wide lines without a player as «Сервер» and offers no profile link', async () => {
