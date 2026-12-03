@@ -69,15 +69,13 @@ export function BottomNav({ permissions }: { permissions: readonly string[] }) {
   const { moreOpen, setMoreOpen } = useShellState();
   const quick = QUICK.filter((item) => !item.permission || permissions.includes(item.permission));
   const anyQuickActive = quick.some((item) => isNavHrefActive(pathname, item.href));
-  // Точка на «Ещё», пока есть необработанные заявки whitelist (§3.3); счётчик берётся из того же
-  // списка заявок, что и на странице whitelist, одной записью.
-  const pending = useCachedResource<{ total?: number }>(
-    permissions.includes('whitelist:view')
-      ? '/api/v1/whitelist/applications?status=pending&page=1&page_size=1'
-      : null,
+  // Точка на «Ещё», пока есть необработанные заявки whitelist (§3.3): одна запись из
+  // `GET /api/v1/whitelist?state=pending` (cursor-страница без total) — есть она или нет.
+  const pending = useCachedResource<{ items?: readonly unknown[] }>(
+    permissions.includes('whitelist:view') ? '/api/v1/whitelist?state=pending&limit=1' : null,
     { intervalMs: PENDING_POLL_MS },
   );
-  const hasPending = (pending.data?.total ?? 0) > 0;
+  const hasPending = (pending.data?.items?.length ?? 0) > 0;
 
   return (
     <nav
