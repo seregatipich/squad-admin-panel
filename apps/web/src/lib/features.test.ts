@@ -12,9 +12,9 @@ beforeAll(async () => {
 
 describe('isRouteHidden', () => {
   it('hides a section and the pages under it, not its neighbours', () => {
-    expect(isRouteHidden('/clans')).toBe(true);
-    expect(isRouteHidden('/clans/42?tab=roster')).toBe(true);
-    expect(isRouteHidden('/clansx')).toBe(false);
+    expect(isRouteHidden('/settings/backup')).toBe(true);
+    expect(isRouteHidden('/settings/backup/42?tab=x')).toBe(true);
+    expect(isRouteHidden('/settings/backupx')).toBe(false);
     expect(isRouteHidden('/servers')).toBe(false);
     expect(isRouteHidden('/dashboard')).toBe(false);
   });

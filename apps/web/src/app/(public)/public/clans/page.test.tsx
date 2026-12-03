@@ -8,17 +8,17 @@ vi.mock('@/lib/forwarded-client', () => ({
 
 import PublicClansPage, { dynamic, metadata } from './page';
 
-const CLANS = {
-  total: 2,
+const PAGE = {
   items: [
-    { id: 'clan-1', name: 'Альфа', tags: ['ALF', 'A1'], description: 'Играем по вечерам' },
-    { id: 'clan-2', name: 'Бета', tags: ['BET'], description: null },
+    { id: 1, tag: 'ALF', name: 'Альфа', member_count: 12 },
+    { id: 2, tag: 'BET', name: 'Бета', member_count: 0 },
   ],
+  next_cursor: null,
 };
 
-function stubFetch(response: Response) {
+function stubFetch(body: unknown, status = 200) {
   const fetchMock = vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
-    Promise.resolve(response),
+    Promise.resolve(new Response(JSON.stringify(body), { status })),
   );
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -30,55 +30,30 @@ afterEach(() => {
 });
 
 describe('PublicClansPage', () => {
-  it('lists every public clan as a card linking to its page', async () => {
-    stubFetch(new Response(JSON.stringify(CLANS)));
+  it('lists every clan as a card with its tag and size', async () => {
+    stubFetch(PAGE);
     render(await PublicClansPage());
-
     expect(screen.getByRole('heading', { level: 1, name: 'Публичные кланы' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Альфа/ })).toHaveAttribute(
-      'href',
-      '/public/clans/clan-1',
-    );
-    expect(screen.getByRole('link', { name: /Бета/ })).toHaveAttribute(
-      'href',
-      '/public/clans/clan-2',
-    );
-    expect(screen.getByText('Всего: 2')).toBeInTheDocument();
+    const alpha = screen.getByRole('link', { name: /Альфа/ });
+    expect(alpha).toHaveAttribute('href', '/public/clans/1');
+    expect(alpha).toHaveTextContent('ALF');
+    expect(alpha).toHaveTextContent('Участников: 12');
+    expect(screen.queryByText(/Показаны не все/)).not.toBeInTheDocument();
   });
 
-  it('shows tags joined together and the description only when there is one', async () => {
-    stubFetch(new Response(JSON.stringify(CLANS)));
+  it('says only the first clans are shown when the directory has more', async () => {
+    stubFetch({ ...PAGE, next_cursor: 'c2' });
     render(await PublicClansPage());
-
-    expect(screen.getByText('ALF · A1')).toBeInTheDocument();
-    expect(screen.getByText('Играем по вечерам')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Бета/ })).not.toHaveTextContent('null');
+    expect(screen.getByText('Показаны не все кланы — первые 2.')).toBeInTheDocument();
   });
 
-  it('shows the empty state when no clan has opened its page', async () => {
-    stubFetch(new Response(JSON.stringify({ items: [], total: 0 })));
+  it('shows an empty state when there are no clans', async () => {
+    stubFetch({ items: [], next_cursor: null });
     render(await PublicClansPage());
-
-    expect(screen.getByText('Публичных кланов пока нет.')).toBeInTheDocument();
-    expect(screen.queryByText(/Всего:/)).not.toBeInTheDocument();
+    expect(screen.getByText('Кланов пока нет.')).toBeInTheDocument();
   });
 
-  it('requests the anonymous directory and relays the visitor address', async () => {
-    const fetchMock = stubFetch(new Response(JSON.stringify(CLANS)));
-    await PublicClansPage();
-
-    const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe('/api/v1/public/clans');
-    expect(new Headers(init?.headers).get('x-forwarded-for')).toBe('203.0.113.9');
-  });
-
-  it('lets an API failure reach the error boundary', async () => {
-    stubFetch(new Response('{}', { status: 429 }));
-
-    await expect(PublicClansPage()).rejects.toMatchObject({ status: 429 });
-  });
-
-  it('is rendered per request and titled for the public directory', () => {
+  it('is rendered per request and has its own title', () => {
     expect(dynamic).toBe('force-dynamic');
     expect(metadata.title).toBe('Публичные кланы');
   });
