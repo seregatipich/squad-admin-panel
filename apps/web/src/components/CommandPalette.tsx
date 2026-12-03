@@ -1,6 +1,6 @@
 'use client';
 
-import type { PlayerSearchResponse, ServerListResponse } from '@squad/shared-types';
+import type { ServerListResponse } from '@squad/shared-types';
 import { useRouter } from 'next/navigation';
 import {
   type KeyboardEvent,
@@ -12,7 +12,6 @@ import {
   useState,
 } from 'react';
 import { Modal, TextInput } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
 import {
   filterPageResults,
   filterServerResults,
@@ -25,12 +24,26 @@ import {
   type ServerResult,
   shouldSearchPlayers,
 } from '@/lib/commandPalette';
+import type { PlayerSummary } from '@/lib/data/dto';
+import { listPlayers, playerLabel } from '@/lib/data/players';
 import { NAV_ALL } from '@/lib/nav';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 const NO_SERVERS: ServerResult[] = [];
 
 const PLAYER_SEARCH_DEBOUNCE_MS = 250;
+
+const PLAYER_SEARCH_LIMIT = 8;
+
+function toSearchResult(player: PlayerSummary): PlayerSearchResult {
+  return {
+    id: String(player.id),
+    steam_id64: player.steam_id,
+    canonical_name: playerLabel(player),
+    eos_id: player.eos_id,
+    clan_name: null,
+  };
+}
 
 interface Section {
   title: string;
@@ -100,9 +113,10 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      apiFetch<PlayerSearchResponse>(`/api/v1/players/search?q=${encodeURIComponent(query.trim())}`)
-        .then((data) => {
-          if (!cancelled) setPlayers(data.items ?? []);
+      // `GET /players?q=` (players/types.rs:17): there is no `/players/search` in garnison-backend.
+      listPlayers({ q: query.trim(), limit: PLAYER_SEARCH_LIMIT })
+        .then((page) => {
+          if (!cancelled) setPlayers(page.items.map(toSearchResult));
         })
         .catch(() => {
           if (!cancelled) setPlayers([]);
