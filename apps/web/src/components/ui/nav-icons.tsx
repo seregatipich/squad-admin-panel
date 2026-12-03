@@ -75,7 +75,6 @@ const BY_HREF: Record<string, Entry> = {
   '/users?segment=staff': [ShieldCheckIcon, 'teal'],
   '/users': [ShieldCheckIcon, 'teal'],
 
-  '/statistics': [BarChartIcon, 'amber'],
   '/leaderboards': [TrophyIcon, 'amber'],
   '/matches': [SwordsIcon, 'amber'],
   '/combat-log': [CrosshairIcon, 'amber'],

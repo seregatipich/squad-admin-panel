@@ -59,9 +59,7 @@ function Slash() {
  * The server switcher as one breadcrumb crumb: the open server, or «Сервер»
  * when the page is not a single server. The menu lists every server.
  *
- * It sits in the shell header on `/servers/:id/...` and on `/statistics` once
- * one server is chosen. On statistics the menu stays on `/statistics` and only
- * changes `server`. Trigger and menu show only the
+ * It sits in the shell header on `/servers/:id/...`. Trigger and menu show only the
  * name (and status dot); player counts live on server pages, not here.
  *
  * Live updates are cheap on purpose, because the switcher is mounted in the
@@ -74,12 +72,7 @@ function Slash() {
  * does not run together.
  */
 /** Where the switcher opens `serverId`, keeping the current section. */
-function switcherHref(pathname: string, search: string, serverId: string): string {
-  if (pathname === '/statistics') {
-    const query = new URLSearchParams(search);
-    query.set('server', serverId);
-    return `/statistics?${query.toString()}`;
-  }
+function switcherHref(serverId: string): string {
   return `/servers/${serverId}`;
 }
 
@@ -183,7 +176,7 @@ export function ServerBar({
                 return (
                   <DropdownMenuItem
                     key={server.id}
-                    render={<Link href={switcherHref(pathname, search, server.id)} />}
+                    render={<Link href={switcherHref(server.id)} />}
                     aria-current={isActive ? 'page' : undefined}
                   >
                     <span

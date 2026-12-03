@@ -66,7 +66,7 @@ describe('NAV_GROUPS', () => {
         ],
       ],
       ['Сообщество', ['/clans', '/users']],
-      ['Аналитика', ['/statistics', '/leaderboards', '/matches']],
+      ['Аналитика', ['/leaderboards', '/matches']],
       ['Журналы', ['/combat-log', '/events', '/audit', '/logs']],
       ['Система', ['/settings']],
     ]);
