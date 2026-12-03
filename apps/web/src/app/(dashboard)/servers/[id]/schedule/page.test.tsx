@@ -1,398 +1,156 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Suspense } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MeProvider } from '@/lib/me-context';
+import { json, meWith } from '@/test-support';
 import SchedulePage from './page';
 
-const TASKS = [
-  {
-    id: 'task-1',
-    server_id: 'srv-1',
-    name: 'Nightly restart',
-    task_type: 'restart',
-    params: {},
-    scheduled_at: null,
-    recurrence: '0 5 * * *',
-    enabled: true,
-    created_by: null,
-    last_executed_at: null,
-    created_at: '2026-07-01T00:00:00.000Z',
-    updated_at: '2026-07-01T00:00:00.000Z',
-  },
-];
+const TASK = {
+  id: 7,
+  server_id: 's1',
+  cron: '0 4 * * *',
+  action: 'restart',
+  mode: 'round_end',
+  message: null,
+  enabled: true,
+  next_run_at: '2026-12-04T04:00:00Z',
+  created_by_player_id: 1,
+  created_by_service_account_id: null,
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+};
 
-const CAPABILITIES = { restart: true };
+type Call = { url: string; method: string; body: unknown };
 
-const RUNS = [
-  {
-    id: 'run-1',
-    task_id: 'task-1',
-    task_name: 'Nightly restart',
-    task_type: 'restart',
-    executed_at: '2026-07-02T05:00:00.000Z',
-    status: 'executed',
-    detail: { command: 'restart' },
-  },
-];
-
-interface CapturedPost {
-  url: string;
-  // biome-ignore lint/suspicious/noExplicitAny: test captures arbitrary POST bodies
-  body: any;
-}
-
-function mockCreateFetch(): CapturedPost[] {
-  const posts: CapturedPost[] = [];
+function stub(items: object[] = [TASK], mutation: () => Response = () => json(TASK)) {
+  const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string, init?: RequestInit) => {
-      if (url.includes('/scheduled-tasks/history')) {
-        return Promise.resolve(new Response(JSON.stringify({ runs: [] }), { status: 200 }));
-      }
-      if (url.endsWith('/scheduled-tasks')) {
-        if (init?.method === 'POST') {
-          posts.push({ url, body: JSON.parse(init.body as string) });
-          return Promise.resolve(
-            new Response(JSON.stringify({ id: 'new-task', server_id: 'srv-1' }), { status: 201 }),
-          );
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify({ tasks: [], capabilities: CAPABILITIES }), { status: 200 }),
-        );
-      }
-      return Promise.resolve(new Response('not found', { status: 404 }));
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      calls.push({
+        url: String(input),
+        method,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+      return Promise.resolve(method === 'GET' ? json({ items, next_cursor: null }) : mutation());
     }),
   );
-  return posts;
+  return calls;
 }
 
-function mockFetch(capabilities = CAPABILITIES, opts: { fail?: 'list' | 'history' } = {}) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) => {
-      if (url.includes('/scheduled-tasks/history')) {
-        if (opts.fail === 'history') return Promise.resolve(new Response('boom', { status: 500 }));
-        return Promise.resolve(new Response(JSON.stringify({ runs: RUNS }), { status: 200 }));
-      }
-      if (url.endsWith('/scheduled-tasks')) {
-        if (opts.fail === 'list') return Promise.resolve(new Response('boom', { status: 500 }));
-        return Promise.resolve(
-          new Response(JSON.stringify({ tasks: TASKS, capabilities }), { status: 200 }),
-        );
-      }
-      return Promise.resolve(new Response('not found', { status: 404 }));
-    }),
-  );
+async function mount(permissions = ['servers:read', 'servers:control']) {
+  await act(async () => {
+    render(
+      <MeProvider initialMe={meWith(permissions)}>
+        <Suspense fallback={null}>
+          <SchedulePage params={Promise.resolve({ id: 's1' })} />
+        </Suspense>
+      </MeProvider>,
+    );
+  });
 }
 
-beforeEach(() => {
-  mockFetch();
-});
+const mutations = (calls: Call[]) => calls.filter((c) => c.method !== 'GET');
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-async function renderPage() {
-  await act(async () => {
-    render(
-      <Suspense fallback={null}>
-        <SchedulePage params={Promise.resolve({ id: 'srv-1' })} />
-      </Suspense>,
-    );
-  });
-}
-
-describe('SchedulePage', () => {
-  it('is a valid React component', () => {
-    expect(SchedulePage).toBeDefined();
-    expect(typeof SchedulePage).toBe('function');
+describe('schedule page', () => {
+  it('lists the tasks of GET /servers/{id}/scheduled-tasks with a readable cron', async () => {
+    const calls = stub();
+    await mount();
+    expect(await screen.findByText('Ежедневно в 04:00 UTC')).toBeInTheDocument();
+    expect(screen.getByText('0 4 * * *')).toBeInTheDocument();
+    expect(screen.getByText('после конца раунда')).toBeInTheDocument();
+    expect(calls[0]?.url).toBe('/api/v1/servers/s1/scheduled-tasks');
   });
 
-  it('renders the task list with the loaded task', async () => {
-    await renderPage();
-    const list = await screen.findByTestId('scheduled-tasks-list');
-    expect(within(list).getByText('Nightly restart')).toBeInTheDocument();
-    expect(within(list).getByText('Рестарт')).toBeInTheDocument();
-    expect(within(list).getByText(/0 5 \* \* \*/)).toBeInTheDocument();
+  it('shows an empty state without tasks', async () => {
+    stub([]);
+    await mount();
+    expect(await screen.findByText('Задач нет')).toBeInTheDocument();
   });
 
-  it('renders the execution history', async () => {
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-history');
-    expect(screen.getByText(/Выполнено/)).toBeInTheDocument();
-  });
-
-  it('shows an error message when the tasks fetch fails', async () => {
-    mockFetch(CAPABILITIES, { fail: 'list' });
-    await renderPage();
-    await screen.findByText(/HTTP 500/);
-  });
-
-  it('shows create/delete controls with the restart capability', async () => {
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'удалить' })).toBeInTheDocument();
-  });
-
-  // The panel schedules only restarts: in-game broadcasts are not panel automation (#253), and
-  // map rotation is edited only as LayerRotation.cfg (#206).
-  it('offers no broadcast or layer task and loads neither templates nor the layer catalog', async () => {
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-    expect(screen.queryByLabelText('Тип задачи')).not.toBeInTheDocument();
-    expect(screen.queryByText(/Оповещени/)).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('Текст оповещения')).not.toBeInTheDocument();
-    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
-    expect(urls.some((url) => url.startsWith('/api/v1/layers'))).toBe(false);
-    expect(urls.some((url) => url.startsWith('/api/v1/message-templates'))).toBe(false);
-  });
-
-  it('creates a restart task: the POST carries task_type restart and no broadcast fields', async () => {
-    const posts = mockCreateFetch();
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-
-    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-      target: { value: 'Nightly' },
-    });
-    fireEvent.change(screen.getByLabelText('Тип расписания'), { target: { value: 'cron' } });
-    fireEvent.change(screen.getByPlaceholderText('* * * * *'), { target: { value: '0 5 * * *' } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
-    });
-    await screen.findByText('Задача создана');
-
-    expect(posts).toHaveLength(1);
-    expect(posts[0]?.body).toEqual({
-      name: 'Nightly',
-      task_type: 'restart',
-      recurrence: '0 5 * * *',
-    });
-  });
-
-  it('hides controls and shows a read-only note without the restart capability', async () => {
-    mockFetch({ restart: false });
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-    expect(screen.queryByRole('button', { name: 'Создать задачу' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'удалить' })).not.toBeInTheDocument();
+  it('is read-only without servers:control', async () => {
+    stub();
+    await mount(['servers:read']);
+    await screen.findByText('Ежедневно в 04:00 UTC');
     expect(screen.getByText(/Только просмотр/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Новая задача' })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('validates the create form: the submit button enables only once required fields are filled', async () => {
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-
-    const submit = screen.getByRole('button', { name: 'Создать задачу' });
-    expect(submit).toBeDisabled();
-
-    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-      target: { value: 'Evening restart' },
+  it('creates a task: POST carries cron, action, mode and the message only when given', async () => {
+    const calls = stub();
+    await mount();
+    await screen.findByText('Ежедневно в 04:00 UTC');
+    fireEvent.click(screen.getByRole('button', { name: 'Новая задача' }));
+    fireEvent.change(await screen.findByPlaceholderText('0 4 * * *'), {
+      target: { value: '30 5 * * 1' },
     });
-    expect(submit).toBeDisabled();
-
-    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2099-08-01T05:00' },
+    fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
+    await waitFor(() => expect(mutations(calls)).toHaveLength(1));
+    expect(mutations(calls)[0]).toEqual({
+      url: '/api/v1/servers/s1/scheduled-tasks',
+      method: 'POST',
+      body: { cron: '30 5 * * 1', action: 'restart', mode: 'now' },
     });
-    expect(submit).toBeEnabled();
   });
 
-  it('rejects an invalid cron expression in the recurring mode', async () => {
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-
-    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-      target: { value: 'Cron task' },
-    });
-    fireEvent.change(screen.getByLabelText('Тип расписания'), {
-      target: { value: 'cron' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('* * * * *'), {
-      target: { value: 'not a cron' },
-    });
-    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeDisabled();
-
-    fireEvent.change(screen.getByPlaceholderText('* * * * *'), {
-      target: { value: '0 5 * * *' },
-    });
-    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeEnabled();
-  });
-
-  it('interprets the one-off date as UTC, matching the field label', async () => {
-    const posts = mockCreateFetch();
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-
-    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-      target: { value: 'UTC restart' },
-    });
-    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2099-08-01T18:00' },
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
-    });
-    await screen.findByText('Задача создана');
-    expect(posts[0]?.body.scheduled_at).toBe('2099-08-01T18:00:00.000Z');
-  });
-});
-
-describe('SchedulePage — ошибки, гонки и повторные нажатия', () => {
-  const taskFor = (serverId: string, name: string) => ({
-    ...TASKS[0],
-    id: `task-${serverId}`,
-    server_id: serverId,
-    name,
-  });
-
-  function stubPerServer(handlers: {
-    list: (serverId: string) => Promise<Response>;
-    onDelete?: (url: string) => Promise<Response>;
-  }) {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, init?: RequestInit) => {
-        const match = /\/api\/v1\/servers\/([^/]+)\/scheduled-tasks/.exec(url);
-        if (url.includes('/scheduled-tasks/history')) {
-          return Promise.resolve(new Response(JSON.stringify({ runs: [] }), { status: 200 }));
-        }
-        if (match && init?.method === 'DELETE') {
-          return handlers.onDelete?.(url) ?? Promise.resolve(new Response('{}', { status: 200 }));
-        }
-        if (match) return handlers.list(match[1] as string);
-        return Promise.resolve(new Response('not found', { status: 404 }));
-      }),
+  it('keeps the sheet open and explains a backend invalid_cron', async () => {
+    stub([TASK], () =>
+      json({ code: 'invalid_cron', message: 'x', details: null, request_id: null }, 400),
     );
-  }
+    await mount();
+    await screen.findByText('Ежедневно в 04:00 UTC');
+    fireEvent.click(screen.getByRole('button', { name: 'Новая задача' }));
+    fireEvent.change(await screen.findByPlaceholderText('0 4 * * *'), {
+      target: { value: '99 * * * *' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Создать задачу' }));
+    expect(await screen.findByText(/Расписание не принято/)).toBeInTheDocument();
+  });
 
-  const listResponse = (tasks: object[]) =>
-    Promise.resolve(
-      new Response(JSON.stringify({ tasks, capabilities: CAPABILITIES }), { status: 200 }),
+  it('toggles a task with PATCH { enabled }', async () => {
+    const calls = stub();
+    await mount();
+    await screen.findByText('Ежедневно в 04:00 UTC');
+    fireEvent.click(screen.getByRole('switch'));
+    await waitFor(() => expect(mutations(calls)).toHaveLength(1));
+    expect(mutations(calls)[0]).toEqual({
+      url: '/api/v1/servers/s1/scheduled-tasks/7',
+      method: 'PATCH',
+      body: { enabled: false },
+    });
+  });
+
+  it('deletes only after the confirmation', async () => {
+    const calls = stub();
+    await mount();
+    await screen.findByText('Ежедневно в 04:00 UTC');
+    fireEvent.click(screen.getByRole('button', { name: /Удалить задачу/ }));
+    expect(mutations(calls)).toHaveLength(0);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(mutations(calls)).toHaveLength(1));
+    expect(mutations(calls)[0]).toMatchObject({
+      url: '/api/v1/servers/s1/scheduled-tasks/7',
+      method: 'DELETE',
+    });
+  });
+
+  it('drops the controls once the API answers 403', async () => {
+    stub([TASK], () =>
+      json({ code: 'forbidden', message: 'x', details: null, request_id: null }, 403),
     );
-
-  it('сбой загрузки показывается ошибкой, а не «Только просмотр» и не «Задач нет»', async () => {
-    mockFetch(CAPABILITIES, { fail: 'list' });
-    await renderPage();
-
-    expect(await screen.findByText('Не удалось загрузить расписание')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
-    expect(screen.queryByText(/Только просмотр/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Задач нет')).not.toBeInTheDocument();
-  });
-
-  it('ответ предыдущего сервера не попадает на страницу текущего', async () => {
-    let releaseA: (response: Response) => void = () => {};
-    stubPerServer({
-      list: (serverId) =>
-        serverId === 'srv-a'
-          ? new Promise<Response>((resolve) => {
-              releaseA = resolve;
-            })
-          : listResponse([taskFor('srv-b', 'Task of B')]),
-    });
-    const paramsA = Promise.resolve({ id: 'srv-a' });
-    const paramsB = Promise.resolve({ id: 'srv-b' });
-    let view: ReturnType<typeof render> | undefined;
-    await act(async () => {
-      view = render(
-        <Suspense fallback={null}>
-          <SchedulePage params={paramsA} />
-        </Suspense>,
-      );
-    });
-    await act(async () => {
-      view?.rerender(
-        <Suspense fallback={null}>
-          <SchedulePage params={paramsB} />
-        </Suspense>,
-      );
-    });
-    expect(await screen.findByText('Task of B')).toBeInTheDocument();
-
-    await act(async () => {
-      releaseA(
-        new Response(
-          JSON.stringify({ tasks: [taskFor('srv-a', 'Task of A')], capabilities: CAPABILITIES }),
-          { status: 200 },
-        ),
-      );
-    });
-
-    expect(screen.queryByText('Task of A')).not.toBeInTheDocument();
-    expect(screen.getByText('Task of B')).toBeInTheDocument();
-  });
-
-  it('кнопка «удалить» блокируется, пока запрос идёт, и второй DELETE не уходит', async () => {
-    let releaseDelete: (response: Response) => void = () => {};
-    let deletes = 0;
-    stubPerServer({
-      list: () => listResponse([taskFor('srv-1', 'Nightly restart')]),
-      onDelete: () => {
-        deletes += 1;
-        return new Promise<Response>((resolve) => {
-          releaseDelete = resolve;
-        });
-      },
-    });
-    await renderPage();
-    const button = await screen.findByRole('button', { name: 'удалить' });
-
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    expect(screen.getByRole('button', { name: 'удалить' })).toBeDisabled();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'удалить' }));
-    });
-    expect(deletes).toBe(1);
-
-    await act(async () => {
-      releaseDelete(new Response('{}', { status: 200 }));
-    });
-  });
-
-  it('время в прошлом блокирует создание разовой задачи и объясняет почему', async () => {
-    await renderPage();
-    await screen.findByTestId('scheduled-tasks-list');
-    fireEvent.change(screen.getByPlaceholderText('Название задачи'), {
-      target: { value: 'Late' },
-    });
-    fireEvent.change(screen.getByLabelText('Дата и время (UTC)'), {
-      target: { value: '2020-01-01T05:00' },
-    });
-
-    expect(
-      screen.getByText('Это время уже прошло: выберите момент в будущем.'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Создать задачу' })).toBeDisabled();
-  });
-
-  it('невалидная дата в истории не роняет страницу', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string) => {
-        if (url.includes('/scheduled-tasks/history')) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                runs: [{ ...RUNS[0], executed_at: 'не-дата' }],
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        if (url.endsWith('/scheduled-tasks')) {
-          return listResponse([]);
-        }
-        return Promise.resolve(new Response('not found', { status: 404 }));
-      }),
-    );
-    await renderPage();
-
-    expect(await screen.findByText('не-дата')).toBeInTheDocument();
+    await mount();
+    await screen.findByText('Ежедневно в 04:00 UTC');
+    fireEvent.click(screen.getByRole('switch'));
+    expect(await screen.findByText('Недостаточно прав для этого действия.')).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 });

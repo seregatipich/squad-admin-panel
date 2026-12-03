@@ -1,286 +1,236 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DownloadLink } from '@/components/DownloadLink';
-import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
-import { scopeLogSources, useLogSourceServers } from '@/components/LogSourceNotice';
-import { Button, Card, InlineBanner, PageContainer, PageHeader } from '@/components/ui';
-import { ApiError, apiFetch } from '@/lib/api';
-import { mergeServerOptions, type ServerOption } from '@/lib/list-filters';
-import { announcesMatchBoundary } from '@/lib/live-bus';
+import { useCallback, useMemo, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
+import { LoadFailureState } from '@/components/LoadFailureState';
+import {
+  Button,
+  Card,
+  DateField,
+  EmptyState,
+  InlineBanner,
+  SearchField,
+  Select,
+  Toolbar,
+  type ToolbarProps,
+} from '@/components/ui';
+import { classifyLoadFailure } from '@/lib/data/access';
+import type { ServerRef } from '@/lib/data/dto';
+import { listLayers, listMatches, type MatchDto, matchKey } from '@/lib/data/matches';
+import { playerLabel } from '@/lib/data/players';
+import { listServerRefs } from '@/lib/data/servers';
 import { useCursorList } from '@/lib/use-cursor-list';
-import { useLiveSubscription } from '@/lib/use-live-bus';
+import { usePlayerId } from '@/lib/use-player-id';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import {
-  arrivedByHistoryTraversal,
-  buildCountApiQuery,
-  buildExportUrl,
-  buildListApiQuery,
   buildQueryString,
-  clearMatchListScroll,
-  hasNonServerFilters,
-  isOpenMatch,
-  type MatchListItem,
-  type MatchListScrollSnapshot,
-  matchServer,
-  nextSort,
+  defaultFilters,
+  hasActiveFilters,
+  MATCH_DATE_PRESETS,
+  type MatchDatePreset,
+  matchesQuery,
   PAGE_LIMIT,
   parseFilters,
-  readMatchListScroll,
-  saveMatchListScroll,
-  shouldDelayMatchScrollRestore,
 } from './helpers';
-import { MatchFilterPanel } from './MatchFilterPanel';
 import { MatchTable } from './MatchTable';
-import {
-  describeMatchError,
-  parseMatchCount,
-  parseMatchListResponse,
-  parseServerOptions,
-} from './response-parsers';
 
-const NO_SERVERS: ServerOption[] = [];
+const NO_SERVERS: readonly ServerRef[] = [];
+const NO_LAYERS: readonly { code: string; name: string }[] = [];
 
-const matchId = (match: MatchListItem) => match.id;
-
+/** Matches list: cursor-paged `GET /matches` with the filters the backend has. */
 export function MatchesBrowser() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
-  const currentListHref = useMemo(() => {
+  const backHref = useMemo(() => {
     const query = searchParams.toString();
     return query ? `${pathname}?${query}` : pathname;
   }, [pathname, searchParams]);
 
-  /** The viewer lacks `events:view`, which every matches endpoint requires: retrying cannot help. */
-  const [forbidden, setForbidden] = useState(false);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [now, setNow] = useState<Date>(() => new Date());
-  const scrollRestoreRef = useRef<MatchListScrollSnapshot | null>(null);
-  const scrollRestoreFrameRef = useRef<number | null>(null);
-  const scrollRestoreLoadAttemptsRef = useRef(0);
-  const restoredScrollHrefRef = useRef<string | null>(null);
+  const servers = usePolledResource('matches:servers', () => listServerRefs()).data ?? NO_SERVERS;
+  const layers = usePolledResource('matches:layers', () => listLayers()).data ?? NO_LAYERS;
+  const serverNames = useMemo(() => new Map(servers.map((s) => [s.id, s.name])), [servers]);
+  const layerNames = useMemo(() => new Map(layers.map((l) => [l.code, l.name])), [layers]);
 
-  useEffect(() => {
-    // The snapshot only serves a Back/Forward return from a match card; on any
-    // other visit it is stale and is dropped.
-    if (arrivedByHistoryTraversal()) {
-      scrollRestoreRef.current = readMatchListScroll(window.sessionStorage, currentListHref);
-    } else {
-      scrollRestoreRef.current = null;
-      clearMatchListScroll(window.sessionStorage, currentListHref);
-    }
-    restoredScrollHrefRef.current = null;
-    scrollRestoreLoadAttemptsRef.current = 0;
-  }, [currentListHref]);
-
-  useEffect(
-    () => () => {
-      if (scrollRestoreFrameRef.current !== null) {
-        window.cancelAnimationFrame(scrollRestoreFrameRef.current);
-      }
-    },
-    [],
-  );
+  const player = usePlayerId(filters.playerQuery);
+  const playerId = player.kind === 'ref' ? player.ref : undefined;
+  // Until the player is one reference the list is not requested: it would show every match.
+  const listBlocked = player.kind !== 'none' && player.kind !== 'ref';
+  const [failure, setFailure] = useState<unknown>(null);
 
   const fetchPage = useCallback(
-    (cursor: string | null) =>
-      apiFetch<unknown>(
-        `/api/v1/matches?${buildListApiQuery(filters, { cursor, limit: PAGE_LIMIT })}`,
-      )
-        .then(parseMatchListResponse)
-        .then((data) => ({ items: data.items, nextCursor: data.next_cursor })),
-    [filters],
+    async (cursor: string | null) => {
+      if (listBlocked) return { items: [] as MatchDto[], nextCursor: null };
+      const page = await listMatches(
+        matchesQuery(filters, { cursor, limit: PAGE_LIMIT, playerId }),
+      );
+      return { items: [...page.items], nextCursor: page.next_cursor };
+    },
+    [filters, playerId, listBlocked],
   );
-  const list = useCursorList({
+  const list = useCursorList<MatchDto>({
     fetchPage,
-    getId: matchId,
-    describeError: describeMatchError,
-    onRestart: () => setForbidden(false),
-    onFirstPageError: (err) => {
-      if (!(err instanceof ApiError && err.status === 403)) return false;
-      setForbidden(true);
+    getId: matchKey,
+    onFirstPageError: (error) => {
+      setFailure(error);
       return true;
     },
+    onRestart: () => setFailure(null),
   });
-  const { items, nextCursor, loading, loadingMore, error, loadMore, refreshHead } = list;
+  const { items, loading, error, nextCursor, loadingMore } = list;
+  const loadFailure =
+    player.kind === 'failed'
+      ? classifyLoadFailure(player.error)
+      : failure === null
+        ? null
+        : classifyLoadFailure(failure);
 
-  // A failed count leaves `total` unknown ("…") rather than folding into 0.
-  const total =
-    usePolledResource<number>(`matches-count:${buildQueryString(filters)}`, (signal) =>
-      apiFetch<unknown>(`/api/v1/matches/count?${buildCountApiQuery(filters)}`, { signal }).then(
-        parseMatchCount,
-      ),
-    ).data ?? null;
+  const filtersApplied = hasActiveFilters(filters);
+  const resetProps: ToolbarProps = filtersApplied
+    ? { onReset: () => navigate(defaultFilters()), resetLabel: 'Сбросить фильтр' }
+    : {};
 
-  const fetchedServers =
-    usePolledResource<ServerOption[]>('servers', (signal) =>
-      apiFetch<unknown>('/api/v1/servers', { signal }).then(parseServerOptions),
-    ).data ?? NO_SERVERS;
-
-  const logSourceServers = useLogSourceServers();
-  const scopedLogSourceServers = useMemo(
-    () => scopeLogSources(logSourceServers, filters.servers),
-    [logSourceServers, filters.servers],
-  );
-
-  const hasOpenMatch = useMemo(() => items.some(isOpenMatch), [items]);
-  useEffect(() => {
-    if (!hasOpenMatch) return;
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, [hasOpenMatch]);
-
-  useEffect(() => {
-    if (loading) return;
-    const snapshot = scrollRestoreRef.current;
-    if (!snapshot || snapshot.href !== currentListHref) return;
-    if (restoredScrollHrefRef.current === currentListHref) return;
-
-    const scrollHeight = Math.max(
-      document.documentElement.scrollHeight,
-      document.body?.scrollHeight ?? 0,
-    );
-    if (
-      shouldDelayMatchScrollRestore(
-        snapshot.scrollY,
-        window.innerHeight,
-        scrollHeight,
-        nextCursor !== null,
-      ) &&
-      !loadingMore &&
-      !error &&
-      scrollRestoreLoadAttemptsRef.current < 20
-    ) {
-      scrollRestoreLoadAttemptsRef.current += 1;
-      void loadMore();
-      return;
-    }
-
-    if (scrollRestoreFrameRef.current !== null) {
-      window.cancelAnimationFrame(scrollRestoreFrameRef.current);
-    }
-    scrollRestoreFrameRef.current = window.requestAnimationFrame(() => {
-      window.scrollTo(0, snapshot.scrollY);
-      clearMatchListScroll(window.sessionStorage, currentListHref);
-      scrollRestoreRef.current = null;
-      restoredScrollHrefRef.current = currentListHref;
-      scrollRestoreFrameRef.current = null;
-    });
-  }, [currentListHref, error, loadMore, loading, loadingMore, nextCursor]);
-
-  const refreshHeadIfNewestFirst = useCallback(() => {
-    if (filters.sort === 'started_at' && filters.order === 'desc') refreshHead();
-  }, [filters.sort, filters.order, refreshHead]);
-  /*
-   * There is no `match.started`/`match.ended` live-bus event (log-ingest only writes match.*
-   * rows to Redis Streams and `events`). New matches reach the browser as
-   * `server.events.appended` batches, the same signal EventsBrowser uses.
-   */
-  const onEventsAppended = useCallback(
-    (event: { data: { server_id: string | null; kinds: string[] } }) => {
-      if (announcesMatchBoundary(event.data)) refreshHeadIfNewestFirst();
-    },
-    [refreshHeadIfNewestFirst],
-  );
-  useLiveSubscription('server.events.appended', onEventsAppended);
-
-  const serverOptions = useMemo(
-    () => mergeServerOptions(fetchedServers, items, matchServer),
-    [fetchedServers, items],
-  );
-
-  /**
-   * Строка списка — настоящая ссылка, поэтому переход делает браузер. Снимок
-   * прокрутки успевает сохраниться в обработчике клика: он выполняется до того,
-   * как `next/link` начинает навигацию.
-   */
-  const rememberScroll = useCallback(
-    (id: string) => {
-      saveMatchListScroll(window.sessionStorage, currentListHref, window.scrollY, id);
-    },
-    [currentListHref],
-  );
-
-  const exportUrl = useMemo(() => buildExportUrl(filters), [filters]);
-
-  const filtersApplied = hasNonServerFilters(filters) || filters.servers.length > 0;
+  const layerOptions = useMemo(() => {
+    // A layer from the URL that the list does not know stays selectable.
+    const known = layers.some((layer) => layer.code === filters.layer);
+    return filters.layer && !known
+      ? [...layers, { code: filters.layer, name: filters.layer }]
+      : layers;
+  }, [layers, filters.layer]);
 
   return (
-    <PageContainer>
-      <PageHeader
-        title="Матчи"
-        meta={<span>всего: {total === null ? '…' : total}</span>}
-        actions={
-          <>
-            <DownloadLink href={exportUrl}>Экспорт CSV</DownloadLink>
-            <Button className="lg:hidden" onClick={() => setDrawerOpen(true)}>
-              Фильтры
-            </Button>
-          </>
-        }
-      />
-
-      {forbidden ? (
+    <div className="space-y-4">
+      {player.kind === 'ambiguous' ? (
         <InlineBanner
           tone="warn"
-          title="Недостаточно прав для просмотра матчей"
-          description="Список матчей открывается по праву «Просмотр событий» (events:view). Запросите его у администратора панели."
+          title="Найдено несколько игроков"
+          description={`По запросу «${player.input}» подходят: ${player.candidates
+            .map(playerLabel)
+            .join(', ')}. Уточните ник или введите SteamID64.`}
         />
       ) : null}
-
-      {error ? (
+      {error && !loadFailure ? (
         <InlineBanner
           tone="crit"
-          title="Не удалось загрузить список матчей"
+          title="Не удалось загрузить матчи"
           description={error}
           action={
-            <Button size="sm" onClick={list.loadFirstPage}>
+            <Button size="sm" onClick={list.retry}>
               Повторить
             </Button>
           }
         />
       ) : null}
 
-      <div className="flex gap-6">
-        <aside className="hidden w-64 shrink-0 lg:block">
-          <Card>
-            <MatchFilterPanel filters={filters} servers={serverOptions} onChange={navigate} />
-          </Card>
-        </aside>
+      <Toolbar
+        search={
+          <SearchField
+            value={filters.playerQuery}
+            onCommit={(next) => navigate({ playerQuery: next.trim() })}
+            label="Игрок (ник, SteamID64 или EOS ID)"
+            placeholder="Ник, SteamID64 или EOS ID"
+            clearLabel="Очистить поиск"
+          />
+        }
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <Select
+              aria-label="Сервер"
+              size="sm"
+              value={filters.server}
+              onChange={(event) => navigate({ server: event.target.value })}
+            >
+              <option value="">Все серверы</option>
+              {servers.map((server) => (
+                <option key={server.id} value={server.id}>
+                  {server.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Карта"
+              size="sm"
+              value={filters.layer}
+              onChange={(event) => navigate({ layer: event.target.value })}
+            >
+              <option value="">Все карты</option>
+              {layerOptions.map((layer) => (
+                <option key={layer.code} value={layer.code}>
+                  {layer.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              aria-label="Период"
+              size="sm"
+              value={filters.preset}
+              onChange={(event) => navigate({ preset: event.target.value as MatchDatePreset })}
+            >
+              {MATCH_DATE_PRESETS.map((preset) => (
+                <option key={preset.value} value={preset.value}>
+                  {preset.label}
+                </option>
+              ))}
+            </Select>
+            {filters.preset === 'custom' ? (
+              <>
+                <DateField
+                  aria-label="С"
+                  size="sm"
+                  className="w-32"
+                  value={filters.from}
+                  onChange={(from) => navigate({ from })}
+                />
+                <DateField
+                  aria-label="По"
+                  size="sm"
+                  className="w-32"
+                  value={filters.to}
+                  onChange={(to) => navigate({ to })}
+                />
+              </>
+            ) : null}
+          </div>
+        }
+        {...resetProps}
+        summary={
+          items.length > 0 ? `Загружено: ${items.length}${nextCursor ? '+' : ''}` : undefined
+        }
+      />
 
-        <div className="min-w-0 flex-1 space-y-3">
-          <Card padding="none">
-            <MatchTable
-              items={items}
-              loading={loading}
-              failed={error !== null || forbidden}
-              filters={filters}
-              filtersApplied={filtersApplied}
-              logSourceServers={scopedLogSourceServers}
-              now={now}
-              onSort={(column) => navigate(nextSort(filters, column))}
-              onOpen={rememberScroll}
-              listHref={currentListHref}
-            />
-          </Card>
-
-          <div ref={list.sentinelRef} />
-
+      {loadFailure ? (
+        <LoadFailureState failure={loadFailure} subject="список матчей" onRetry={list.retry} />
+      ) : player.kind === 'unknown' ? (
+        <EmptyState
+          variant="filtered"
+          title="Игрок не найден"
+          description={`Ни один игрок не подходит под «${player.input}» — ни по нику (включая прошлые), ни по SteamID64 или EOS ID.`}
+          action={<Button onClick={() => navigate({ playerQuery: '' })}>Убрать игрока</Button>}
+        />
+      ) : player.kind === 'ambiguous' ? null : (
+        <Card padding="none">
+          <MatchTable
+            items={items}
+            loading={loading || player.kind === 'resolving'}
+            failed={error !== null}
+            filtersApplied={filtersApplied}
+            defaultWindow={filters.preset === '24h'}
+            serverNames={serverNames}
+            layerNames={layerNames}
+            backHref={backHref}
+            onResetFilters={() => navigate(defaultFilters())}
+          />
           <LoadMoreFooter
+            bordered
             hasMore={nextCursor !== null}
             loadingMore={loadingMore}
             onLoadMore={list.requestMore}
             endLabel={!loading && items.length > 0 ? 'Больше матчей нет' : undefined}
           />
-        </div>
-      </div>
-
-      <FilterDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
-        <MatchFilterPanel filters={filters} servers={serverOptions} onChange={navigate} />
-      </FilterDrawer>
-    </PageContainer>
+        </Card>
+      )}
+    </div>
   );
 }

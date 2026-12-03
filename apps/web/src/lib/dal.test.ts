@@ -1,27 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
 vi.mock('next/headers', () => ({
-  cookies: vi.fn().mockResolvedValue({
-    get: (name: string) => (name === '__Host-sid' ? { value: 'test-session' } : undefined),
-  }),
+  cookies: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
-  }),
-}));
-
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./api')>()),
-  apiFetch: vi.fn().mockResolvedValue({
-    player_id: 'b1e2c3d4-0000-0000-0000-000000000001',
-    steam_id64: '76561198000000001',
-    canonical_name: 'TestUser',
-    avatar_url: null,
-    permissions: ['servers.view'],
   }),
 }));
 
@@ -31,21 +18,63 @@ vi.mock('react', async (importOriginal) => {
 });
 
 import * as nextHeaders from 'next/headers';
-import * as apiModule from './api';
-import { getSession, parseMe, requireSession, SESSION_COOKIE } from './dal';
+import { forwardedCookieHeader, getSession, parseMe, requireSession, SESSION_COOKIE } from './dal';
+
+const ME_VIEW = {
+  kind: 'session',
+  player: { id: 42, steam_id: '76561198000000042', eos_id: null, name: 'TestUser' },
+  session: {
+    id: '0193f1a2-0000-7000-8000-000000000001',
+    login_at: '2026-12-03T06:00:00Z',
+    dangerous_until: '2026-12-03T06:15:00Z',
+  },
+  service_account: null,
+  discord: null,
+};
+
+const PERMISSIONS_VIEW = {
+  permissions: [{ permission: 'servers:read', servers: null }],
+  reauth_required: [],
+  roles: [],
+};
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const errorBody = (code: string) => ({ code, message: 'm', details: null, request_id: null });
+
+function setCookie(value: string | undefined) {
+  vi.mocked(nextHeaders.cookies).mockResolvedValue({
+    get: (name: string) => (name === '__Host-sid' && value ? { value } : undefined),
+    getAll: () => [
+      ...(value ? [{ name: '__Host-sid', value }] : []),
+      { name: 'mock-role', value: 'moderator' },
+    ],
+  } as Awaited<ReturnType<typeof nextHeaders.cookies>>);
+}
+
+function stubBackend(answer: (path: string) => Response | Promise<Response>) {
+  const fetchMock = vi.fn(async (request: Request) => answer(new URL(request.url).pathname));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+const ok = (path: string) =>
+  path.endsWith('/me/permissions') ? json(200, PERMISSIONS_VIEW) : json(200, ME_VIEW);
+
+const originalApiUrl = process.env.API_URL;
+const originalOrigin = process.env.APP_ORIGIN;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(nextHeaders.cookies).mockResolvedValue({
-    get: (name: string) => (name === '__Host-sid' ? { value: 'test-session' } : undefined),
-  } as Awaited<ReturnType<typeof nextHeaders.cookies>>);
-  vi.mocked(apiModule.apiFetch).mockResolvedValue({
-    player_id: 'b1e2c3d4-0000-0000-0000-000000000001',
-    steam_id64: '76561198000000001',
-    canonical_name: 'TestUser',
-    avatar_url: null,
-    permissions: ['servers.view'],
-  } as never);
+  setCookie('test-session');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  if (originalOrigin === undefined) delete process.env.APP_ORIGIN;
+  else process.env.APP_ORIGIN = originalOrigin;
+  if (originalApiUrl === undefined) delete process.env.API_URL;
+  else process.env.API_URL = originalApiUrl;
 });
 
 describe('SESSION_COOKIE', () => {
@@ -55,104 +84,122 @@ describe('SESSION_COOKIE', () => {
 });
 
 describe('getSession', () => {
-  it('is defined as a function', () => {
-    expect(typeof getSession).toBe('function');
-  });
-
-  it('returns Me object when session cookie is present', async () => {
-    const me = await getSession();
-    expect(me).not.toBeNull();
-    expect(me?.player_id).toBe('b1e2c3d4-0000-0000-0000-000000000001');
-    expect(me?.steam_id64).toBe('76561198000000001');
-    expect(me?.canonical_name).toBe('TestUser');
-  });
-
-  it('returns null when no session cookie', async () => {
-    vi.mocked(nextHeaders.cookies).mockResolvedValue({
-      get: () => undefined,
-    } as unknown as Awaited<ReturnType<typeof nextHeaders.cookies>>);
+  it('reads /me and /me/permissions with the session cookie and maps them onto Me', async () => {
+    const fetchMock = stubBackend(ok);
 
     const me = await getSession();
-    expect(me).toBeNull();
+
+    expect(me).toMatchObject({
+      player_id: '42',
+      steam_id64: '76561198000000042',
+      canonical_name: 'TestUser',
+      avatar_url: null,
+      kind: 'session',
+    });
+    expect(me?.permissions).toEqual(expect.arrayContaining(['server:view', 'servers:read']));
+    const urls = fetchMock.mock.calls.map(([request]) => new URL(request.url).pathname).sort();
+    expect(urls).toEqual(['/api/v1/me', '/api/v1/me/permissions']);
+    for (const [request] of fetchMock.mock.calls) {
+      expect(request.headers.get('cookie')).toBe('__Host-sid=test-session');
+    }
   });
 
-  it.each([401, 403])('returns null when the API rejects the session with %i', async (status) => {
-    vi.mocked(apiModule.apiFetch).mockRejectedValueOnce(
-      new apiModule.ApiError('/api/v1/me', status, 'no session'),
+  it('sends Origin from APP_ORIGIN when set', async () => {
+    process.env.APP_ORIGIN = 'https://panel.test';
+    const fetchMock = stubBackend(ok);
+    await getSession();
+    expect(fetchMock.mock.calls[0]?.[0].headers.get('origin')).toBe('https://panel.test');
+  });
+
+  it('never forwards mock-* cookies in real mode', async () => {
+    const fetchMock = stubBackend(ok);
+    await getSession();
+    expect(fetchMock.mock.calls[0]?.[0].headers.get('cookie')).toBe('__Host-sid=test-session');
+  });
+
+  it('in mock mode forwards mock-* cookies and needs no __Host-sid', async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_MODE', 'mock');
+    setCookie(undefined);
+    const fetchMock = stubBackend(ok);
+    try {
+      expect(await getSession()).not.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(fetchMock.mock.calls[0]?.[0].headers.get('cookie')).toBe('mock-role=moderator');
+  });
+
+  it('forwardedCookieHeader keeps mock-* out in real mode and adds them in mock mode', async () => {
+    expect(await forwardedCookieHeader()).toBe('__Host-sid=test-session');
+    vi.stubEnv('NEXT_PUBLIC_API_MODE', 'mock');
+    try {
+      expect(await forwardedCookieHeader()).toBe('__Host-sid=test-session; mock-role=moderator');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('returns null without a session cookie and asks nothing', async () => {
+    setCookie(undefined);
+    const fetchMock = stubBackend(ok);
+    expect(await getSession()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 403])('returns null when the backend answers %i', async (status) => {
+    stubBackend(() => json(status, errorBody('unauthenticated')));
+    expect(await getSession()).toBeNull();
+  });
+
+  it('sends a 5xx to /unavailable, not to /login and not as a 500', async () => {
+    stubBackend((path) =>
+      path.endsWith('/me/permissions') ? json(500, errorBody('internal')) : ok(path),
     );
-
-    const me = await getSession();
-    expect(me).toBeNull();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(getSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 
-  // #827: сбой API — не разлогин. Ошибка уходит в границу ошибки, а не в /login.
-  it('rethrows a server error instead of reporting no session', async () => {
-    const failure = new apiModule.ApiError('/api/v1/me', 503, 'Service Unavailable');
-    vi.mocked(apiModule.apiFetch).mockRejectedValueOnce(failure);
-
-    await expect(getSession()).rejects.toBe(failure);
+  it('sends a 2xx body of the wrong shape to /unavailable', async () => {
+    stubBackend(() => json(200, { player_id: 'old-shape', permissions: [] }));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(getSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 
-  it('rethrows a network failure or timeout instead of reporting no session', async () => {
-    vi.mocked(apiModule.apiFetch).mockRejectedValueOnce(new Error('Network failure'));
-
-    await expect(getSession()).rejects.toThrow('Network failure');
+  it('sends a network failure to /unavailable instead of reporting no session', async () => {
+    stubBackend(() => {
+      throw new TypeError('fetch failed');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(getSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 });
 
 describe('requireSession', () => {
-  it('is defined as a function', () => {
-    expect(typeof requireSession).toBe('function');
+  it('returns Me when the session is valid', async () => {
+    stubBackend(ok);
+    expect((await requireSession()).player_id).toBe('42');
   });
 
-  it('returns Me when session is valid', async () => {
-    const me = await requireSession();
-    expect(me.player_id).toBe('b1e2c3d4-0000-0000-0000-000000000001');
-  });
-
-  it('redirects to /login when session is absent', async () => {
-    vi.mocked(nextHeaders.cookies).mockResolvedValue({
-      get: () => undefined,
-    } as unknown as Awaited<ReturnType<typeof nextHeaders.cookies>>);
-
+  it('redirects to /login when the session is absent', async () => {
+    setCookie(undefined);
     await expect(requireSession()).rejects.toThrow('NEXT_REDIRECT:/login');
   });
 
   it('does not redirect to /login when the API is down', async () => {
-    vi.mocked(apiModule.apiFetch).mockRejectedValueOnce(
-      new apiModule.ApiError('/api/v1/me', 502, 'Bad Gateway'),
-    );
-
-    await expect(requireSession()).rejects.toMatchObject({ status: 502 });
+    stubBackend(() => json(503, errorBody('unavailable')));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(requireSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 });
 
-describe('parseMe (#819)', () => {
-  const valid = {
-    player_id: 'b1e2c3d4-0000-0000-0000-000000000001',
-    canonical_name: 'TestUser',
-    permissions: ['servers.view'],
-  };
-
-  it('accepts a body with the fields the layout dereferences', () => {
-    expect(parseMe(valid)).toBe(valid);
+describe('parseMe', () => {
+  it('rejects a body without player_id or permissions', () => {
+    expect(() => parseMe(null)).toThrow(TypeError);
+    expect(() => parseMe({ player_id: 1, permissions: [] })).toThrow(TypeError);
+    expect(() => parseMe({ player_id: 'p', permissions: [1] })).toThrow(TypeError);
   });
 
-  it.each([
-    ['not an object', null],
-    ['no permissions', { ...valid, permissions: undefined }],
-    ['permissions not an array', { ...valid, permissions: 'servers.view' }],
-    ['a non-string permission', { ...valid, permissions: [1] }],
-    ['no player_id', { ...valid, player_id: undefined }],
-  ])('rejects %s', (_label, body) => {
-    expect(() => parseMe(body)).toThrow();
-  });
-
-  it('asks apiFetch to validate the session response', async () => {
-    await getSession();
-    expect(apiModule.apiFetch).toHaveBeenCalledWith(
-      '/api/v1/me',
-      expect.objectContaining({ parse: parseMe }),
-    );
+  it('accepts a body in the panel shape', () => {
+    expect(parseMe({ player_id: 'p', permissions: ['server:view'] }).player_id).toBe('p');
   });
 });

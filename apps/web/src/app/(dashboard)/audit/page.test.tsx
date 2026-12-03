@@ -21,12 +21,9 @@ const LIST_ITEM = {
   prev_hash: null,
 };
 
-/** Stubs fetch: audit list on load, verify-chain with the supplied result. */
-function stubFetch(verify: unknown) {
-  const fetchMock = vi.fn((url: string) => {
-    if (url.startsWith('/api/v1/audit/verify-chain')) {
-      return Promise.resolve(new Response(JSON.stringify(verify), { status: 200 }));
-    }
+/** Stubs fetch: the audit list (and anything else) answers with one row. */
+function stubFetch() {
+  const fetchMock = vi.fn((_url: string) => {
     return Promise.resolve(new Response(JSON.stringify({ items: [LIST_ITEM] }), { status: 200 }));
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -38,61 +35,58 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('AuditPage — verify chain', () => {
-  it('renders an intact result after clicking the verify button', async () => {
-    const fetchMock = stubFetch({ ok: true, checked: 7, broken_at: null, reason: null });
+describe('AuditPage', () => {
+  it('asks garnison-backend for one cursor page by limit, and offers no chain check it lacks', async () => {
+    const fetchMock = stubFetch();
     render(<AuditPage />);
+    await screen.findByRole('button', { name: /Технические детали/ });
 
-    const button = await screen.findByRole('button', { name: 'Проверить цепочку' });
-    fireEvent.click(button);
-
-    await waitFor(() =>
-      expect(screen.getByText(/Цепочка цела: проверено записей — 7/)).toBeInTheDocument(),
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/v1/audit/verify-chain',
-      expect.objectContaining({ cache: 'no-store' }),
-    );
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    expect(urls).toContain('/api/v1/audit?limit=200');
+    expect(urls.some((u) => u.includes('page_size') || u.includes('verify-chain'))).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Проверить цепочку' })).toBeNull();
   });
 
-  it('renders the break location when the chain is tampered', async () => {
-    stubFetch({ ok: false, checked: 2, broken_at: '3', reason: 'row_hash' });
-    render(<AuditPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Проверить цепочку' }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByText(/Обнаружен разрыв цепочки на записи #3 \(row_hash\)/),
-      ).toBeInTheDocument(),
+  it('renders a garnison-backend AuditEntryView row', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: 9,
+                  at: '2026-12-03T07:44:42Z',
+                  actor: 'system',
+                  actor_kind: 'system',
+                  actor_player_id: null,
+                  actor_service_account_id: null,
+                  action: 'server.create',
+                  outcome: 'error',
+                  server_id: null,
+                  target_type: 'server',
+                  target_id: 'srv-9',
+                  details: {},
+                },
+              ],
+              next_cursor: null,
+            }),
+            { status: 200 },
+          ),
+        ),
+      ),
     );
-  });
-
-  it('surfaces a fetch error from the verify endpoint', async () => {
-    const fetchMock = vi.fn((url: string) => {
-      if (url.startsWith('/api/v1/audit/verify-chain')) {
-        return Promise.resolve(new Response('nope', { status: 500 }));
-      }
-      return Promise.resolve(new Response(JSON.stringify({ items: [LIST_ITEM] }), { status: 200 }));
-    });
-    vi.stubGlobal('fetch', fetchMock);
     render(<AuditPage />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Проверить цепочку' }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByText(/Проверка цепочки не удалась: Сервер вернул ошибку \(код 500\)/),
-      ).toBeInTheDocument(),
-    );
+    expect(await screen.findByRole('button', { name: /Технические детали/ })).toBeInTheDocument();
   });
 
   it('exposes the per-entry row_hash in the expanded detail', async () => {
-    stubFetch({ ok: true, checked: 1, broken_at: null, reason: null });
+    stubFetch();
     render(<AuditPage />);
 
-    const actionCell = await screen.findByText('server.create');
-    fireEvent.click(actionCell);
+    const details = await screen.findByRole('button', { name: /Технические детали/ });
+    fireEvent.click(details);
 
     await waitFor(() => expect(document.body.textContent).toContain('a'.repeat(64)));
   });
@@ -100,9 +94,11 @@ describe('AuditPage — verify chain', () => {
   it('skips the poll tick while the tab is hidden (#488)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const fetchMock = stubFetch({ ok: true, checked: 1, broken_at: null, reason: null });
+      const fetchMock = stubFetch();
       render(<AuditPage />);
-      await vi.waitFor(() => expect(screen.getByText('server.create')).toBeInTheDocument());
+      await vi.waitFor(() =>
+        expect(screen.getByRole('button', { name: /Технические детали/ })).toBeInTheDocument(),
+      );
 
       const listCallsBefore = fetchMock.mock.calls.filter(([u]) =>
         String(u).startsWith('/api/v1/audit?'),

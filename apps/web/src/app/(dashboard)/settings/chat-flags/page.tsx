@@ -1,22 +1,24 @@
 'use client';
-import { useCallback, useEffect, useId, useState } from 'react';
-import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+
+import { useId, useState } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
+import { type RowAction, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   Button,
   Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
-  Checkbox,
   EmptyState,
   FieldRow,
   InlineBanner,
+  Modal,
   PageContainer,
   PageHeader,
+  SearchField,
+  SegmentedControl,
   Select,
   SkeletonTable,
+  Switch,
   Table,
   TableBody,
   TableHead,
@@ -24,405 +26,367 @@ import {
   Td,
   TextInput,
   Th,
+  Toolbar,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { classifyLoadFailure } from '@/lib/data/access';
 import {
-  CHAT_FLAG_LOCALES,
-  CHAT_FLAG_PATTERN_TYPES,
-  type ChatFlagLocale,
-  type ChatFlagPatternType,
-  type ChatFlagRule,
-  countEnabled,
-  LOCALE_LABELS,
-  PATTERN_TYPE_LABELS,
-  type ReindexSummary,
-  summarizeReindex,
-} from '@/lib/chatFlags';
-import { describeLoadError } from '@/lib/load-error';
-import { useLatestRequest } from '@/lib/use-latest-request';
+  type ChatFlagView,
+  createChatFlag,
+  deleteChatFlag,
+  FLAG_KINDS,
+  FLAG_LANGS,
+  listChatFlags,
+  startChatReindex,
+  updateChatFlag,
+} from '@/lib/data/chat-flags';
+import { useHolds } from '@/lib/me-context';
+import { describeMutationError } from '@/lib/mutation-error';
+import { usePolledResource } from '@/lib/use-polled-resource';
+import {
+  CHAT_FLAG_ERRORS,
+  draftFromRule,
+  EMPTY_DRAFT,
+  filterRules,
+  KIND_LABELS,
+  LANG_LABELS,
+  type RuleDraft,
+  type StatusFilter,
+  validateDraft,
+} from './helpers';
 
-interface DraftForm {
-  pattern: string;
-  patternType: ChatFlagPatternType;
-  locale: ChatFlagLocale;
-  enabled: boolean;
-}
+const NO_RULES: readonly ChatFlagView[] = [];
 
-const EMPTY_DRAFT: DraftForm = {
-  pattern: '',
-  patternType: 'word',
-  locale: 'all',
-  enabled: true,
-};
-
-/** Russian text for the machine codes the chat-flag rules API answers with. */
-const CHAT_FLAG_ERROR_TEXT: Record<string, string> = {
-  rule_already_exists: 'Такое правило уже существует.',
-  rule_not_found: 'Правило не найдено — возможно, его уже удалили.',
-  reindex_in_progress: 'Переиндексация уже выполняется — дождитесь её завершения.',
-  forbidden: 'Недостаточно прав.',
-  unauthenticated: 'Сессия истекла, войдите заново.',
-};
-
-/** Приводит сырой ввод поля «Дней назад» к целому числу в диапазоне 1..365. */
-function clampReindexDays(raw: string): number {
-  return Math.min(365, Math.max(1, Math.trunc(Number(raw) || 1)));
-}
-
+/**
+ * Chat flag rules on `/settings/chat-flag-rules`. Every route needs `bans:rules_manage`, so a viewer
+ * without it gets «Нет доступа» instead of an empty list. Reindexing starts the `chat_reindex` job over
+ * the last 90 days; it has no parameters.
+ */
 export default function ChatFlagsPage() {
-  const [rules, setRules] = useState<ChatFlagRule[]>([]);
-  const [canEdit, setCanEdit] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState<DraftForm>(EMPTY_DRAFT);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const resource = usePolledResource('settings:chat-flags', (signal) => listChatFlags({ signal }));
+  const { refresh } = resource;
+  const rules = resource.data ?? NO_RULES;
+  const [rejected, setRejected] = useState(false);
+  const canEdit = useHolds('bans:rules_manage') && !rejected;
+  const [draft, setDraft] = useState<RuleDraft>(EMPTY_DRAFT);
+  const [editing, setEditing] = useState<ChatFlagView | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [reindexDaysInput, setReindexDaysInput] = useState('7');
-  const [pendingDelete, setPendingDelete] = useState<ChatFlagRule | null>(null);
-
+  const [pendingDelete, setPendingDelete] = useState<ChatFlagView | null>(null);
+  const [confirmReindex, setConfirmReindex] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<StatusFilter>('all');
   const patternId = useId();
+  const loadFailure = resource.error && !resource.data ? classifyLoadFailure(resource.error) : null;
+  const enabledCount = rules.filter((rule) => rule.enabled).length;
+  const shown = filterRules(rules, query, status);
 
-  const startRequest = useLatestRequest();
-  /** Resolves to `false` when a newer read replaced this one, so the caller drops its result too. */
-  const loadRules = useCallback(async (): Promise<boolean> => {
-    const request = startRequest();
+  /** Runs one mutation, then reloads; returns whether it succeeded. */
+  async function run<T>(action: () => Promise<T>, done: (result: T) => string): Promise<boolean> {
+    setError(null);
+    setNotice(null);
+    let result: T;
     try {
-      const body = await apiFetch<{ items: ChatFlagRule[]; can_mutate?: unknown }>(
-        '/api/v1/settings/chat-flag-rules',
-        request,
-      );
-      if (request.signal.aborted) return false;
-      setRules(body.items);
-      setCanEdit(Boolean(body.can_mutate));
-      return true;
-    } catch (e) {
-      if (request.signal.aborted) return false;
-      throw e;
+      result = await action();
+    } catch (failure) {
+      const described = describeMutationError(failure, CHAT_FLAG_ERRORS);
+      if (described.rejected) setRejected(true);
+      else setError(described.message);
+      return false;
     }
-  }, [startRequest]);
-
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    try {
-      if (!(await loadRules())) return;
-      setMsg(null);
-    } catch (e) {
-      setMsg({ kind: 'err', text: describeLoadError(e) });
-    }
-    setLoading(false);
-  }, [loadRules]);
-
-  useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
-
-  function resetDraft() {
-    setDraft(EMPTY_DRAFT);
-    setEditingId(null);
+    setNotice(done(result));
+    await refresh();
+    return true;
   }
 
-  function startEdit(rule: ChatFlagRule) {
-    setEditingId(rule.id);
-    setDraft({
-      pattern: rule.pattern,
-      patternType: rule.pattern_type,
-      locale: rule.locale,
-      enabled: rule.enabled,
-    });
-    setMsg(null);
+  function openForm(rule: ChatFlagView | null) {
+    setEditing(rule);
+    setDraft(rule ? draftFromRule(rule) : EMPTY_DRAFT);
+    setError(null);
+    setNotice(null);
+    setFormOpen(true);
   }
 
-  async function submitDraft(e: React.SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!draft.pattern.trim()) {
-      setMsg({ kind: 'err', text: 'Укажите паттерн правила.' });
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const checked = validateDraft(draft);
+    if (!checked.ok) {
+      setError(checked.error);
       return;
     }
     setBusy(true);
-    setMsg(null);
-    const payload = {
-      pattern: draft.pattern.trim(),
-      pattern_type: draft.patternType,
-      locale: draft.locale,
-      enabled: draft.enabled,
-    };
-    try {
-      await apiSend(
-        editingId
-          ? `/api/v1/settings/chat-flag-rules/${editingId}`
-          : '/api/v1/settings/chat-flag-rules',
-        { method: editingId ? 'PATCH' : 'POST', json: payload },
-      );
-      await loadRules();
-      resetDraft();
-      setMsg({ kind: 'ok', text: editingId ? 'Правило обновлено.' : 'Правило создано.' });
-    } catch (e) {
-      if (e instanceof ApiError) {
-        const body = e.jsonBody<Record<string, unknown>>() ?? {};
-        let text = CHAT_FLAG_ERROR_TEXT[String(body.error)] ?? describeLoadError(e);
-        if (e.status === 422) text = `Недопустимый паттерн: ${body.detail ?? 'ошибка валидации'}`;
-        else if (e.status === 409) text = 'Такое правило уже существует.';
-        setMsg({ kind: 'err', text });
-        return;
-      }
-      setMsg({ kind: 'err', text: describeLoadError(e) });
-    } finally {
-      setBusy(false);
-    }
+    const ok = editing
+      ? await run(
+          () => updateChatFlag(editing.id, checked.body),
+          () => 'Правило сохранено.',
+        )
+      : await run(
+          () => createChatFlag(checked.body),
+          () => 'Правило создано.',
+        );
+    setBusy(false);
+    if (ok) setFormOpen(false);
   }
 
-  async function setRuleEnabled(rule: ChatFlagRule, enabled: boolean) {
+  async function toggle(rule: ChatFlagView, enabled: boolean) {
     setBusy(true);
-    setMsg(null);
-    try {
-      await apiSend(`/api/v1/settings/chat-flag-rules/${rule.id}`, {
-        method: 'PATCH',
-        json: { enabled },
-      });
-      await loadRules();
-    } catch (e) {
-      setMsg({ kind: 'err', text: describeLoadError(e) });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      () => updateChatFlag(rule.id, { enabled }),
+      () => (enabled ? 'Правило включено.' : 'Правило выключено.'),
+    );
+    setBusy(false);
   }
 
-  async function deleteRule(rule: ChatFlagRule) {
+  async function remove(rule: ChatFlagView) {
     setBusy(true);
-    setMsg(null);
-    try {
-      await apiSend(`/api/v1/settings/chat-flag-rules/${rule.id}`, { method: 'DELETE' });
-      if (editingId === rule.id) resetDraft();
-      setPendingDelete(null);
-      await loadRules();
-      setMsg({ kind: 'ok', text: 'Правило удалено.' });
-    } catch (e) {
-      setPendingDelete(null);
-      setMsg({ kind: 'err', text: describeLoadError(e) });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      () => deleteChatFlag(rule.id),
+      () => 'Правило удалено.',
+    );
+    setBusy(false);
+    setPendingDelete(null);
   }
 
-  async function runReindex() {
+  async function reindex() {
     setBusy(true);
-    setMsg(null);
-    try {
-      const summary = await apiFetch<ReindexSummary>('/api/v1/settings/chat-flag-rules/reindex', {
-        method: 'POST',
-        json: { days: clampReindexDays(reindexDaysInput) },
-      });
-      setMsg({ kind: 'ok', text: summarizeReindex(summary) });
-    } catch (e) {
-      const text =
-        e instanceof ApiError && e.status === 409
-          ? 'Переиндексация уже выполняется — дождитесь её завершения.'
-          : describeLoadError(e);
-      setMsg({ kind: 'err', text });
-    } finally {
-      setBusy(false);
-    }
+    await run(
+      () => startChatReindex(),
+      () => 'Переиндексация запущена: чат за последние 90 дней будет помечен заново.',
+    );
+    setBusy(false);
+    setConfirmReindex(false);
   }
+
+  const actionsOf = (rule: ChatFlagView): RowAction[] => [
+    { label: 'Изменить', onSelect: () => openForm(rule) },
+    { label: 'Удалить…', destructive: true, onSelect: () => setPendingDelete(rule) },
+  ];
+
+  const body = loadFailure ? (
+    <LoadFailureState
+      failure={loadFailure}
+      subject="правила флагов чата"
+      onRetry={() => void refresh()}
+    />
+  ) : !resource.data ? (
+    <Card padding="none">
+      <SkeletonTable rows={5} cols={5} label="Загрузка правил" />
+    </Card>
+  ) : rules.length === 0 ? (
+    <Card padding="none">
+      <EmptyState
+        title="Правил пока нет"
+        description="Заведите первое правило — новые сообщения будут помечаться сразу после сохранения."
+      />
+    </Card>
+  ) : (
+    <Card padding="none">
+      {shown.length === 0 ? (
+        <EmptyState
+          variant="filtered"
+          title="Ничего не нашлось"
+          description="Ни одно правило не подходит под запрос."
+          action={
+            <Button
+              onClick={() => {
+                setQuery('');
+                setStatus('all');
+              }}
+            >
+              Сбросить фильтр
+            </Button>
+          }
+        />
+      ) : (
+        <Table ariaLabel="Правила флагов чата">
+          <TableHead>
+            <tr>
+              <Th>Паттерн</Th>
+              <Th>Тип</Th>
+              <Th>Язык</Th>
+              <Th>Вкл.</Th>
+              {canEdit ? <Th align="right">Действия</Th> : null}
+            </tr>
+          </TableHead>
+          <TableBody>
+            {shown.map((rule) => (
+              <TableRow key={rule.id}>
+                <Td className="font-mono text-xs">{rule.pattern}</Td>
+                <Td>
+                  <Badge size="sm" tone={rule.kind === 'regex' ? 'accent' : 'neutral'}>
+                    {KIND_LABELS[rule.kind]}
+                  </Badge>
+                </Td>
+                <Td className="text-ink-2">{LANG_LABELS[rule.lang]}</Td>
+                <Td>
+                  <Switch
+                    label={`Включить правило ${rule.pattern}`}
+                    checked={rule.enabled}
+                    disabled={!canEdit || busy}
+                    onChange={(next) => void toggle(rule, next)}
+                  />
+                </Td>
+                {canEdit ? (
+                  <Td align="right">
+                    <RowActions
+                      label={`Действия: ${rule.pattern}`}
+                      title={rule.pattern}
+                      cancelLabel="Отмена"
+                      actions={actionsOf(rule)}
+                    />
+                  </Td>
+                ) : null}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </Card>
+  );
 
   return (
     <PageContainer width="wide">
       <PageHeader
         title="Флаги чата"
-        subtitle="Настраиваемые правила для серверной пометки токсичных сообщений. Новые сообщения проверяются воркером при записи; переиндексация пере-помечает историю после изменения правил."
-        meta={loading ? undefined : `Включено ${countEnabled(rules)} из ${rules.length}`}
-      />
-
-      {msg?.kind === 'ok' ? (
-        <InlineBanner
-          tone="good"
-          title={msg.text}
-          onDismiss={() => setMsg(null)}
-          dismissLabel="Скрыть сообщение"
-        />
-      ) : null}
-      {msg?.kind === 'err' ? (
-        <RequestErrorBanner message={msg.text} onRetry={() => void loadAll()} />
-      ) : null}
-
-      {canEdit && !loading ? (
-        <Card padding="none">
-          <CardHeader title={editingId ? 'Редактировать правило' : 'Новое правило'} />
-          <form onSubmit={submitDraft}>
-            <CardBody className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                <FieldRow label="Паттерн" htmlFor={patternId} className="sm:col-span-2">
-                  <TextInput
-                    id={patternId}
-                    type="text"
-                    value={draft.pattern}
-                    onChange={(e) => setDraft((d) => ({ ...d, pattern: e.target.value }))}
-                    maxLength={200}
-                    placeholder={draft.patternType === 'regex' ? 'сволоч[ьи]' : 'мудак'}
-                  />
-                </FieldRow>
-                <FieldRow label="Тип" htmlFor={`${patternId}-type`}>
-                  <Select
-                    id={`${patternId}-type`}
-                    value={draft.patternType}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        patternType: e.target.value as ChatFlagPatternType,
-                      }))
-                    }
-                  >
-                    {CHAT_FLAG_PATTERN_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {PATTERN_TYPE_LABELS[type]}
-                      </option>
-                    ))}
-                  </Select>
-                </FieldRow>
-                <FieldRow label="Язык" htmlFor={`${patternId}-loc`}>
-                  <Select
-                    id={`${patternId}-loc`}
-                    value={draft.locale}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, locale: e.target.value as ChatFlagLocale }))
-                    }
-                  >
-                    {CHAT_FLAG_LOCALES.map((locale) => (
-                      <option key={locale} value={locale}>
-                        {LOCALE_LABELS[locale]}
-                      </option>
-                    ))}
-                  </Select>
-                </FieldRow>
-              </div>
-              <Checkbox
-                label="Включено"
-                checked={draft.enabled}
-                onChange={(e) => setDraft((d) => ({ ...d, enabled: e.target.checked }))}
-              />
-            </CardBody>
-            <CardFooter>
-              {editingId ? (
-                <Button type="button" onClick={resetDraft}>
-                  Отмена
-                </Button>
-              ) : null}
-              <Button type="submit" variant="primary" loading={busy}>
-                {editingId ? 'Сохранить' : 'Создать'}
-              </Button>
-            </CardFooter>
-          </form>
-        </Card>
-      ) : null}
-
-      <Card padding="none">
-        <CardHeader title="Правила" count={loading ? undefined : rules.length} />
-        {loading ? (
-          <div className="p-3">
-            <SkeletonTable rows={6} cols={canEdit ? 6 : 5} label="Загрузка правил" />
-          </div>
-        ) : rules.length === 0 ? (
-          <EmptyState
-            title="Правил пока нет"
-            description="Заведите первое правило — воркер начнёт помечать новые сообщения сразу после сохранения."
-          />
-        ) : (
-          <Table ariaLabel="Правила пометки чата">
-            <TableHead>
-              <tr>
-                <Th>Паттерн</Th>
-                <Th>Тип</Th>
-                <Th>Язык</Th>
-                <Th>Статус</Th>
-                <Th>Кто добавил</Th>
-                {canEdit ? (
-                  <Th align="right">
-                    <span className="sr-only">Действия</span>
-                  </Th>
-                ) : null}
-              </tr>
-            </TableHead>
-            <TableBody>
-              {rules.map((rule) => (
-                <TableRow key={rule.id}>
-                  <Td className="break-all font-mono text-xs">{rule.pattern}</Td>
-                  <Td className="text-ink-2">{PATTERN_TYPE_LABELS[rule.pattern_type]}</Td>
-                  <Td className="text-ink-2">{LOCALE_LABELS[rule.locale]}</Td>
-                  <Td>
-                    {rule.enabled ? (
-                      <Badge tone="good">включено</Badge>
-                    ) : (
-                      <Badge tone="neutral">отключено</Badge>
-                    )}
-                  </Td>
-                  <Td className="text-ink-3">{rule.author_name ?? 'Система'}</Td>
-                  {canEdit ? (
-                    <Td align="right" className="whitespace-nowrap">
-                      <span className="inline-flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void setRuleEnabled(rule, !rule.enabled)}
-                        >
-                          {rule.enabled ? 'Выключить' : 'Включить'}
-                        </Button>
-                        <Button size="sm" disabled={busy} onClick={() => startEdit(rule)}>
-                          Изменить
-                        </Button>
-                        <Button size="sm" disabled={busy} onClick={() => setPendingDelete(rule)}>
-                          Удалить
-                        </Button>
-                      </span>
-                    </Td>
-                  ) : null}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Card>
-
-      {canEdit && !loading ? (
-        <Card padding="none">
-          <CardHeader
-            title="Переиндексация"
-            description="Пере-помечает уже сохранённые сообщения за выбранный период по текущим правилам. Удаление, отключение или смена паттерна правила сразу снимает его прежние пометки, а новое или изменённое правило применяется к истории только после переиндексации. Операция идемпотентна; одновременно выполняется только одна переиндексация."
-          />
-          <CardBody>
-            <div className="flex flex-wrap items-end gap-3">
-              <FieldRow label="Дней назад" htmlFor={`${patternId}-days`} className="w-28">
-                <TextInput
-                  id={`${patternId}-days`}
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={reindexDaysInput}
-                  onChange={(e) => setReindexDaysInput(e.target.value)}
-                  onBlur={() => setReindexDaysInput(String(clampReindexDays(reindexDaysInput)))}
-                />
-              </FieldRow>
-              <Button loading={busy} onClick={() => void runReindex()}>
+        subtitle="Совпавшие сообщения помечаются в «Чате»."
+        subtitleDetails="Новые сообщения проверяются при записи, историю за 90 дней пере-помечает переиндексация."
+        meta={resource.data ? `Включено ${enabledCount} из ${rules.length}` : undefined}
+        actions={
+          resource.data && canEdit ? (
+            <div className="flex gap-2">
+              <Button disabled={busy} onClick={() => setConfirmReindex(true)}>
                 Переиндексировать
               </Button>
+              <Button variant="primary" onClick={() => openForm(null)}>
+                Создать правило
+              </Button>
             </div>
-          </CardBody>
-        </Card>
+          ) : undefined
+        }
+      />
+      {notice ? <InlineBanner tone="good" title={notice} /> : null}
+      {error && !formOpen ? <InlineBanner tone="crit" title={error} /> : null}
+      {rules.length > 0 ? (
+        <Toolbar
+          search={
+            <SearchField
+              value={query}
+              onCommit={setQuery}
+              delay={0}
+              label="Поиск по паттерну"
+              placeholder="Паттерн"
+              clearLabel="Очистить поиск"
+            />
+          }
+          filters={
+            <SegmentedControl
+              ariaLabel="Статус правил"
+              size="sm"
+              value={status}
+              onChange={(value) => setStatus(value as StatusFilter)}
+              items={[
+                { value: 'all', label: `Все ${rules.length}` },
+                { value: 'on', label: `Включённые ${enabledCount}` },
+                { value: 'off', label: `Выключенные ${rules.length - enabledCount}` },
+              ]}
+            />
+          }
+        />
+      ) : null}
+      {body}
+
+      {canEdit && formOpen ? (
+        <Modal
+          open
+          onClose={() => {
+            if (!busy) setFormOpen(false);
+          }}
+          title={editing ? 'Изменение правила' : 'Новое правило'}
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть окно"
+          footer={
+            <>
+              <Button onClick={() => setFormOpen(false)} disabled={busy}>
+                Отмена
+              </Button>
+              <Button type="submit" form={patternId} variant="primary" loading={busy}>
+                {editing ? 'Сохранить' : 'Создать'}
+              </Button>
+            </>
+          }
+        >
+          <form id={patternId} onSubmit={submit} className="space-y-4">
+            {error ? <InlineBanner tone="crit" title={error} /> : null}
+            <FieldRow
+              label="Паттерн"
+              hint="Слово — целиком, без учёта регистра. Выражение — Rust regex."
+            >
+              <TextInput
+                value={draft.pattern}
+                maxLength={200}
+                onChange={(event) => setDraft({ ...draft, pattern: event.target.value })}
+              />
+            </FieldRow>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FieldRow label="Тип">
+                <Select
+                  value={draft.kind}
+                  onChange={(event) =>
+                    setDraft({ ...draft, kind: event.target.value as RuleDraft['kind'] })
+                  }
+                >
+                  {FLAG_KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {KIND_LABELS[kind]}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+              <FieldRow label="Язык сообщений">
+                <Select
+                  value={draft.lang}
+                  onChange={(event) =>
+                    setDraft({ ...draft, lang: event.target.value as RuleDraft['lang'] })
+                  }
+                >
+                  {FLAG_LANGS.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {LANG_LABELS[lang]}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+            </div>
+            <Switch
+              label="Правило включено"
+              checked={draft.enabled}
+              onChange={(next) => setDraft({ ...draft, enabled: next })}
+            />
+          </form>
+        </Modal>
       ) : null}
 
       <AlertDialog
         open={pendingDelete !== null}
         onClose={() => setPendingDelete(null)}
         title="Удалить правило"
-        body={
-          <>
-            Правило «{pendingDelete?.pattern}» перестанет помечать новые сообщения. Уже
-            проставленные пометки останутся до следующей переиндексации.
-          </>
-        }
+        body={`Правило «${pendingDelete?.pattern}» будет удалено. Уже поставленные флаги останутся до переиндексации.`}
         confirmLabel="Удалить правило"
-        busy={busy && pendingDelete !== null}
+        busy={busy}
         onConfirm={() => {
-          if (pendingDelete) void deleteRule(pendingDelete);
+          if (pendingDelete) void remove(pendingDelete);
         }}
+      />
+      <AlertDialog
+        open={confirmReindex}
+        onClose={() => setConfirmReindex(false)}
+        title="Переиндексировать чат"
+        body="Чат за последние 90 дней будет проверен по всем включённым правилам заново. Это фоновая задача, она может идти несколько минут."
+        confirmLabel="Запустить"
+        busy={busy}
+        onConfirm={() => void reindex()}
       />
     </PageContainer>
   );

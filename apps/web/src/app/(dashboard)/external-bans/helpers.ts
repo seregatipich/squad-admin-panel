@@ -1,71 +1,94 @@
-export {
-  type BanStatusLike,
-  banStatusBadge,
-  trustLevelLabel,
-} from '../all-players/[id]/external-bans';
+import type { ExternalBansQuery } from '@/lib/data/external-bans';
+import type { ParamsLike } from '@/lib/list-filters';
 
-export const DEFAULT_LIMIT = 25;
-/** Matches the `limit` upper bound enforced by `GET /api/v1/external-bans` (see apps/api/src/routes/external-bans.ts). */
-const MAX_LIMIT = 100;
+export const PAGE_LIMIT = 50;
 
-export interface ExternalBansFilters {
-  q: string;
-  permanentOnly: boolean;
-  sourceId: string;
-  limit: number;
-  offset: number;
+/** Longest player search worth sending (nickname, id, SteamID64 or EOS ID). */
+export const PLAYER_QUERY_MAX_LENGTH = 128;
+
+export type StatusFilter = 'all' | 'active' | 'inactive';
+
+export const STATUS_OPTIONS: ReadonlyArray<{ value: StatusFilter; label: string }> = [
+  { value: 'all', label: 'Любые' },
+  { value: 'active', label: 'Действующие' },
+  { value: 'inactive', label: 'Снятые и истёкшие' },
+];
+
+/** Filters of `GET /external-bans`; each maps to one of its query keys. */
+export interface ExternalBanFilters {
+  /** `source_id`; empty: every source. */
+  source: string;
+  status: StatusFilter;
+  /** Resolved to `player_id` (`players.id`) by `usePlayerId`. */
+  playerQuery: string;
 }
 
-interface ParamsLike {
-  get(key: string): string | null;
+export function defaultFilters(): ExternalBanFilters {
+  return { source: '', status: 'all', playerQuery: '' };
 }
 
-export function parseFilters(params: ParamsLike): ExternalBansFilters {
-  const q = params.get('q') ?? '';
-  const permanentOnly = params.get('permanent_only') === 'true';
-  const sourceId = params.get('source_id') ?? '';
-  const limitRaw = Number.parseInt(params.get('limit') ?? String(DEFAULT_LIMIT), 10);
-  const offsetRaw = Number.parseInt(params.get('offset') ?? '0', 10);
+/** Reads the filters from the URL; a source the API would refuse (not an integer) is dropped. */
+export function parseFilters(params: ParamsLike): ExternalBanFilters {
+  const source = params.get('source')?.trim() ?? '';
+  const status = params.get('status');
   return {
-    q,
-    permanentOnly,
-    sourceId,
-    limit:
-      Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, MAX_LIMIT) : DEFAULT_LIMIT,
-    offset: Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0,
+    source: /^[1-9]\d{0,15}$/.test(source) ? source : '',
+    status: status === 'active' || status === 'inactive' ? status : 'all',
+    playerQuery: (params.get('q')?.trim() ?? '').slice(0, PLAYER_QUERY_MAX_LENGTH),
   };
 }
 
-export function buildQueryString(filters: ExternalBansFilters): string {
+export function buildQueryString(filters: ExternalBanFilters): string {
   const params = new URLSearchParams();
-  if (filters.q) params.set('q', filters.q);
-  if (filters.permanentOnly) params.set('permanent_only', 'true');
-  if (filters.sourceId) params.set('source_id', filters.sourceId);
-  if (filters.offset > 0) params.set('offset', String(filters.offset));
-  if (filters.limit !== DEFAULT_LIMIT) params.set('limit', String(filters.limit));
+  if (filters.source) params.set('source', filters.source);
+  if (filters.status !== 'all') params.set('status', filters.status);
+  if (filters.playerQuery) params.set('q', filters.playerQuery);
   return params.toString();
 }
 
-export function buildApiQuery(filters: ExternalBansFilters): string {
-  const params = new URLSearchParams();
-  if (filters.q) params.set('q', filters.q);
-  if (filters.permanentOnly) params.set('permanent_only', 'true');
-  if (filters.sourceId) params.set('source_id', filters.sourceId);
-  params.set('limit', String(filters.limit));
-  params.set('offset', String(filters.offset));
-  return params.toString();
+export function hasActiveFilters(filters: ExternalBanFilters): boolean {
+  return filters.source !== '' || filters.status !== 'all' || filters.playerQuery !== '';
 }
 
-export interface IdentityRowLike {
-  player_id: string | null;
-  panel_nickname: string | null;
-  bans: Array<{ nickname: string | null }>;
+export interface ExternalBansQueryOptions {
+  cursor?: string | null;
+  limit?: number;
+  /** `players.id`, resolved from `playerQuery`. */
+  playerId?: number;
 }
 
-/** Row label: panel nickname > latest external nickname > "нет ника" badge. */
-export function identityLabel(row: IdentityRowLike): string {
-  if (row.panel_nickname) return row.panel_nickname;
-  const externalNick = row.bans.find((ban) => ban.nickname)?.nickname;
-  if (externalNick) return externalNick;
-  return 'нет ника';
+/** `GET /external-bans` query from the filters. */
+export function externalBansQuery(
+  filters: ExternalBanFilters,
+  options: ExternalBansQueryOptions = {},
+): ExternalBansQuery {
+  return {
+    sourceId: filters.source ? Number(filters.source) : undefined,
+    playerId: options.playerId,
+    active: filters.status === 'all' ? undefined : filters.status === 'active',
+    cursor: options.cursor ?? null,
+    limit: options.limit ?? PAGE_LIMIT,
+  };
+}
+
+/** Longest reason of a local ban (`bans/service.rs:34`). */
+export const REASON_MAX = 500;
+
+/** Terms offered for a local ban; the value is `duration_minutes`, empty means permanent. */
+export const DURATION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: '', label: 'Навсегда' },
+  { value: '1440', label: '1 день' },
+  { value: '10080', label: '7 дней' },
+  { value: '43200', label: '30 дней' },
+];
+
+/** Problem with an optional reason (`line()` in `moderation/service/mod.rs:33`), or null. */
+export function validateReason(reason: string): string | null {
+  const text = reason.trim();
+  if (text === '') return null;
+  if ([...text].length > REASON_MAX) return `Причина — не длиннее ${REASON_MAX} символов.`;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: mirrors the backend's control-character check
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(text))
+    return 'Причина не должна содержать управляющих символов.';
+  return null;
 }

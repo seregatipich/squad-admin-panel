@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { moscowDayKey, presenceDailyPath } from '@/lib/presence-daily';
 import { json } from '@/test-support';
 import { PlayerActionCard } from './PlayerActionCard';
 import { prefetchPlayerCard } from './player-card-prefetch';
 import type { RosterPlayer } from './roster-format';
 
-const PLAYER_ID = '019e2000-0000-7000-8000-0000000000aa';
+const PLAYER_ID = '1001';
 const SERVER_ID = 'srv-1';
 const ALL_PERMISSIONS = ['player:view', 'events:view', 'player:set_flags', 'mod:unban'];
 
@@ -26,13 +27,13 @@ const PLAYER: RosterPlayer = {
 const ABILITIES = { warn: true, kick: true, ban: true };
 
 const ACTIVE_BAN = {
-  id: 'ban-1',
-  action_type: 'ban',
+  id: 1,
+  player_id: 42,
+  server_id: SERVER_ID,
   reason: 'читы',
+  expires_at: null,
   created_at: '2026-07-01T10:00:00.000Z',
-  reverted_at: null,
-  server: { id: SERVER_ID, name: 'Тестовый сервер' },
-  author: { kind: 'system', label: 'test' },
+  revoked_at: null,
 };
 
 type Route = (url: string, init?: RequestInit) => Response | undefined;
@@ -46,21 +47,27 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
       const response = route(url, init);
       if (response) return Promise.resolve(response);
     }
-    if (url.includes('/presence/daily')) {
-      return Promise.resolve(json({ series: [], live: { online: true, since: '2026-07-01' } }));
+    if (url.includes('/presence/daily')) return Promise.resolve(json([]));
+    if (url.endsWith(`/api/v1/players/${PLAYER_ID}`)) {
+      return Promise.resolve(json({ online_servers: [SERVER_ID] }));
     }
-    if (url.includes('active_bans=true')) return Promise.resolve(json({ actions: [] }));
-    if (url.includes('/moderation-actions')) return Promise.resolve(json({ actions: [] }));
+    if (url.includes('active=true')) return Promise.resolve(json({ items: [], next_cursor: null }));
+    if (url.includes('/moderation-actions'))
+      return Promise.resolve(json({ items: [], next_cursor: null }));
     if (url.includes('/marks')) return Promise.resolve(json({ items: [] }));
     if (url.includes('/mark-types')) return Promise.resolve(json([]));
     if (url.includes('/dossier')) {
       return Promise.resolve(
-        json({ skill: { kills: 12, deaths: 0, teamkills: 0, revives: 0, kd: 12, matches: 3 } }),
+        json({
+          combat: { kills: 12, deaths: 0, teamkills: 0, kd: 12, matches: 3 },
+          presence: { play_minutes: 0 },
+          steam: null,
+        }),
       );
     }
-    if (url.includes('/presence')) return Promise.resolve(json({ sessions: [] }));
-    if (url.includes('/chat/messages')) return Promise.resolve(json({ items: [] }));
-    if (url.includes('/combat-events')) return Promise.resolve(json({ rows: [] }));
+    if (url.includes('/sessions?')) return Promise.resolve(json({ items: [], next_cursor: null }));
+    if (url.includes('/chat?')) return Promise.resolve(json({ items: [] }));
+    if (url.includes('/combat?')) return Promise.resolve(json({ items: [], next_cursor: null }));
     return Promise.resolve(json({}));
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -105,12 +112,12 @@ afterEach(() => {
 });
 
 describe('PlayerActionCard — график активности', () => {
-  it('просит у API допустимый диапазон 30 и не предлагает недельный', async () => {
+  it('просит у API окно 30 дней через from и не предлагает недельный', async () => {
     const fetchMock = stubCardApi();
     await renderCard();
 
     const dailyUrls = urlsOf(fetchMock).filter((url) => url.includes('/presence/daily'));
-    expect(dailyUrls).toEqual([`/api/v1/players/${PLAYER_ID}/presence/daily?range=30`]);
+    expect(dailyUrls).toEqual([presenceDailyPath(PLAYER_ID, 30, Date.now())]);
     expect(screen.queryByText('7д')).not.toBeInTheDocument();
     expect(screen.getByText('30д')).toBeInTheDocument();
     expect(screen.getByText(/сейчас в игре/)).toBeInTheDocument();
@@ -141,16 +148,15 @@ describe('PlayerActionCard — график активности', () => {
       [
         '/presence/daily',
         () =>
-          json({
-            series: [
-              {
-                day: new Date().toISOString().slice(0, 10),
-                online_seconds: 7200,
-                boost_seconds: 0,
-              },
-            ],
-            live: { online: false, since: null },
-          }),
+          json([
+            {
+              day: moscowDayKey(Date.now()),
+              server_id: SERVER_ID,
+              play_minutes: 90,
+              seed_minutes: 30,
+              boost_minutes: 0,
+            },
+          ]),
       ],
     ]);
     await renderCard();
@@ -282,7 +288,7 @@ describe('PlayerActionCard — боевые вкладки и combat_view (#157)
       expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('tab', { name: 'История' })).toBeInTheDocument();
-    expect(urlsOf(fetchMock).some((url) => url.includes('/combat-events'))).toBe(false);
+    expect(urlsOf(fetchMock).some((url) => url.includes('/combat?'))).toBe(false);
   });
 
   it('с флагом combat_view показывает три вкладки и грузит их', async () => {
@@ -292,21 +298,21 @@ describe('PlayerActionCard — боевые вкладки и combat_view (#157)
       expect(screen.getByRole('tab', { name })).toBeInTheDocument();
     }
     await waitFor(() =>
-      expect(urlsOf(fetchMock).filter((url) => url.includes('/combat-events'))).toHaveLength(3),
+      expect(urlsOf(fetchMock).filter((url) => url.includes('/combat?'))).toHaveLength(1),
     );
   });
 });
 
 describe('PlayerActionCard — разбан', () => {
   function banRoute(): [string, Route] {
-    return ['active_bans=true', () => json({ actions: [ACTIVE_BAN] })];
+    return ['active=true', () => json({ items: [ACTIVE_BAN], next_cursor: null })];
   }
 
-  it('ищет действующий бан отдельным запросом, а не среди 50 последних действий', async () => {
+  it('ищет действующий бан через GET /bans?player_id=&active=true', async () => {
     const fetchMock = stubCardApi([banRoute()]);
     await renderCard();
     expect(urlsOf(fetchMock)).toContain(
-      `/api/v1/players/${PLAYER_ID}/moderation-actions?active_bans=true&limit=50`,
+      `/api/v1/bans?player_id=${encodeURIComponent(PLAYER_ID)}&active=true&limit=20`,
     );
     expect(await screen.findByRole('button', { name: 'Разбанить' })).toBeInTheDocument();
   });
@@ -314,24 +320,24 @@ describe('PlayerActionCard — разбан', () => {
   it('кнопка «Разбанить» требует mod:unban', async () => {
     stubCardApi([banRoute()]);
     await renderCard(['player:view']);
-    await screen.findByText(/Забанен на «Тестовый сервер»/);
+    await screen.findByText(/Забанен на этом сервере/);
     expect(screen.queryByRole('button', { name: 'Разбанить' })).not.toBeInTheDocument();
   });
 
   it('после разбана перечитывает бан и историю, а второй действующий бан остаётся', async () => {
     let unbanned = false;
-    const secondBan = { ...ACTIVE_BAN, id: 'ban-2', reason: 'второй', server: null };
+    const secondBan = { ...ACTIVE_BAN, id: 2, reason: 'второй', server_id: null };
     const fetchMock = stubCardApi([
       [
-        '/revert',
+        '/api/v1/bans/1',
         () => {
           unbanned = true;
-          return json({ ok: true });
+          return json({ ...ACTIVE_BAN, revoked_at: '2026-07-02T10:00:00.000Z' });
         },
       ],
       [
-        'active_bans=true',
-        () => json({ actions: unbanned ? [secondBan] : [ACTIVE_BAN, secondBan] }),
+        'active=true',
+        () => json({ items: unbanned ? [secondBan] : [ACTIVE_BAN, secondBan], next_cursor: null }),
       ],
     ]);
     await renderCard();
@@ -344,10 +350,10 @@ describe('PlayerActionCard — разбан', () => {
     });
 
     await waitFor(() => expect(unbanned).toBe(true));
-    const banLookups = urlsOf(fetchMock).filter((url) => url.includes('active_bans=true'));
+    const banLookups = urlsOf(fetchMock).filter((url) => url.includes('active=true'));
     expect(banLookups.length).toBeGreaterThanOrEqual(2);
-    const historyLookups = urlsOf(fetchMock).filter(
-      (url) => url.includes('/moderation-actions?limit=50') && !url.includes('active_bans'),
+    const historyLookups = urlsOf(fetchMock).filter((url) =>
+      url.includes('/moderation-actions?limit=50'),
     );
     expect(historyLookups.length).toBeGreaterThanOrEqual(2);
     expect(await screen.findByText('второй')).toBeInTheDocument();
@@ -357,7 +363,10 @@ describe('PlayerActionCard — разбан', () => {
   it('отказ API показывает русский текст, а не сырой ответ', async () => {
     stubCardApi([
       banRoute(),
-      ['/revert', () => json({ error: 'forbidden', required: ['ban'] }, 403)],
+      [
+        '/api/v1/bans/1',
+        () => json({ code: 'forbidden', message: 'x', details: null, request_id: 'r' }, 403),
+      ],
     ]);
     await renderCard();
 
@@ -372,95 +381,8 @@ describe('PlayerActionCard — разбан', () => {
     expect(screen.queryByText(/API \/api/)).not.toBeInTheDocument();
   });
 
-  describe('разбан без строки в Bans.cfg', () => {
-    function revertBodies(fetchMock: ReturnType<typeof stubCardApi>): unknown[] {
-      return fetchMock.mock.calls
-        .filter(([input]) => String(input).includes('/revert'))
-        .map(([, init]) => JSON.parse(String(init?.body)));
-    }
-
-    async function submitUnban() {
-      fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'вручную' } });
-      const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
-      await act(async () => {
-        fireEvent.click(within(dialog).getByText('Разбанить'));
-      });
-      return dialog;
-    }
-
-    it('после отказа просит явное подтверждение и шлёт acknowledge_ledger_only только с ним', async () => {
-      let refusals = 0;
-      const fetchMock = stubCardApi([
-        banRoute(),
-        [
-          '/revert',
-          () => {
-            if (refusals++ === 0) return json({ error: 'ban_line_not_found' }, 409);
-            return json({ unbanned_in_game: null, ledger_only_reason: 'acknowledged' });
-          },
-        ],
-      ]);
-      await renderCard();
-      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-
-      // Первая попытка идёт без подтверждения и без флажка в диалоге.
-      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-      const dialog = await submitUnban();
-      expect(revertBodies(fetchMock)).toEqual([{ reason: 'вручную' }]);
-      expect(await within(dialog).findByText(/нет строки этого игрока/)).toBeInTheDocument();
-      const acknowledge = within(dialog).getByRole('checkbox');
-
-      // Без флажка второй запрос не уходит.
-      await act(async () => {
-        fireEvent.click(within(dialog).getByText('Разбанить'));
-      });
-      expect(revertBodies(fetchMock)).toHaveLength(1);
-      expect(within(dialog).getByText(/Отметьте подтверждение/)).toBeInTheDocument();
-
-      fireEvent.click(acknowledge);
-      await act(async () => {
-        fireEvent.click(within(dialog).getByText('Разбанить'));
-      });
-      expect(revertBodies(fetchMock)).toEqual([
-        { reason: 'вручную' },
-        { reason: 'вручную', acknowledge_ledger_only: true },
-      ]);
-      await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
-    });
-
-    it('предлагает то же подтверждение для внешнего сервера', async () => {
-      stubCardApi([
-        banRoute(),
-        ['/revert', () => json({ error: 'external_server_unban_unsupported' }, 409)],
-      ]);
-      await renderCard();
-      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-
-      const dialog = await submitUnban();
-
-      expect(await within(dialog).findByText(/внешний сервер/)).toBeInTheDocument();
-      expect(within(dialog).getByRole('checkbox')).not.toBeChecked();
-    });
-
-    it('другая ошибка флажка не показывает', async () => {
-      stubCardApi([banRoute(), ['/revert', () => json({ error: 'bans_cfg_conflict' }, 409)]]);
-      await renderCard();
-      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-
-      const dialog = await submitUnban();
-
-      expect(
-        await within(dialog).findByText(/Файл банов изменяется параллельно/),
-      ).toBeInTheDocument();
-      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
-    });
-  });
-
-  it('разбан, который игра могла не применить, не выглядит как обычный успех', async () => {
-    stubCardApi([
-      banRoute(),
-      ['/revert', () => json({ unbanned_in_game: false, removed_lines: 1 })],
-    ]);
+  it('шлёт DELETE /bans/{id} только с причиной', async () => {
+    const fetchMock = stubCardApi([banRoute(), ['/api/v1/bans/1', () => json(ACTIVE_BAN)]]);
     await renderCard();
     fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
     fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
@@ -468,33 +390,14 @@ describe('PlayerActionCard — разбан', () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByText('Разбанить'));
     });
-
-    expect(
-      await screen.findByText('Бан снят в панели, игра применит это при старте матча'),
-    ).toBeInTheDocument();
-  });
-
-  it('разбан с командой перезагрузки всё равно предупреждает: игра читает файл при старте матча', async () => {
-    stubCardApi([
-      banRoute(),
-      ['/revert', () => json({ unbanned_in_game: true, removed_lines: 1 })],
-    ]);
-    await renderCard();
-    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-    fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
-    const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
-    await act(async () => {
-      fireEvent.click(within(dialog).getByText('Разбанить'));
-    });
-
-    await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
-    expect(
-      await screen.findByText('Бан снят в панели, игра применит это при старте матча'),
-    ).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([input]) => String(input).includes('/api/v1/bans/1'));
+    expect(call?.[1]?.method).toBe('DELETE');
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ reason: 'ошибка' });
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('сбой проверки банов не выглядит как «игрок не забанен»', async () => {
-    stubCardApi([['active_bans=true', () => json({ error: 'boom' }, 500)]]);
+    stubCardApi([['active=true', () => json({ error: 'boom' }, 500)]]);
     await renderCard();
     expect(await screen.findByText('Не удалось проверить действующие баны')).toBeInTheDocument();
   });
@@ -523,7 +426,10 @@ describe('PlayerActionCard — состояние принадлежит игр�
     );
   }
 
-  const banRoute: [string, Route] = ['active_bans=true', () => json({ actions: [ACTIVE_BAN] })];
+  const banRoute: [string, Route] = [
+    'active=true',
+    () => json({ items: [ACTIVE_BAN], next_cursor: null }),
+  ];
 
   it('regression: the unban reason and dialog do not leak to the next player', async () => {
     stubCardApi([banRoute]);
@@ -604,23 +510,32 @@ describe('PlayerActionCard — состояние принадлежит игр�
 describe('PlayerActionCard — вкладка «История»', () => {
   const page = (from: number, count: number) =>
     Array.from({ length: count }, (_, index) => ({
-      id: `act-${from + index}`,
-      action_type: 'warn',
-      reason: `причина ${from + index}`,
-      created_at: '2026-07-01T10:00:00.000Z',
+      id: from + index,
+      kind: 'warn',
+      server_id: SERVER_ID,
+      target_player_id: 42,
+      ban_id: null,
+      rule_code: null,
+      text: `причина ${from + index}`,
+      via_api_key: false,
+      created_by_player_id: null,
+      created_by_service_account_id: null,
+      result: 'ok',
       reverted_at: null,
-      server: null,
-      author: { kind: 'system', label: 'система' },
+      reverted_by_player_id: null,
+      reverted_by_service_account_id: null,
+      revert_reason: null,
+      created_at: '2026-07-01T10:00:00.000Z',
     }));
 
-  it('подгружает более ранние записи по курсору последней строки', async () => {
+  it('подгружает более ранние записи по next_cursor', async () => {
     const fetchMock = stubCardApi([
       [
         '/moderation-actions?limit=50',
         (url) =>
-          url.includes('cursor=act-49')
-            ? json({ actions: page(50, 3) })
-            : json({ actions: page(0, 50) }),
+          url.includes('cursor=c%3D49')
+            ? json({ items: page(50, 3), next_cursor: null })
+            : json({ items: page(0, 50), next_cursor: 'c=49' }),
       ],
     ]);
     await renderCard();
@@ -631,12 +546,14 @@ describe('PlayerActionCard — вкладка «История»', () => {
     });
 
     expect(await screen.findByText(/причина 52/)).toBeInTheDocument();
-    expect(urlsOf(fetchMock).some((url) => url.includes('limit=50&cursor=act-49'))).toBe(true);
+    expect(urlsOf(fetchMock).some((url) => url.includes('limit=50&cursor=c%3D49'))).toBe(true);
     expect(screen.queryByText('Показать более ранние')).not.toBeInTheDocument();
   });
 
-  it('не предлагает подгрузку, когда записей меньше страницы', async () => {
-    stubCardApi([['/moderation-actions?limit=50', () => json({ actions: page(0, 3) })]]);
+  it('не предлагает подгрузку без next_cursor', async () => {
+    stubCardApi([
+      ['/moderation-actions?limit=50', () => json({ items: page(0, 3), next_cursor: null })],
+    ]);
     await renderCard();
     await screen.findByText(/причина 2/);
     expect(screen.queryByText('Показать более ранние')).not.toBeInTheDocument();
@@ -659,28 +576,22 @@ describe('PlayerActionCard — метки', () => {
   });
 
   it('сбой загрузки меток не подменяется «Активных меток нет»', async () => {
-    stubCardApi([['/marks?include_cleared=true', () => json({ error: 'boom' }, 500)]]);
+    stubCardApi([['/marks?all=true', () => json({ error: 'boom' }, 500)]]);
     await renderCard();
     await openMarks();
     expect(await screen.findByText('Не удалось загрузить метки')).toBeInTheDocument();
     expect(screen.queryByText('Активных меток нет.')).not.toBeInTheDocument();
   });
 
-  it('mark_already_active показывается по-русски и обновляет список', async () => {
-    const markType = {
-      id: 5,
-      slug: 'toxic',
-      label_ru: 'Токсичный',
-      icon: 'flag',
-      severity: 2,
-      is_active: true,
-    };
+  it('mark_exists показывается по-русски и обновляет список', async () => {
     const fetchMock = stubCardApi([
-      ['/mark-types', () => json([markType])],
+      ['/mark-types', () => json({ items: [{ code: 'toxic', title: 'Токсичный', active: true }] })],
       [
         `/api/v1/players/${PLAYER_ID}/marks`,
         (_url, init) =>
-          init?.method === 'POST' ? json({ error: 'mark_already_active' }, 409) : undefined,
+          init?.method === 'POST'
+            ? json({ code: 'mark_exists', message: 'exists', details: null, request_id: 'r1' }, 409)
+            : undefined,
       ],
     ]);
     await renderCard();
@@ -723,17 +634,17 @@ describe('prefetchPlayerCard', () => {
     await vi.advanceTimersByTimeAsync(500);
     const urls = prefetchedUrls(fetchMock);
     expect(urls.length).toBeGreaterThan(0);
-    expect(urls.some((url) => url.includes('/chat/messages'))).toBe(false);
-    expect(urls.some((url) => url.includes('/combat-events'))).toBe(false);
+    expect(urls.some((url) => url.includes('/chat?'))).toBe(false);
+    expect(urls.some((url) => url.includes('/combat?'))).toBe(false);
     expect(urls.some((url) => url.includes('range=7'))).toBe(false);
-    expect(urls).toContain('/api/v1/players/p-view/presence/daily?range=30');
+    expect(urls).toContain(presenceDailyPath('p-view', 30, Date.now()));
   });
 
   it('чат прогревается только с events:view', async () => {
     const fetchMock = stubCardApi();
     prefetchPlayerCard('p-chat', ['events:view']);
     await vi.advanceTimersByTimeAsync(500);
-    expect(prefetchedUrls(fetchMock)).toEqual(['/api/v1/chat/messages?playerId=p-chat&limit=50']);
+    expect(prefetchedUrls(fetchMock)).toEqual(['/api/v1/players/p-chat/chat?limit=50']);
   });
 
   it('пролёт курсора по нескольким именам прогревает только последнего игрока', async () => {
@@ -747,9 +658,9 @@ describe('prefetchPlayerCard', () => {
   });
 
   it('упавший путь не повторяется на каждом наведении', async () => {
-    const fetchMock = stubCardApi([['/chat/messages', () => json({ error: 'forbidden' }, 403)]]);
+    const fetchMock = stubCardApi([['/chat?', () => json({ error: 'forbidden' }, 403)]]);
     const chatCalls = () =>
-      urlsOf(fetchMock).filter((url) => url.includes('/chat/messages?playerId=p-denied')).length;
+      urlsOf(fetchMock).filter((url) => url.includes('/players/p-denied/chat?')).length;
 
     prefetchPlayerCard('p-denied', ['events:view']);
     await vi.advanceTimersByTimeAsync(500);

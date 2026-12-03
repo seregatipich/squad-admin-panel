@@ -1,123 +1,67 @@
 'use client';
 
-import { useState } from 'react';
-import { Button, InlineBanner, Modal, Textarea } from '@/components/ui';
-import { ApiError, apiSend } from '@/lib/api';
-import { describeHttpStatus } from '@/lib/load-error';
-import { ACTION_ERROR_LABELS, NETWORK_ERROR_TEXT } from './members-shared';
+import { useId, useState } from 'react';
+import { Button, FieldRow, InlineBanner, Modal, Textarea } from '@/components/ui';
+import { BULK_MAX, type MemberRecord } from '@/lib/data/roles';
+import { parseImport } from './helpers';
 
-interface ImportRowError {
-  line: number;
-  steam_id64: string;
-  reason: string;
+interface Props {
+  roleName: string;
+  /** Resolves to an error text, or `null` once the import ran. */
+  onImport: (members: MemberRecord[]) => Promise<string | null>;
+  onClose: () => void;
 }
 
-const IMPORT_REASON_LABELS: Record<string, string> = {
-  invalid_steam_id64: 'некорректный SteamID64',
-  duplicate_steam_id64: 'дубликат SteamID64 в файле',
-  comment_too_long: 'комментарий слишком длинный',
-  player_not_found: 'игрок не найден в базе',
-  owner_reassignment_forbidden: 'нельзя переназначить владельца',
-};
-
-export function ImportModal({
-  roleId,
-  onClose,
-  onImported,
-}: {
-  roleId: string;
-  onClose: () => void;
-  onImported: () => void;
-}) {
-  const [csv, setCsv] = useState('');
-  const [errors, setErrors] = useState<ImportRowError[]>([]);
-  const [topError, setTopError] = useState<string | null>(null);
+/** Assigns the role to many players: pasted JSON in the export format, or one SteamID64 / EOS ID per line. */
+export function ImportModal({ roleName, onImport, onClose }: Props) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formId = useId();
 
-  async function submit() {
-    if (csv.trim().length === 0) return;
-    setBusy(true);
-    setErrors([]);
-    setTopError(null);
-    try {
-      await apiSend(`/api/v1/roles/${roleId}/members/import`, {
-        method: 'POST',
-        json: { csv },
-      });
-      onImported();
-    } catch (e) {
-      if (!(e instanceof ApiError)) {
-        setTopError(NETWORK_ERROR_TEXT);
-        return;
-      }
-      const body = e.jsonBody<{ error?: string; errors?: ImportRowError[] }>() ?? {};
-      if (e.status === 422 && Array.isArray(body.errors)) {
-        setErrors(body.errors);
-        return;
-      }
-      setTopError((body.error && ACTION_ERROR_LABELS[body.error]) || describeHttpStatus(e.status));
-    } finally {
-      setBusy(false);
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const parsed = parseImport(text);
+    if (!parsed.ok) {
+      setError(parsed.error);
+      return;
     }
+    setBusy(true);
+    const failure = await onImport(parsed.members);
+    setBusy(false);
+    if (failure) setError(failure);
   }
 
   return (
     <Modal
       open
-      onClose={onClose}
-      title="Импорт из CSV"
-      closeLabel="Закрыть"
-      // Внутри окна лежит набранный файл: случайный Escape стёр бы его без
-      // единого вопроса, поэтому мягкие жесты закрытия выключены.
-      dismissible={false}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title={`Добавить участников в «${roleName}»`}
+      size="md"
+      mobileFullscreen
+      closeLabel="Закрыть окно"
       footer={
         <>
-          <Button onClick={onClose}>Отмена</Button>
-          <Button
-            variant="primary"
-            onClick={() => void submit()}
-            loading={busy}
-            disabled={csv.trim().length === 0}
-          >
-            Импортировать
+          <Button onClick={onClose} disabled={busy}>
+            Отмена
+          </Button>
+          <Button type="submit" form={formId} variant="primary" loading={busy}>
+            Назначить
           </Button>
         </>
       }
     >
-      <div data-testid="import-modal" className="space-y-2">
-        <p className="text-xs text-ink-3">
-          Одна строка на игрока: <code>SteamID64</code>, необязательный комментарий после{' '}
-          <code>;</code>. Если хотя бы одна строка некорректна, не импортируется ничего.
-        </p>
-        <Textarea
-          data-testid="import-textarea"
-          value={csv}
-          onChange={(e) => setCsv(e.target.value)}
-          placeholder={'76561198000000000;основной состав\n76561198000000001'}
-          rows={8}
-          aria-label="Строки CSV"
-          className="font-mono"
-        />
-        {topError ? <InlineBanner tone="crit" title={`Ошибка: ${topError}`} /> : null}
-        {errors.length > 0 ? (
-          <div data-testid="import-errors">
-            <InlineBanner
-              tone="crit"
-              title={`Файл отклонён — исправьте ${errors.length} строк(и) и повторите:`}
-              description={
-                <ul className="space-y-0.5">
-                  {errors.map((e) => (
-                    <li key={`${e.line}-${e.steam_id64}`}>
-                      Строка {e.line} («{e.steam_id64}»):{' '}
-                      {IMPORT_REASON_LABELS[e.reason] ?? 'не удалось разобрать строку'}
-                    </li>
-                  ))}
-                </ul>
-              }
-            />
-          </div>
-        ) : null}
-      </div>
+      <form id={formId} onSubmit={submit} className="space-y-3">
+        {error ? <InlineBanner tone="crit" title={error} /> : null}
+        <FieldRow
+          label="Игроки"
+          hint={`SteamID64 или EOS ID по одному в строке, либо JSON из экспорта. До ${BULK_MAX} за раз.`}
+        >
+          <Textarea rows={8} value={text} onChange={(event) => setText(event.target.value)} />
+        </FieldRow>
+      </form>
     </Modal>
   );
 }

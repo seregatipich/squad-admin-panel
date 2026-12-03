@@ -1,154 +1,220 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Suspense } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MeProvider } from '@/lib/me-context';
+import { json, meWith } from '@/test-support';
+import RoleMembersPage from './page';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/settings/groups/role-1/members'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
-vi.mock('@squad/shared-config/role-colors', () => ({
-  ROLE_COLORS: [],
-}));
-vi.mock('@/components/RoleColorDot', () => ({
-  RoleColorDot: () => null,
-}));
-
-import MembersPage from './page';
-
-const MEMBERS_RESPONSE = {
-  role: { id: 'role-1', name: 'Admin', color: 'neutral' },
-  items: [
-    {
-      id: 'p1',
-      steam_id64: '76561198000000001',
-      canonical_name: 'Alpha',
-      last_seen_at: '2026-07-20T00:00:00.000Z',
-      role_comment: 'основной',
-    },
-  ],
-  total: 1,
-  limit: 100,
-  offset: 0,
+const member = (id: number, name: string | null, extra: Record<string, unknown> = {}) => ({
+  id,
+  player_id: id * 10,
+  steam_id: `7656119800000000${id}`,
+  eos_id: null,
+  player_name: name,
+  role_id: 5,
+  role_name: 'Куратор',
+  role_kind: 'staff',
+  rank: 22,
+  server_id: null,
+  expires_at: null,
+  active: true,
+  granted_by_player_id: null,
+  granted_by_service_account_id: null,
+  comment: 'за помощь',
+  created_at: '2026-12-01T00:00:00Z',
+  ...extra,
+});
+const ROLE = {
+  id: 5,
+  name: 'Куратор',
+  kind: 'staff',
+  rank: 22,
+  permissions: [],
+  admins_cfg_group: null,
+  game_permissions: [],
+  builtin: false,
+  created_by_player_id: null,
+  created_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+  active_members: 2,
 };
 
-const ROLES_RESPONSE = [
-  { id: 'role-1', name: 'Admin', color: 'neutral', is_system_role: false },
-  { id: 'role-2', name: 'Moderator', color: 'blue', is_system_role: false },
-];
-
-// Import POST response is swappable per test.
-let importResponse: { status: number; body: unknown } = { status: 201, body: { ok: true } };
-
-function installFetch() {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((input: string, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : String(input);
-      const method = (init?.method ?? 'GET').toUpperCase();
-      if (url === '/api/v1/me') {
-        return Promise.resolve(
-          new Response(JSON.stringify({ permissions: ['user:manage_roles'] }), { status: 200 }),
-        );
-      }
-      if (url === '/api/v1/roles') {
-        return Promise.resolve(new Response(JSON.stringify(ROLES_RESPONSE), { status: 200 }));
-      }
-      if (url.includes('/members/import') && method === 'POST') {
-        return Promise.resolve(
-          new Response(JSON.stringify(importResponse.body), { status: importResponse.status }),
-        );
-      }
-      if (url.includes('/members')) {
-        return Promise.resolve(new Response(JSON.stringify(MEMBERS_RESPONSE), { status: 200 }));
-      }
-      return Promise.resolve(new Response('not found', { status: 404 }));
-    }),
-  );
+interface Stub {
+  members?: (url: string) => Response;
+  mutation?: Response;
 }
 
-beforeEach(() => {
-  importResponse = { status: 201, body: { ok: true, imported: 1 } };
-  installFetch();
-});
+function stub(opts: Stub = {}) {
+  const calls: Array<{ url: string; method: string; body: unknown }> = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (method === 'POST')
+        return Promise.resolve(opts.mutation ?? json({ applied: 1, skipped: [] }));
+      if (url.startsWith('/api/v1/roles/5/members/export'))
+        return Promise.resolve(json({ role_id: 5, role_name: 'Куратор', members: [] }));
+      if (url.startsWith('/api/v1/roles/5/members'))
+        return Promise.resolve(
+          opts.members?.(url) ??
+            json({
+              items: [member(1, 'Иван'), member(2, null, { server_id: 's1', active: false })],
+              next_cursor: null,
+            }),
+        );
+      if (url.startsWith('/api/v1/roles/5')) return Promise.resolve(json(ROLE));
+      if (url.startsWith('/api/v1/servers'))
+        return Promise.resolve(json({ items: [{ id: 's1', name: 'Narva' }], next_cursor: null }));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    }),
+  );
+  return calls;
+}
+
+async function mount(permissions: string[]) {
+  await act(async () => {
+    render(
+      <MeProvider initialMe={meWith(permissions)}>
+        <Suspense fallback={null}>
+          <RoleMembersPage params={Promise.resolve({ id: '5' })} />
+        </Suspense>
+      </MeProvider>,
+    );
+  });
+}
+
+async function renderPage(permissions = ['roles:read', 'roles:manage']) {
+  await mount(permissions);
+  await screen.findByRole('table');
+}
+
+const posts = (calls: ReturnType<typeof stub>) => calls.filter((c) => c.method === 'POST');
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-async function renderPage() {
-  await act(async () => {
-    render(
-      <Suspense fallback={null}>
-        <MembersPage params={Promise.resolve({ id: 'role-1' })} />
-      </Suspense>,
+describe('role members page', () => {
+  it('lists members with player links, server names and state', async () => {
+    const calls = stub();
+    await renderPage();
+    expect(await screen.findByRole('link', { name: 'Иван' })).toHaveAttribute(
+      'href',
+      '/players/10',
     );
-  });
-}
-
-describe('MembersPage', () => {
-  it('is a valid React component', () => {
-    expect(MembersPage).toBeDefined();
-    expect(typeof MembersPage).toBe('function');
-  });
-
-  it('renders the per-assignment comment column', async () => {
-    await renderPage();
-    await screen.findByText('Alpha');
-    expect(screen.getByText('основной')).toBeInTheDocument();
-  });
-
-  it('opens the CSV import modal and posts the textarea contents', async () => {
-    await renderPage();
-    await screen.findByText('Alpha');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Импорт CSV' }));
-    const textarea = await screen.findByTestId('import-textarea');
-    fireEvent.change(textarea, { target: { value: '76561198000000005;новый' } });
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
-    });
-
-    const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
-    const importCall = fetchMock.mock.calls.find(
-      (c) => typeof c[0] === 'string' && c[0].includes('/members/import'),
+    expect(screen.getByRole('link', { name: 'Steam 76561198000000002' })).toHaveAttribute(
+      'href',
+      '/players/20',
     );
-    expect(importCall).toBeDefined();
-    expect(JSON.parse(importCall?.[1].body as string)).toEqual({ csv: '76561198000000005;новый' });
-    // On success (201) the modal closes.
-    await waitFor(() => expect(screen.queryByTestId('import-modal')).not.toBeInTheDocument());
+    expect(await screen.findByText('Narva')).toBeInTheDocument();
+    expect(screen.getByText('Истекла')).toBeInTheDocument();
+    expect(screen.getByText('Глобально')).toBeInTheDocument();
+    expect(await screen.findByText(/Участников: 2/)).toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/v1/roles/5/members?limit=50')).toBe(true);
   });
 
-  it('shows per-row errors and imports nothing when the file is rejected (422)', async () => {
-    importResponse = {
-      status: 422,
-      body: {
-        error: 'validation_failed',
-        imported: 0,
-        errors: [{ line: 2, steam_id64: '76561198000000009', reason: 'player_not_found' }],
-      },
-    };
+  it('loads the next page with the cursor', async () => {
+    const calls = stub({
+      members: (url) =>
+        url.includes('cursor=c2')
+          ? json({ items: [member(3, 'Пётр')], next_cursor: null })
+          : json({ items: [member(1, 'Иван')], next_cursor: 'c2' }),
+    });
     await renderPage();
-    await screen.findByText('Alpha');
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+    expect(await screen.findByRole('link', { name: 'Пётр' })).toBeInTheDocument();
+    expect(calls.some((c) => c.url === '/api/v1/roles/5/members?cursor=c2&limit=50')).toBe(true);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Импорт CSV' }));
-    const textarea = await screen.findByTestId('import-textarea');
-    fireEvent.change(textarea, {
-      target: { value: '76561198000000001\n76561198000000009' },
+  it('shows the empty state', async () => {
+    stub({ members: () => json({ items: [], next_cursor: null }) });
+    await mount(['roles:read']);
+    expect(await screen.findByText('У роли пока нет участников')).toBeInTheDocument();
+  });
+
+  it('explains a missing permission', async () => {
+    stub({
+      members: () =>
+        json(
+          {
+            code: 'forbidden',
+            message: 'no',
+            details: { permission: 'roles:read' },
+            request_id: null,
+          },
+          403,
+        ),
     });
+    await mount([]);
+    expect(await screen.findByText('Нет доступа')).toBeInTheDocument();
+  });
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
+  it('is read-only without roles:manage', async () => {
+    stub();
+    await renderPage(['roles:read']);
+    expect(screen.queryByRole('button', { name: 'Добавить' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Экспорт' })).toBeInTheDocument();
+  });
+
+  it('imports one id per line through POST /roles/{id}/members/import', async () => {
+    const calls = stub({
+      mutation: json({ applied: 1, skipped: [{ item: 1, code: 'already_assigned' }] }),
     });
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+    fireEvent.change(screen.getByLabelText(/Игроки/), {
+      target: { value: '76561198000000009\n76561198000000008' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить' }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(posts(calls)[0]).toMatchObject({
+      url: '/api/v1/roles/5/members/import',
+      body: { members: [{ steam_id: '76561198000000009' }, { steam_id: '76561198000000008' }] },
+    });
+    expect(
+      await screen.findByText(/Назначено: 1\. Пропущено 1: 1 — уже назначена/),
+    ).toBeInTheDocument();
+  });
 
-    const errorBox = await screen.findByTestId('import-errors');
-    expect(errorBox).toHaveTextContent('Строка 2');
-    expect(errorBox).toHaveTextContent('игрок не найден в базе');
-    // The modal stays open so the operator can fix the file.
-    expect(screen.getByTestId('import-modal')).toBeInTheDocument();
+  it('rejects an unparsable import locally', async () => {
+    const calls = stub();
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Добавить' }));
+    fireEvent.change(screen.getByLabelText(/Игроки/), { target: { value: 'Иван' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Назначить' }));
+    expect(await screen.findByText(/Не похоже на SteamID64/)).toBeInTheDocument();
+    expect(posts(calls)).toHaveLength(0);
+  });
+
+  it('removes the selected members through bulk-delete after confirmation', async () => {
+    const calls = stub();
+    await renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Выбрать Иван' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Снять роль' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Снять роль' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Снять роль' }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(posts(calls)[0]).toMatchObject({
+      url: '/api/v1/roles/5/members/bulk-delete',
+      body: { assignment_ids: [1] },
+    });
+    expect(await screen.findByText('Снято: 1.')).toBeInTheDocument();
+  });
+
+  it('exports through GET /roles/{id}/members/export', async () => {
+    const calls = stub();
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Экспорт' }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.url === '/api/v1/roles/5/members/export')).toBe(true),
+    );
+    await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
   });
 });

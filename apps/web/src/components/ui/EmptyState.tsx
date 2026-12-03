@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import type { ReactNode } from 'react';
 
 /** Причина, по которой на экране ничего нет. */
@@ -17,6 +18,11 @@ export type EmptyStateVariant = 'initial' | 'filtered';
  * @param action Кнопка или ссылка — для `filtered` это «Сбросить фильтры».
  * @param icon Декоративный значок; для скринридера он скрыт.
  * @param variant Причина пустоты, по умолчанию `initial`.
+ * @param framed Пунктирная рамка, когда пустота занимает место целого блока без своей карточки.
+ *
+ * Вид — спека редизайна §1.6: значок в квадрате 40px на `bg-raised`, заголовок 13px, одна строка
+ * пояснения, действие. `filtered` компактнее: «ничего не найдено» не должно выглядеть как
+ * пустой раздел.
  */
 export function EmptyState({
   title,
@@ -24,17 +30,30 @@ export function EmptyState({
   action,
   icon,
   variant = 'initial',
+  framed = false,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
   icon?: ReactNode;
   variant?: EmptyStateVariant;
+  framed?: boolean;
 }) {
   return (
-    <div data-variant={variant} className="flex flex-col items-center gap-2 px-4 py-12 text-center">
+    <div
+      data-slot="empty"
+      data-variant={variant}
+      className={cn(
+        'flex flex-col items-center gap-2 px-4 text-center',
+        variant === 'filtered' ? 'py-8' : 'py-12',
+        framed && 'rounded-card border border-dashed border-line',
+      )}
+    >
       {icon && (
-        <span aria-hidden="true" className="text-ink-4">
+        <span
+          aria-hidden="true"
+          className="mb-1 grid size-10 place-items-center rounded-ctl bg-raised text-ink-3 [&_svg]:size-5"
+        >
           {icon}
         </span>
       )}

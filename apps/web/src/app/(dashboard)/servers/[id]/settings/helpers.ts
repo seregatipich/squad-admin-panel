@@ -1,162 +1,151 @@
-import { ApiError, ApiResponseError, apiFetch, type RequestOptions } from '@/lib/api';
-import { describeServerApiError } from '../../server-errors';
+import {
+  LICENSE_MAX_BYTES,
+  MEMORY_MAX_MB,
+  MEMORY_MIN_MB,
+  type PatchServerBody,
+  SERVER_NAME_MAX,
+  type ServerView,
+} from '@/lib/data/server-admin';
 
-/**
- * License.cfg is a `requires_restart` config — Squad reads it at
- * boot, so a saved license only takes effect once the container (re)starts
- * after the save. Mirrors the API's `restart_required` derivation so the badge
- * can be recomputed client-side from GET /servers/:id state.
- *
- * @param licenseUpdatedAt - ISO timestamp of the last stored-license change,
- *   or null when no license change is on record.
- * @param containerRunning - Whether the server container is currently running.
- * @param containerStartedAt - ISO timestamp the container last started, or
- *   null/absent when not running or unknown.
- * @returns true when the stored license has not yet been picked up by a
- *   (re)start — i.e. the operator must restart the server to apply it.
- */
-export function licenseRestartRequired(
-  licenseUpdatedAt: string | null,
-  containerRunning: boolean,
-  containerStartedAt: string | null,
-): boolean {
-  if (!licenseUpdatedAt) return false;
-  if (!containerRunning || !containerStartedAt) return true;
-  return new Date(containerStartedAt).getTime() < new Date(licenseUpdatedAt).getTime();
+/** Russian texts of the backend's machine codes for the settings screen. */
+export const SERVER_ERRORS: Record<string, string> = {
+  not_found: 'Сервер не найден: возможно, его уже удалили.',
+  name_taken: 'Сервер с таким названием уже есть.',
+  invalid_name: `Название — от 1 до ${SERVER_NAME_MAX} символов без управляющих.`,
+  invalid_allowed_cpus: 'Список CPU вида 0-3,8: цифры, запятые и дефисы.',
+  invalid_memory_max: `Память — от ${MEMORY_MIN_MB} до ${MEMORY_MAX_MB} МиБ.`,
+  invalid_seed: 'Порог сидинга больше 0, гистерезис от 0 и меньше порога.',
+  invalid_license: 'Лицензия — непустой текст до 64 КиБ.',
+  invalid_force_after: 'Ожидание конца раунда — от 1 до 1440 минут.',
+  confirm_mismatch: 'Подтверждение не совпало с названием сервера.',
+  server_running: 'Сначала остановите сервер.',
+  server_not_ready: 'Сервер создаётся или удаляется — подождите.',
+  server_busy: 'С сервером уже что-то делают. Повторите позже.',
+  build_not_ready: 'Сборка ещё не скачана.',
+  no_maintenance: 'Плановых работ на сервере нет.',
+};
+
+/** A form field as typed. */
+export interface ParamsForm {
+  name: string;
+  allowedCpus: string;
+  memoryMaxMb: string;
+  seedLiveAt: string;
+  seedHysteresis: string;
 }
 
-/**
- * Shapes and labels behind the «Интеграция SquadJS» section.
- * Mirrors the payload of `GET /api/v1/servers/:id/rnsquadjs` field for field.
- */
-export type SidecarMode = 'production' | 'shadow' | 'legacy';
-
-export interface SidecarStatus {
-  state: 'connected' | 'disconnected';
-  last_change: string;
-}
-
-export interface SidecarIntegration {
-  server_id: string;
-  mode: SidecarMode;
-  cutover: boolean;
-  /** null means no sidecar status within its 300s TTL — not an error. */
-  status: SidecarStatus | null;
-}
-
-/**
- * Names the sidecar serving the server.
- *
- * @param mode - Mode reported by the status route; in legacy mode no sidecar
- *   runs and the built-in log parser reads events.
- * @returns The badge text for the sidecar row.
- */
-export function sidecarEngineLabel(mode: SidecarMode): string {
-  return mode === 'legacy' ? 'Не запущен' : 'RNSquadJS';
-}
-
-/**
- * Names the effective event source for the server.
- *
- * @param mode - Mode reported by the status route.
- * @returns A short title plus a one-line explanation of what the mode means
- *   for the event pipeline.
- */
-export function sidecarModeLabel(mode: SidecarMode): { title: string; hint: string } {
-  if (mode === 'production') {
-    return {
-      title: 'Продакшен',
-      hint: 'События сервера читает сайдкар SquadJS; штатный парсер логов для него отключён.',
-    };
-  }
-  if (mode === 'shadow') {
-    return {
-      title: 'Теневой режим',
-      hint: 'Сайдкар работает параллельно и пишет в теневой поток; боевые события идут из штатного парсера.',
-    };
-  }
+export function formFromServer(server: ServerView): ParamsForm {
   return {
-    title: 'Штатный парсер',
-    hint: 'Сайдкар не запущен: события читает встроенный парсер SquadGame.log.',
+    name: server.name,
+    allowedCpus: server.allowed_cpus ?? '',
+    memoryMaxMb: String(server.memory_max_mb),
+    seedLiveAt: String(server.seed_live_at),
+    seedHysteresis: String(server.seed_hysteresis),
   };
 }
 
+const whole = (text: string): number | null => {
+  const trimmed = text.trim();
+  if (!/^-?\d+$/.test(trimmed)) return null;
+  return Number(trimmed);
+};
+
 /**
- * Renders the sidecar status as a pill.
- *
- * @param status - Status from the route, or null when none arrived within its
- *   300s TTL.
- * @returns Pill text and tone; a missing status is neutral, not an error.
+ * The `PATCH` body with only the changed fields (mirrors `check_name`, `check_allowed_cpus` and
+ * `check_limits` in `service/lifecycle.rs`), `{}` when nothing changed, or the first problem.
  */
-export function sidecarStatusPill(status: SidecarStatus | null): {
-  text: string;
-  tone: 'green' | 'amber' | 'neutral';
+export function patchFromForm(
+  form: ParamsForm,
+  server: ServerView,
+): { ok: true; body: PatchServerBody } | { ok: false; error: string } {
+  const body: PatchServerBody = {};
+  const name = form.name.trim();
+  if (name === '' || [...name].length > SERVER_NAME_MAX) {
+    return { ok: false, error: SERVER_ERRORS.invalid_name as string };
+  }
+  if (name !== server.name) body.name = name;
+
+  const cpus = form.allowedCpus.trim();
+  if (cpus !== '' && !/^\d[\d,-]{0,63}$/.test(cpus)) {
+    return { ok: false, error: SERVER_ERRORS.invalid_allowed_cpus as string };
+  }
+  if (cpus !== (server.allowed_cpus ?? '')) body.allowed_cpus = cpus === '' ? null : cpus;
+
+  const memory = whole(form.memoryMaxMb);
+  if (memory === null || memory < MEMORY_MIN_MB || memory > MEMORY_MAX_MB) {
+    return { ok: false, error: SERVER_ERRORS.invalid_memory_max as string };
+  }
+  if (memory !== server.memory_max_mb) body.memory_max_mb = memory;
+
+  const liveAt = whole(form.seedLiveAt);
+  const hysteresis = whole(form.seedHysteresis);
+  if (
+    liveAt === null ||
+    hysteresis === null ||
+    liveAt <= 0 ||
+    hysteresis < 0 ||
+    hysteresis >= liveAt
+  ) {
+    return { ok: false, error: SERVER_ERRORS.invalid_seed as string };
+  }
+  if (liveAt !== server.seed_live_at) body.seed_live_at = liveAt;
+  if (hysteresis !== server.seed_hysteresis) body.seed_hysteresis = hysteresis;
+  return { ok: true, body };
+}
+
+/** Problem with the licence text (`set_license`, `service/lifecycle.rs:1465`), or null. */
+export function validateLicense(content: string): string | null {
+  if (
+    content.trim() === '' ||
+    new TextEncoder().encode(content).length > LICENSE_MAX_BYTES ||
+    content.includes('\0')
+  ) {
+    return SERVER_ERRORS.invalid_license as string;
+  }
+  return null;
+}
+
+const STATE_LABEL: Record<string, string> = {
+  creating: 'Создаётся',
+  stopped: 'Остановлен',
+  starting: 'Запускается',
+  running: 'Работает',
+  stopping: 'Останавливается',
+  crashed: 'Упал',
+  failed: 'Ошибка',
+  removing: 'Удаляется',
+  removed: 'Удалён',
+};
+
+export function stateLabel(state: string): string {
+  return STATE_LABEL[state] ?? state;
+}
+
+export type StateTone = 'good' | 'warn' | 'crit' | 'neutral';
+
+export function stateTone(state: string): StateTone {
+  if (state === 'running') return 'good';
+  if (state === 'crashed' || state === 'failed') return 'crit';
+  if (state === 'starting' || state === 'stopping' || state === 'creating' || state === 'removing')
+    return 'warn';
+  return 'neutral';
+}
+
+/** Which lifecycle buttons make sense in a state (the API still decides). */
+export function lifecycleAvailability(state: string): {
+  start: boolean;
+  stop: boolean;
+  restart: boolean;
+  forceStop: boolean;
+  reinstall: boolean;
 } {
-  if (!status) return { text: 'Нет сигнала', tone: 'neutral' };
-  return status.state === 'connected'
-    ? { text: 'RCON подключён', tone: 'green' }
-    : { text: 'RCON отключён', tone: 'amber' };
-}
-
-/** The part of a zod schema `readJson` needs, so the web app need not depend on zod itself. */
-interface ResponseSchema<T> {
-  safeParse(data: unknown): { success: true; data: T } | { success: false };
-}
-
-const CYRILLIC = /[А-Яа-яЁё]/;
-
-/**
- * Builds the operator-facing message of a failed settings request, always in
- * Russian.
- *
- * @param error - Value caught from `apiFetch`/`fetchValidated`.
- * @returns For an API answer a Russian `message` of its body when it carries
- *   one, else the Russian text of its `error` code, else a caption for the
- *   HTTP status (the validator's English `message` is never shown); for
- *   anything else the error's own message when it is Russian (e.g. the
- *   response-drift error of {@link fetchValidated}), else a lost-connection
- *   caption.
- */
-export function describeSettingsError(error: unknown): string {
-  if (error instanceof ApiError) {
-    const message = error.jsonBody<{ message?: unknown }>()?.message;
-    if (typeof message === 'string' && CYRILLIC.test(message)) return message;
-    return describeServerApiError(error);
-  }
-  if (error instanceof Error && CYRILLIC.test(error.message)) return error.message;
-  return describeServerApiError(error);
-}
-
-/**
- * Fetches a JSON endpoint and checks the body against a schema from
- * `@squad/shared-types`.
- *
- * @param path - API path.
- * @param schema - Schema the body must satisfy.
- * @param what - Russian name of the payload for the error text.
- * @param options - Request options (method, `json` body, signal).
- * @returns The parsed body.
- * @throws ApiError when the API answers with a non-2xx status.
- * @throws Error when the body is not JSON or does not match the schema, so a
- *   drifted API contract shows up as a readable error instead of a TypeError.
- */
-export async function fetchValidated<T>(
-  path: string,
-  schema: ResponseSchema<T>,
-  what: string,
-  options: RequestOptions<T> = {},
-): Promise<T> {
-  try {
-    return await apiFetch<T>(path, {
-      ...options,
-      parse: (body) => {
-        const parsed = schema.safeParse(body);
-        if (!parsed.success) throw new Error('schema mismatch');
-        return parsed.data;
-      },
-    });
-  } catch (error) {
-    if (error instanceof ApiResponseError) throw new Error(`Неожиданный ответ сервера: ${what}`);
-    throw error;
-  }
+  const idle = state === 'stopped' || state === 'crashed' || state === 'failed';
+  const busy = state === 'creating' || state === 'removing' || state === 'removed';
+  return {
+    start: idle,
+    stop: state === 'running' || state === 'starting',
+    restart: state === 'running',
+    forceStop: !busy && !idle,
+    reinstall: idle,
+  };
 }

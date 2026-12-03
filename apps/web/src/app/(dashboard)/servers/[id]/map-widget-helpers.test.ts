@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canSubmitLayer,
   describeMapSide,
   filterLayers,
   formatMatchElapsed,
@@ -35,26 +34,6 @@ describe('formatMatchElapsed', () => {
   it('never returns a negative elapsed time when now is before started', () => {
     const now = Date.parse(started) - 5_000;
     expect(formatMatchElapsed(started, now)).toBe('0 мин');
-  });
-});
-
-describe('canSubmitLayer', () => {
-  it('is false when nothing is selected', () => {
-    expect(canSubmitLayer(null, false)).toBe(false);
-    expect(canSubmitLayer(null, true)).toBe(false);
-  });
-
-  it('is false for a deprecated layer without the confirm checkbox', () => {
-    expect(canSubmitLayer({ deprecated: true }, false)).toBe(false);
-  });
-
-  it('is true for a deprecated layer with the confirm checkbox ticked', () => {
-    expect(canSubmitLayer({ deprecated: true }, true)).toBe(true);
-  });
-
-  it('is true for a non-deprecated layer regardless of the checkbox', () => {
-    expect(canSubmitLayer({ deprecated: false }, false)).toBe(true);
-    expect(canSubmitLayer({ deprecated: false }, true)).toBe(true);
   });
 });
 

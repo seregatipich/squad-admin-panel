@@ -4,7 +4,7 @@ import { json } from '@/test-support';
 import { PlayerActionCard } from './PlayerActionCard';
 import type { RosterPlayer } from './roster-format';
 
-export const PLAYER_ID = '019e2000-0000-7000-8000-0000000000aa';
+export const PLAYER_ID = '1001';
 const SERVER_ID = 'srv-1';
 const PERMISSIONS = ['player:view', 'events:view', 'player:set_flags', 'mod:unban', 'mod:ban_perm'];
 
@@ -21,36 +21,51 @@ export const PLAYER: RosterPlayer = {
   first_seen_at: null,
 };
 
+/** `GET /players/{id}` — flat `PlayerProfile`. */
 export const PROFILE = {
-  steam_id64: '76561198000000099',
-  canonical_name: 'Leader',
+  id: 1001,
+  steam_id: '76561198000000099',
+  eos_id: 'eos-leader',
+  last_name: 'Leader',
+  steam_eos_conflict: false,
   first_seen_at: '2026-01-02T03:04:05.000Z',
   last_seen_at: '2026-02-03T04:05:06.000Z',
-  total_time_played_seconds: 7500,
-  avatar_url: 'https://example.test/a.png',
-  persona_name: null,
-  vac_banned: true,
-  vac_ban_count: 2,
-  game_ban_count: 0,
-  steam_playtime_minutes: 600,
+  epic_id: null,
+  be_guid: null,
+  names: [],
+  online_servers: [],
+  erased_at: null,
+};
+
+/** `GET /players/{id}/dossier` — the sections the card reads. */
+export const DOSSIER = {
+  steam: {
+    avatar_url: 'https://example.test/a.png',
+    vac_bans: 2,
+    game_bans: 0,
+    squad_minutes: 600,
+  },
+  combat: { matches: 3, kills: 12, deaths: 0, kd: 12, teamkills: 0 },
+  presence: { play_minutes: 125 },
 };
 
 export const ACTIVE_BAN = {
-  id: 'ban-1',
-  action_type: 'ban',
+  id: 1,
+  player_id: 42,
+  server_id: SERVER_ID,
   reason: 'читы',
+  expires_at: null,
   created_at: '2026-07-01T10:00:00.000Z',
-  reverted_at: null,
-  server: { id: SERVER_ID, name: 'Тестовый сервер' },
-  author: { kind: 'system', label: 'test' },
+  revoked_at: null,
 };
 
 export type Route = (url: string, init?: RequestInit) => Response | undefined;
 
 const DEFAULT_BODIES: Array<[string, unknown]> = [
-  ['/presence/daily', { series: [] }],
-  ['active_bans=true', { actions: [] }],
-  ['/moderation-actions', { actions: [] }],
+  ['/dossier', DOSSIER],
+  ['/presence/daily', []],
+  ['active=true', { items: [], next_cursor: null }],
+  ['/moderation-actions', { items: [], next_cursor: null }],
   ['/marks', { items: [] }],
   ['/mark-types', []],
 ];
@@ -80,14 +95,18 @@ export const playerRoute = (path: string, body: unknown): [string, Route] => [
   (url) => (url.endsWith(path) ? json(body) : undefined),
 ];
 
-export const profileRoute = (body: unknown = { player: PROFILE }) =>
+export const profileRoute = (body: unknown = PROFILE) =>
   playerRoute(`/api/v1/players/${PLAYER_ID}`, body);
+
+export const dossierRoute = (body: unknown = DOSSIER) =>
+  playerRoute(`/api/v1/players/${PLAYER_ID}/dossier`, body);
 
 interface CardOverrides {
   player?: RosterPlayer;
   permissions?: string[];
   abilities?: { warn: boolean; kick: boolean; ban: boolean };
   canChat?: boolean;
+  combat?: boolean;
   onQuickAction?: () => void;
   onMessage?: () => void;
 }
@@ -98,6 +117,7 @@ export async function renderCard(overrides: CardOverrides = {}) {
       player={overrides.player ?? PLAYER}
       serverId={SERVER_ID}
       canChat={overrides.canChat ?? false}
+      canViewCombat={overrides.combat ?? false}
       abilities={overrides.abilities ?? { warn: true, kick: true, ban: true }}
       panelPermissions={overrides.permissions ?? PERMISSIONS}
       onClose={() => {}}

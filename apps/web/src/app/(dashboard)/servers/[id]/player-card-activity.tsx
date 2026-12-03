@@ -1,20 +1,23 @@
 'use client';
 import { useMemo } from 'react';
 import { Button, SegmentedControl } from '@/components/ui';
-import { DailyBarsChart } from '../../all-players/[id]/DailyBarsChart';
+import { type DailyPresence, type PresenceDayTotals, presenceDays } from '@/lib/presence-daily';
+import { DailyBarsChart } from '../../players/[id]/DailyBarsChart';
 import {
-  fillPresenceDays,
   formatPlayedHours,
   PRESENCE_RANGES,
-  type PresenceDay,
   type PresenceRange,
   type ProfilePlayer,
 } from './player-card-helpers';
 
+/** «Онлайн» на графике — игра и сидинг вместе; буст — отдельным сегментом. */
+const onlineSeconds = (day: PresenceDayTotals) => (day.play_minutes + day.seed_minutes) * 60;
+const boostSeconds = (day: PresenceDayTotals) => day.boost_minutes * 60;
+
 export function PlayerActivity({
   profile,
   matches,
-  liveSince,
+  online,
   series,
   range,
   failed,
@@ -23,8 +26,9 @@ export function PlayerActivity({
 }: {
   profile: ProfilePlayer | null;
   matches: number | null;
-  liveSince: string | null;
-  series: PresenceDay[];
+  /** `online_servers` профиля не пуст. */
+  online: boolean;
+  series: readonly DailyPresence[];
   range: PresenceRange;
   failed: boolean;
   onRetry: () => void;
@@ -35,8 +39,12 @@ export function PlayerActivity({
       <dl className="grid grid-cols-3 gap-2 sm:grid-cols-1">
         <StatPill
           label="Онлайн"
-          value={profile ? formatPlayedHours(profile.total_time_played_seconds) : '—'}
-          hint={liveSince ? 'сейчас в игре' : undefined}
+          value={
+            profile?.total_time_played_seconds != null
+              ? formatPlayedHours(profile.total_time_played_seconds)
+              : '—'
+          }
+          hint={online ? 'сейчас в игре' : undefined}
         />
         <StatPill
           label="Часы в Steam"
@@ -86,14 +94,14 @@ function PresenceChart({
   onRetry,
   onRangeChange,
 }: {
-  series: PresenceDay[];
+  series: readonly DailyPresence[];
   range: PresenceRange;
   failed: boolean;
   onRetry: () => void;
   onRangeChange: (value: string) => void;
 }) {
   const dayCount = Number(range);
-  const shown = useMemo(() => fillPresenceDays(series, dayCount), [series, dayCount]);
+  const shown = useMemo(() => presenceDays(series, dayCount, Date.now()), [series, dayCount]);
 
   return (
     <figure className="flex flex-col rounded-card border border-line bg-raised/50 p-3">
@@ -132,23 +140,23 @@ function PresenceChart({
           days={shown}
           ariaLabel={`График ежедневной активности за ${dayCount} дней`}
           segmentsOf={(d) => [
-            { seconds: d.online_seconds, className: 'fill-accent/80' },
-            { seconds: d.boost_seconds, className: 'fill-good/80' },
+            { seconds: onlineSeconds(d), className: 'fill-accent/80' },
+            { seconds: boostSeconds(d), className: 'fill-good/80' },
           ]}
           barTitle={(d) =>
-            `${d.day}: онлайн ${formatPlayedHours(d.online_seconds)}${
-              d.boost_seconds > 0 ? `, буст ${formatPlayedHours(d.boost_seconds)}` : ''
+            `${d.day}: онлайн ${formatPlayedHours(onlineSeconds(d))}${
+              d.boost_minutes > 0 ? `, буст ${formatPlayedHours(boostSeconds(d))}` : ''
             }`
           }
           readout={(active) =>
             active ? (
               <span className="tabular-nums text-ink-2">
                 {active.day} ·{' '}
-                <span className="text-accent">{formatPlayedHours(active.online_seconds)}</span>
-                {active.boost_seconds > 0 ? (
+                <span className="text-accent">{formatPlayedHours(onlineSeconds(active))}</span>
+                {active.boost_minutes > 0 ? (
                   <span className="text-good">
                     {' '}
-                    · буст {formatPlayedHours(active.boost_seconds)}
+                    · буст {formatPlayedHours(boostSeconds(active))}
                   </span>
                 ) : null}
               </span>

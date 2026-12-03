@@ -2,7 +2,7 @@
 import type { OnMount } from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor/editor/editor.api';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, InlineBanner, TextInput } from '@/components/ui';
+import { Button, InlineBanner } from '@/components/ui';
 import { type Eol, mixedEolNotice } from './config-model';
 import { MonacoDiff, MonacoEditor } from './monaco';
 
@@ -45,8 +45,6 @@ export function EditorView(props: {
   mixedEolAcknowledged: boolean;
   onAcknowledgeMixedEol: () => void;
   onChange: (v: string) => void;
-  commitMessage: string;
-  setCommitMessage: (v: string) => void;
   dirty: boolean;
   saving: boolean;
   onSave: () => void;
@@ -127,14 +125,7 @@ export function EditorView(props: {
       ) : null}
       {props.editing && !props.locked ? (
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-          <TextInput
-            value={props.commitMessage}
-            onChange={(e) => props.setCommitMessage(e.target.value)}
-            placeholder="Комментарий к изменению (необязательно)"
-            aria-label="Комментарий к изменению"
-            maxLength={500}
-            className="flex-1"
-          />
+          <span className="flex-1" />
           <Button
             variant="ghost"
             onClick={() => setReviewRequested(!reviewing)}

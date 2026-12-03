@@ -72,6 +72,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Создание — кнопкой «+ Создать правило» в диалоге «Новое правило» (§2.G): открыть его перед заполнением формы. */
+async function openCreateForm() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Создать правило' }));
+}
+
 describe('AutomationPage', () => {
   it('is a valid React component', () => {
     expect(AutomationPage).toBeDefined();
@@ -131,6 +136,7 @@ describe('AutomationPage', () => {
           : base(input, init),
       );
       render(<AutomationPage />);
+      await openCreateForm();
 
       fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
@@ -188,6 +194,35 @@ describe('AutomationPage', () => {
 
       expect(await screen.findByText(note)).toBeInTheDocument();
       expect(screen.getByText('Ошибка')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'lists the run history as cards on a phone instead of a five-column table (Ж6)',
+    async () => {
+      vi.stubGlobal(
+        'matchMedia',
+        (query: string) =>
+          ({
+            matches: false,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }) as unknown as MediaQueryList,
+      );
+      mockFetch({
+        runs: [{ ...RUN, status: 'failed', action_result: { error: 'redis unavailable' } }],
+      });
+      render(<AutomationPage />);
+
+      const list = await screen.findByRole('list', {
+        name: 'История срабатываний правил автоматизации',
+      });
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(list).toHaveTextContent('Кик за спам');
+      expect(list).toHaveTextContent('тест');
+      expect(list).toHaveTextContent('redis unavailable');
     },
     TEST_TIMEOUT_MS,
   );
@@ -298,8 +333,9 @@ describe('AutomationPage', () => {
     async () => {
       const { calls } = mockFetch();
       render(<AutomationPage />);
+      await openCreateForm();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Добавить правило' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
 
       expect(await screen.findByText('Укажите имя правила.')).toBeInTheDocument();
       expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(0);
@@ -312,6 +348,7 @@ describe('AutomationPage', () => {
     async () => {
       const { calls } = mockFetch();
       render(<AutomationPage />);
+      await openCreateForm();
 
       fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
@@ -370,6 +407,7 @@ describe('AutomationPage', () => {
         },
       });
       render(<AutomationPage />);
+      await openCreateForm();
       fireEvent.change(await screen.findByLabelText('Имя'), { target: { value: 'Новое' } });
       fireEvent.click(screen.getByRole('button', { name: 'Добавить правило' }));
 

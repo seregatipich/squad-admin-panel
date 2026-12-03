@@ -35,7 +35,7 @@ test.describe('player detail page', () => {
   });
 
   test('shows the identification block', async ({ ownerPage }) => {
-    await ownerPage.goto(`/all-players/${probeUuid}`);
+    await ownerPage.goto(`/players/${probeUuid}`);
     await expect(
       ownerPage.getByRole('heading', { level: 1, name: new RegExp(probeName) }),
     ).toBeVisible({
@@ -46,14 +46,14 @@ test.describe('player detail page', () => {
   });
 
   test('shows the EOS copy chip for a player with an EOS ID', async ({ ownerPage }) => {
-    await ownerPage.goto(`/all-players/${probeUuid}`);
+    await ownerPage.goto(`/players/${probeUuid}`);
     await expect(ownerPage.getByRole('button', { name: 'Копировать EOS ID' })).toBeVisible({
       timeout: 10_000,
     });
   });
 
   test('shows the roles card', async ({ ownerPage }) => {
-    await ownerPage.goto(`/all-players/${probeUuid}`);
+    await ownerPage.goto(`/players/${probeUuid}`);
     await expect(ownerPage.getByRole('heading', { name: 'Роли и VIP' })).toBeVisible({
       timeout: 10_000,
     });

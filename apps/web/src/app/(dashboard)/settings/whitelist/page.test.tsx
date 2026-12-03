@@ -1,295 +1,265 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deferred } from '@/test-support';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const held = new Set<string>();
+vi.mock('@/lib/me-context', () => ({ useHolds: (permission: string) => held.has(permission) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => '/settings/whitelist',
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 import WhitelistSettingsPage from './page';
 
-const TEST_TIMEOUT_MS = 15_000;
+const SERVER = '11111111-1111-1111-1111-111111111111';
+const request = (over: Record<string, unknown> = {}) => ({
+  id: 5,
+  player_id: 42,
+  steam_id: '76561198000000001',
+  player_name: 'Ivan',
+  server_id: null,
+  message: 'Играю два года',
+  state: 'pending',
+  decided_by_player_id: null,
+  decided_by_service_account_id: null,
+  decided_at: null,
+  decision_comment: null,
+  role_assignment_id: null,
+  created_at: '2026-12-01T10:00:00Z',
+  ...over,
+});
+const member = (over: Record<string, unknown> = {}) => ({
+  assignment_id: 12,
+  player_id: 42,
+  steam_id: '76561198000000001',
+  eos_id: null,
+  player_name: 'Ivan',
+  server_id: SERVER,
+  expires_at: null,
+  comment: 'ветеран',
+  granted_by_player_id: 1,
+  granted_by_service_account_id: null,
+  created_at: '2026-12-01T10:00:00Z',
+  ...over,
+});
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const envelope = (code: string) => ({ code, message: code, details: null, request_id: null });
+const page = (items: unknown[]) => json({ items, next_cursor: null });
 
-function mockFetch(
-  opts: {
-    permissions?: string[];
-    settingsNetworkError?: boolean;
-    rolesStatus?: number;
-    /** Answers a PUT of the whitelist role with this status. */
-    putSettingsStatus?: number;
-    roles?: unknown[];
-    importReply?: { status: number; body: unknown };
-  } = {},
-) {
-  const permissions = opts.permissions ?? ['whitelist:view', 'whitelist:edit'];
-  return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input.toString();
-    if (url.endsWith('/api/v1/whitelist/settings') && opts.settingsNetworkError) {
-      return Promise.reject(new Error('offline'));
-    }
-    if (url.includes('/api/v1/whitelist/applications/settings')) {
-      return Promise.resolve(
-        new Response(JSON.stringify({ enabled: false, default_days: null }), { status: 200 }),
-      );
-    }
-    if (url.includes('/api/v1/whitelist/applications')) {
-      return Promise.resolve(
-        new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 20 }), {
-          status: 200,
-        }),
-      );
-    }
-    if (url.endsWith('/api/v1/whitelist/import') && init?.method === 'POST' && opts.importReply) {
-      return Promise.resolve(
-        new Response(JSON.stringify(opts.importReply.body), { status: opts.importReply.status }),
-      );
-    }
-    if (url.endsWith('/api/v1/whitelist/settings') && init?.method === 'PUT') {
-      return Promise.resolve(new Response('{}', { status: opts.putSettingsStatus ?? 200 }));
-    }
-    if (url.endsWith('/api/v1/whitelist/settings')) {
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({ whitelist_role_id: 'role-vip', whitelist_role_name: 'VIP' }),
-          {
-            status: 200,
-          },
-        ),
-      );
-    }
-    if (url.endsWith('/api/v1/roles')) {
-      if (opts.rolesStatus && opts.rolesStatus !== 200) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ error: 'forbidden' }), { status: opts.rolesStatus }),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify(opts.roles ?? []), { status: 200 }));
-    }
-    if (url.endsWith('/api/v1/me')) {
-      return Promise.resolve(new Response(JSON.stringify({ permissions }), { status: 200 }));
-    }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`));
+function stub(route: (url: string, init: RequestInit) => Response | undefined = () => undefined) {
+  const fetchMock = vi.fn(async (input: string, init: RequestInit = {}) => {
+    const url = String(input);
+    const routed = route(url, init);
+    if (routed) return routed;
+    if (url.startsWith('/api/v1/servers')) return page([{ id: SERVER, name: 'Север' }]);
+    if (url.startsWith('/api/v1/whitelist/members')) return page([member()]);
+    if (url.startsWith('/api/v1/whitelist')) return page([request()]);
+    return json(envelope('not_found'), 404);
   });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
 }
+const calls = (fetchMock: ReturnType<typeof stub>) =>
+  fetchMock.mock.calls.map(([url, init]) => ({
+    line: `${(init as RequestInit | undefined)?.method ?? 'GET'} ${url}`,
+    body: (init as RequestInit | undefined)?.body,
+  }));
+const lines = (fetchMock: ReturnType<typeof stub>) => calls(fetchMock).map((c) => c.line);
 
+beforeEach(() => held.clear());
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
 describe('WhitelistSettingsPage', () => {
-  it(
-    'renders the whitelist role section and the applications section',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch());
-      render(<WhitelistSettingsPage />);
-      expect(await screen.findByRole('heading', { name: 'Whitelist' })).toBeInTheDocument();
-      expect(await screen.findByText(/заявки на whitelist/i)).toBeInTheDocument();
-      expect(screen.getByText(/приём заявок открыт/i)).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('lists pending requests from GET /whitelist without actions for a viewer', async () => {
+    const fetchMock = stub();
+    await act(async () => render(<WhitelistSettingsPage />));
+    const row = (await screen.findByText('Играю два года')).closest('tr') as HTMLElement;
+    expect(row).toHaveTextContent('Ivan');
+    expect(row).toHaveTextContent('Все серверы');
+    expect(row).toHaveTextContent('Ждёт решения');
+    expect(lines(fetchMock)).toContain('GET /api/v1/whitelist?limit=50&state=pending');
+    expect(within(row).queryByRole('button', { name: 'Одобрить' })).not.toBeInTheDocument();
+  });
 
-  it(
-    'hides the portal save control when the user lacks whitelist:edit',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ permissions: ['whitelist:view'] }));
-      render(<WhitelistSettingsPage />);
-      await screen.findByText(/заявки на whitelist/i);
-      expect(screen.queryByRole('button', { name: /сохранить настройки портала/i })).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('says the queue is empty and where requests come from', async () => {
+    stub((url) => (url.startsWith('/api/v1/whitelist?') ? page([]) : undefined));
+    await act(async () => render(<WhitelistSettingsPage />));
+    expect(await screen.findByText('Новых заявок нет')).toBeInTheDocument();
+    expect(screen.getByText(/новые появятся здесь/)).toBeInTheDocument();
+  });
 
-  it(
-    'offers the whitelist role picker only with user:manage_roles (#8)',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ permissions: ['whitelist:view', 'whitelist:edit'] }));
-      render(<WhitelistSettingsPage />);
+  it('filters by state and server and offers to go back to pending', async () => {
+    const fetchMock = stub((url) => (url.includes('state=rejected') ? page([]) : undefined));
+    await act(async () => render(<WhitelistSettingsPage />));
+    await screen.findByText('Играю два года');
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Статус заявки'), { target: { value: 'rejected' } });
+    });
+    await waitFor(() => expect(screen.getByLabelText('Сервер')).toHaveTextContent('Только Север'));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Сервер'), { target: { value: SERVER } });
+    });
+    expect(await screen.findByText('Заявок с такими фильтрами нет')).toBeInTheDocument();
+    expect(lines(fetchMock)).toContain(
+      `GET /api/v1/whitelist?limit=50&state=rejected&server_id=${SERVER}`,
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Показать ждущие решения' })),
+    );
+    expect(await screen.findByText('Играю два года')).toBeInTheDocument();
+  });
+
+  it('approves a request with an end date and drops it from the pending list', async () => {
+    held.add('whitelist:manage');
+    const fetchMock = stub((url, init) =>
+      init.method === 'POST' && url.endsWith('/approve')
+        ? json(request({ state: 'approved', role_assignment_id: 12 }))
+        : undefined,
+    );
+    await act(async () => render(<WhitelistSettingsPage />));
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Одобрить' })));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Действует до'), {
+      target: { value: '2099-01-02T03:04' },
+    });
+    await act(async () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Одобрить' })),
+    );
+    const post = calls(fetchMock).find((c) => c.line === 'POST /api/v1/whitelist/5/approve');
+    expect(JSON.parse(String(post?.body))).toEqual({
+      comment: null,
+      expires_at: new Date('2099-01-02T03:04').toISOString(),
+    });
+    expect(await screen.findByText('Ivan добавлен в whitelist.')).toBeInTheDocument();
+    expect(screen.queryByText('Играю два года')).not.toBeInTheDocument();
+  });
+
+  it('rejects a request with a comment and keeps it under the «Все заявки» filter', async () => {
+    held.add('whitelist:manage');
+    const fetchMock = stub((url, init) =>
+      init.method === 'POST' && url.endsWith('/reject')
+        ? json(request({ state: 'rejected', decision_comment: 'мало часов' }))
+        : undefined,
+    );
+    await act(async () => render(<WhitelistSettingsPage />));
+    await screen.findByText('Играю два года');
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Статус заявки'), { target: { value: '' } });
+    });
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Отклонить' })),
+    );
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Комментарий/), {
+      target: { value: ' мало часов ' },
+    });
+    await act(async () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Отклонить' })),
+    );
+    const post = calls(fetchMock).find((c) => c.line === 'POST /api/v1/whitelist/5/reject');
+    expect(JSON.parse(String(post?.body))).toEqual({ comment: 'мало часов' });
+    expect(lines(fetchMock)).toContain('GET /api/v1/whitelist?limit=50');
+    const row = (await screen.findByText('Играю два года')).closest('tr') as HTMLElement;
+    expect(row).toHaveTextContent('Отклонена');
+    expect(row).toHaveTextContent('мало часов');
+  });
+
+  it('reloads when someone else already decided the request', async () => {
+    held.add('whitelist:manage');
+    const fetchMock = stub((_url, init) =>
+      init.method === 'POST' ? json(envelope('already_decided'), 409) : undefined,
+    );
+    await act(async () => render(<WhitelistSettingsPage />));
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Отклонить' })),
+    );
+    await act(async () =>
+      fireEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Отклонить' }),
+      ),
+    );
+    await waitFor(() =>
       expect(
-        await screen.findByText(/Выбрать роль whitelist может только пользователь с правом/),
-      ).toBeInTheDocument();
-      expect(screen.queryByLabelText('Роль для whitelist')).toBeNull();
-      cleanup();
+        lines(fetchMock).filter((l) => l === 'GET /api/v1/whitelist?limit=50&state=pending'),
+      ).toHaveLength(2),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({ permissions: ['whitelist:view', 'whitelist:edit', 'user:manage_roles'] }),
-      );
-      render(<WhitelistSettingsPage />);
-      expect(await screen.findByLabelText('Роль для whitelist')).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('shows no access when GET /whitelist is forbidden', async () => {
+    stub((url) =>
+      url.startsWith('/api/v1/whitelist')
+        ? json({ ...envelope('forbidden'), details: { permission: 'whitelist:manage' } }, 403)
+        : undefined,
+    );
+    await act(async () => render(<WhitelistSettingsPage />));
+    expect(await screen.findByText('Нет доступа')).toBeInTheDocument();
+  });
 
-  it(
-    'shows a retryable network-error banner instead of hanging on the skeleton (#730)',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ settingsNetworkError: true }));
-      render(<WhitelistSettingsPage />);
-      expect(
-        await screen.findByText(/Ошибка сети: Не удалось связаться с сервером/),
-      ).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('lists members, adds one by SteamID and removes one', async () => {
+    held.add('whitelist:manage');
+    const fetchMock = stub((url, init) => {
+      if (init.method === 'POST' && url === '/api/v1/whitelist/members')
+        return json(member({ assignment_id: 13, player_name: 'Petr', server_id: null }), 201);
+      if (init.method === 'DELETE') return json(member());
+      return undefined;
+    });
+    await act(async () => render(<WhitelistSettingsPage />));
+    await screen.findByText('Играю два года');
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Участники' })));
+    const row = (await screen.findByText('ветеран')).closest('tr') as HTMLElement;
+    await waitFor(() => expect(row).toHaveTextContent('Север'));
+    expect(row).toHaveTextContent('Бессрочно');
+    expect(lines(fetchMock)).toContain('GET /api/v1/whitelist/members?limit=100');
 
-  it(
-    'keeps the settings of the newest read when an older retry answers last',
-    async () => {
-      const base = mockFetch({ permissions: ['whitelist:view', 'whitelist:edit'] });
-      const slowRetry = deferred<Response>();
-      let reads = 0;
-      vi.stubGlobal(
-        'fetch',
-        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-          if (!String(input).endsWith('/api/v1/whitelist/settings') || init?.method === 'PUT') {
-            return base(input, init);
-          }
-          reads += 1;
-          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
-          if (reads === 2) return slowRetry.promise;
-          return base(input, init);
-        }),
-      );
-      render(<WhitelistSettingsPage />);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' })));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Игрок'), {
+      target: { value: ' 76561198000000002 ' },
+    });
+    await act(async () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Добавить' })),
+    );
+    const post = calls(fetchMock).find((c) => c.line === 'POST /api/v1/whitelist/members');
+    expect(JSON.parse(String(post?.body))).toEqual({
+      player: '76561198000000002',
+      server_id: null,
+      expires_at: null,
+      comment: null,
+    });
+    expect(await screen.findByText('Petr добавлен в whitelist.')).toBeInTheDocument();
 
-      const retry = await screen.findByRole('button', { name: 'Повторить' });
-      fireEvent.click(retry);
-      fireEvent.click(retry);
-      expect(await screen.findByText('VIP')).toBeInTheDocument();
-      slowRetry.resolve(
-        new Response(
-          JSON.stringify({ whitelist_role_id: 'role-old', whitelist_role_name: 'Старая роль' }),
-          { status: 200 },
-        ),
-      );
-      await act(async () => {});
+    await act(async () =>
+      fireEvent.click(
+        within(
+          await screen.findByText('ветеран').then((c) => c.closest('tr') as HTMLElement),
+        ).getByRole('button', { name: 'Убрать' }),
+      ),
+    );
+    await act(async () =>
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Убрать' })),
+    );
+    expect(lines(fetchMock)).toContain('DELETE /api/v1/whitelist/members/12');
+    expect(await screen.findByText('Ivan убран из whitelist.')).toBeInTheDocument();
+  });
 
-      expect(screen.getByText('VIP')).toBeInTheDocument();
-      expect(screen.queryByText('Старая роль')).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'does not report the network failure of an older retry once a newer read succeeded',
-    async () => {
-      const base = mockFetch({ permissions: ['whitelist:view', 'whitelist:edit'] });
-      const slowRetry = deferred<Response>();
-      let reads = 0;
-      vi.stubGlobal(
-        'fetch',
-        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-          if (!String(input).endsWith('/api/v1/whitelist/settings') || init?.method === 'PUT') {
-            return base(input, init);
-          }
-          reads += 1;
-          if (reads === 1) return Promise.resolve(new Response(null, { status: 500 }));
-          if (reads === 2) return slowRetry.promise;
-          return base(input, init);
-        }),
-      );
-      render(<WhitelistSettingsPage />);
-
-      const retry = await screen.findByRole('button', { name: 'Повторить' });
-      fireEvent.click(retry);
-      fireEvent.click(retry);
-      await screen.findByText('VIP');
-      slowRetry.reject(new Error('offline'));
-      await act(async () => {});
-
-      expect(screen.queryByText('Не удалось выполнить запрос')).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'explains a 403 on /api/v1/roles instead of silently leaving the role picker empty (#730)',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({
-          permissions: ['whitelist:view', 'whitelist:edit', 'user:manage_roles'],
-          rolesStatus: 403,
-        }),
-      );
-      render(<WhitelistSettingsPage />);
-      expect(
-        await screen.findByText('Список ролей недоступен: нужно право «Просмотр ролей».'),
-      ).toBeInTheDocument();
-      // A settings-load error from the parallel settings fetch must not be
-      // masked, and vice versa — the 403 here shouldn't produce one either.
-      expect(screen.queryByText(/Не удалось выполнить запрос/)).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'explains a too_many_rows import failure in Russian with the row limit',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({
-          importReply: { status: 413, body: { error: 'too_many_rows', max_rows: 500 } },
-        }),
-      );
-      render(<WhitelistSettingsPage />);
-      const textarea = await screen.findByRole('textbox', { name: /csv/i });
-      fireEvent.change(textarea, { target: { value: 'steam_id64\n76561198000000001' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
-
-      expect(
-        await screen.findByText('Ошибка импорта: в файле слишком много строк (максимум 500)'),
-      ).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'never prints an object error body as [object Object]',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({ importReply: { status: 400, body: { error: { code: 'x' } } } }),
-      );
-      render(<WhitelistSettingsPage />);
-      const textarea = await screen.findByRole('textbox', { name: /csv/i });
-      fireEvent.change(textarea, { target: { value: 'a' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Импортировать' }));
-
-      expect(
-        await screen.findByText('Ошибка импорта: Сервер вернул ошибку (код 400).'),
-      ).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'keeps the picked whitelist role when Повторить reloads the page data',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        mockFetch({
-          permissions: ['whitelist:view', 'whitelist:edit', 'user:manage_roles'],
-          putSettingsStatus: 500,
-          roles: [
-            { id: 'role-vip', name: 'VIP', color: '#fff', is_system_role: false },
-            { id: 'role-guest', name: 'Guest', color: '#000', is_system_role: false },
-          ],
-        }),
-      );
-      render(<WhitelistSettingsPage />);
-      await screen.findByRole('option', { name: 'Guest' });
-
-      fireEvent.change(screen.getByLabelText('Роль для whitelist'), {
-        target: { value: 'role-guest' },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
-      fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
-
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument(),
-      );
-      expect(screen.getByLabelText('Роль для whitelist')).toHaveValue('role-guest');
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('explains invalid_player_id when adding', async () => {
+    held.add('whitelist:manage');
+    stub((_url, init) =>
+      init.method === 'POST' ? json(envelope('invalid_player_id'), 400) : undefined,
+    );
+    await act(async () => render(<WhitelistSettingsPage />));
+    await screen.findByText('Играю два года');
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: 'Участники' })));
+    await screen.findByText('ветеран');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Добавить игрока' })));
+    fireEvent.change(screen.getByLabelText('Игрок'), { target: { value: 'abc' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Добавить' })));
+    expect(await screen.findByText(/Не удалось распознать игрока/)).toBeInTheDocument();
+  });
 });

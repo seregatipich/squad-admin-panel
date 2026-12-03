@@ -96,7 +96,8 @@ export function AlertDialog({
       onClose={handleClose}
       title={title}
       size={size}
-      closeLabel={cancelLabel}
+      // Крестик — «Закрыть»: две «Отмены» подряд путают скринридер (ревью П6, Recheck).
+      closeLabel="Закрыть"
       dismissible={!busy}
       footer={
         <>
@@ -104,7 +105,7 @@ export function AlertDialog({
             {cancelLabel}
           </Button>
           <Button
-            variant={tone === 'destructive' ? 'destructive' : 'primary'}
+            variant={tone === 'destructive' ? 'dangerSolid' : 'primary'}
             onClick={handleConfirm}
             disabled={!confirmable}
             loading={busy}

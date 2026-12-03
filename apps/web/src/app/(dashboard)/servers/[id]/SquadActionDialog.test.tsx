@@ -55,7 +55,7 @@ describe('SquadActionDialog — запросы', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(lastCall(fetchMock)).toEqual({
       url: `/api/v1/servers/${SERVER_ID}/players/eos%2Falpha/team-change`,
-      body: { from_team_id: 1 },
+      body: {},
     });
   });
 
@@ -68,7 +68,7 @@ describe('SquadActionDialog — запросы', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(lastCall(fetchMock)).toEqual({
       url: `/api/v1/servers/${SERVER_ID}/players/eos-alpha/remove-from-squad`,
-      body: { from_team_id: 2, from_squad_id: 4 },
+      body: {},
     });
   });
 
@@ -82,7 +82,7 @@ describe('SquadActionDialog — запросы', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(lastCall(fetchMock)).toEqual({
       url: `/api/v1/servers/${SERVER_ID}/squads/1/3/disband`,
-      body: { expected_name: 'Armor', expected_creator_eos_id: 'eos-creator' },
+      body: {},
     });
   });
 });
@@ -107,7 +107,8 @@ describe('SquadActionDialog — неподтверждённая команда'
     expect(onDone).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: /^перекинуть$/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /^закрыть$/i }));
+    // Крестик AlertDialog тоже «Закрыть» — жмём кнопку в подвале (последнюю).
+    fireEvent.click(screen.getAllByRole('button', { name: /^закрыть$/i }).at(-1) as HTMLElement);
 
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -116,12 +117,11 @@ describe('SquadActionDialog — неподтверждённая команда'
 
 describe('SquadActionDialog — отказы', () => {
   it.each([
-    [409, { error: 'team_changed', current_team_id: 2 }, /уже сменил команду/],
-    [409, { error: 'team_change_in_progress' }, /только что перекинули/],
-    [409, { error: 'roster_stale' }, /ростера устарели/],
-    [403, { error: 'forbidden' }, /Недостаточно прав/],
-    [409, { error: 'game_rejected', code: 'player_not_found' }, /игрока уже нет/],
-    [502, { error: 'team_change_failed', reason: 'worker_not_connected' }, /игровому серверу/],
+    [403, { code: 'forbidden', message: 'forbidden' }, /Недостаточно прав/],
+    [404, { code: 'not_found', message: 'not found' }, /уже нет на сервере/],
+    [502, { code: 'command_failed', message: 'rejected' }, /Игра отклонила команду/],
+    [504, { code: 'timeout', message: 'timeout' }, /не ответил вовремя/],
+    [502, { code: 'bridge_down', message: 'no bridge' }, /игровому серверу/],
   ])(
     'показывает причину по-русски (HTTP %s %j) и не закрывает окно',
     async (status, body, text) => {
@@ -146,15 +146,15 @@ describe('SquadActionDialog — отказы', () => {
   });
 
   it('не тащит ошибку прошлого действия в следующее окно', async () => {
-    stubPost(() => json({ error: 'roster_stale' }, 409));
+    stubPost(() => json({ code: 'forbidden', message: 'forbidden' }, 403));
     const view = render(
       <SquadActionDialog request={TEAM_CHANGE} onClose={() => {}} onDone={() => {}} />,
     );
     fireEvent.click(screen.getByRole('button', { name: /^перекинуть$/i }));
-    await screen.findByText(/ростера устарели/);
+    await screen.findByText(/Недостаточно прав/);
 
     view.rerender(<SquadActionDialog request={DISBAND} onClose={() => {}} onDone={() => {}} />);
 
-    expect(screen.queryByText(/ростера устарели/)).toBeNull();
+    expect(screen.queryByText(/Недостаточно прав/)).toBeNull();
   });
 });

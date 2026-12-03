@@ -26,8 +26,9 @@ const CONTROL_BASE =
   'w-full rounded-ctl border bg-bg text-ink transition-colors duration-150 hover:border-ink-3 focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-40';
 
 const CONTROL_SIZE: Record<FieldSize, string> = {
-  md: 'h-8 px-2.5 text-xs',
-  sm: 'h-7 px-2 text-2xs',
+  // 40px on touch screens (spec 4a), like buttons.
+  md: 'h-8 px-2.5 text-xs pointer-coarse:h-10',
+  sm: 'h-7 px-2 text-2xs pointer-coarse:h-10',
 };
 
 /** Многострочное поле растёт вниз, поэтому высота задаётся минимумом, а не `h-*`. */
@@ -183,8 +184,9 @@ export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> 
 /**
  * Флажок с подписью.
  *
- * Цель нажатия — вся строка `<label>`: сам флажок мельче 28px (§6). Цвет задаёт `accent-color`,
- * поэтому флажок остаётся нативным.
+ * Цель нажатия — вся строка `<label>`: сам флажок мельче 28px (§6). На тач-экране строка не ниже
+ * и не уже 40px, а флажок крупнее (§1.7) — это важно для флажка выбора в карточке, у которого
+ * подпись только для скринридера. Цвет задаёт `accent-color`, поэтому флажок остаётся нативным.
  *
  * @param label Что означает включённое состояние.
  */
@@ -192,7 +194,7 @@ export function Checkbox({ label, disabled = false, className, ...rest }: Checkb
   return (
     <label
       className={cx(
-        'flex min-h-7 items-center gap-2 text-xs text-ink',
+        'flex min-h-7 items-center gap-2 text-xs text-ink pointer-coarse:min-h-10 pointer-coarse:min-w-10',
         disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer',
         className,
       )}
@@ -200,7 +202,7 @@ export function Checkbox({ label, disabled = false, className, ...rest }: Checkb
       <input
         type="checkbox"
         disabled={disabled}
-        className="size-3.5 shrink-0 accent-accent"
+        className="size-3.5 shrink-0 accent-accent pointer-coarse:size-5"
         {...rest}
       />
       <span>{label}</span>
@@ -254,6 +256,9 @@ export function Switch({
       onClick={() => onChange(!checked)}
       className={cx(
         'inline-flex h-6 w-10 shrink-0 items-center rounded-ctl transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40',
+        // Решение 4a: цель касания ≥40px при `pointer: coarse` — невидимая зона
+        // вокруг трека, строка таблицы и сам переключатель не растут.
+        'relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2',
         checked ? 'bg-accent' : 'bg-line-2',
         className,
       )}

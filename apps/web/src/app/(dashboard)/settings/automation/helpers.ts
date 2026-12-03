@@ -125,3 +125,58 @@ export function sampleFor(
       return {};
   }
 }
+
+const OPERATOR_SIGN: Record<string, string> = { gte: '≥', lte: '≤', gt: '>', lt: '<', eq: '=' };
+const WEEKDAY_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+function quote(value: unknown, max = 60): string {
+  const text = String(value ?? '');
+  return `«${text.length > max ? `${text.slice(0, max - 1)}…` : text}»`;
+}
+
+function clock(minute: unknown): string | null {
+  if (typeof minute !== 'number' || !Number.isFinite(minute)) return null;
+  const h = Math.floor(minute / 60) % 24;
+  const m = Math.floor(minute % 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/**
+ * Человеческое описание совпадения из истории запусков (§2.G): вместо сырого JSON —
+ * «Слово «чит» в сообщении «…»», «Игроков 82 ≥ 80». Поля — как их пишет
+ * `automation-engine` (`@squad/shared-types`); незнакомая форма — пары «ключ: значение».
+ */
+export function describeMatched(conditionType: string | null, matched: unknown): string {
+  if (!matched || typeof matched !== 'object') return '—';
+  const m = matched as Record<string, unknown>;
+  switch (conditionType) {
+    case 'chat_keyword':
+      if (m.keyword !== undefined)
+        return m.message !== undefined
+          ? `Слово ${quote(m.keyword)} в сообщении ${quote(m.message)}`
+          : `Слово ${quote(m.keyword)}`;
+      break;
+    case 'player_count':
+      if (typeof m.observed === 'number')
+        return `Игроков ${m.observed} ${OPERATOR_SIGN[String(m.operator)] ?? String(m.operator ?? '')} ${String(m.threshold ?? '')}`.trim();
+      break;
+    case 'time_of_day': {
+      const at = clock(m.minute);
+      if (at) {
+        const day = typeof m.weekday === 'number' ? WEEKDAY_SHORT[m.weekday] : undefined;
+        return day ? `Время ${at}, ${day}` : `Время ${at}`;
+      }
+      break;
+    }
+    case 'player_flag':
+      if (m.flag !== undefined) return `Флаг ${quote(m.flag)}: ${m.has ? 'есть' : 'нет'}`;
+      break;
+    case null:
+      break;
+  }
+  const pairs = Object.entries(m).map(
+    ([key, value]) =>
+      `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`,
+  );
+  return pairs.length > 0 ? pairs.join(' · ') : '—';
+}

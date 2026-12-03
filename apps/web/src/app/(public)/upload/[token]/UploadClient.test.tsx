@@ -24,6 +24,7 @@ class FakeXhr {
   method = '';
   url = '';
   body: unknown = null;
+  headers: Record<string, string> = {};
 
   constructor() {
     FakeXhr.last = this;
@@ -33,6 +34,11 @@ class FakeXhr {
   open(method: string, url: string): void {
     this.method = method;
     this.url = url;
+  }
+
+  setRequestHeader(name: string, value: string): void {
+    if (/[^\x20-\x7e]/.test(value)) throw new TypeError('invalid header value');
+    this.headers[name] = value;
   }
 
   send(body: unknown): void {
@@ -92,6 +98,9 @@ describe('UploadClient', () => {
     expect(input).not.toHaveClass('hidden');
     expect(input).toHaveClass('sr-only');
 
+    // Первая остановка — «Подробнее» (ⓘ) у подзаголовка, следующая — поле файла.
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Подробнее' })).toHaveFocus();
     await userEvent.tab();
     expect(input).toHaveFocus();
   });
@@ -99,10 +108,11 @@ describe('UploadClient', () => {
   it('starts the upload for a file chosen through the keyboard-focused input', async () => {
     render(<UploadClient token="tok-1" />);
     await userEvent.tab();
+    await userEvent.tab();
     expect(screen.getByTestId('upload-input')).toHaveFocus();
 
     await userEvent.upload(screen.getByTestId('upload-input'), pngFile());
-    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?token=tok-1');
+    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?name=clip.png');
   });
 
   it('labels the drop zone by the file input so a click anywhere in it opens the picker', () => {
@@ -110,13 +120,31 @@ describe('UploadClient', () => {
     expect(screen.getByLabelText(/Перетащите файл/)).toBe(screen.getByTestId('upload-input'));
   });
 
-  it('posts the chosen file to the public endpoint with the token in the query string', async () => {
-    render(<UploadClient token="tok /1" />);
-    await userEvent.upload(screen.getByTestId('upload-input'), pngFile());
+  it('posts the raw file with the token in X-Upload-Token, not in the URL', async () => {
+    render(<UploadClient token="abc.secret" />);
+    const file = pngFile();
+    await userEvent.upload(screen.getByTestId('upload-input'), file);
 
     expect(FakeXhr.last?.method).toBe('POST');
-    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?token=tok%20%2F1');
-    expect(FakeXhr.last?.body).toBeInstanceOf(FormData);
+    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?name=clip.png');
+    expect(FakeXhr.last?.url).not.toContain('abc.secret');
+    expect(FakeXhr.last?.headers).toEqual({ 'X-Upload-Token': 'abc.secret' });
+    expect(FakeXhr.last?.body).toBe(file);
+  });
+
+  it('sends a video as the raw body too, with no timecode step', async () => {
+    render(<UploadClient token="tok-1" />);
+    await userEvent.upload(screen.getByTestId('upload-input'), mp4File());
+    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?name=clip.mp4');
+    expect(FakeXhr.last?.body).toBeInstanceOf(File);
+    expect(screen.queryByRole('button', { name: 'Добавить таймкод' })).toBeNull();
+  });
+
+  it('refuses a token that cannot be a header value without sending anything', async () => {
+    render(<UploadClient token="токен" />);
+    await userEvent.upload(screen.getByTestId('upload-input'), pngFile());
+    expect(FakeXhr.last?.body).toBeNull();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Ссылка');
   });
 
   it('shows transferred megabytes, speed and percent while uploading', async () => {
@@ -147,18 +175,26 @@ describe('UploadClient', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Файл загружен');
   });
 
-  it('explains a spent or expired link when the server answers 410', async () => {
+  it('explains a spent or expired link when the server answers 403 invalid_upload_token', async () => {
     render(<UploadClient token="tok-1" />);
     await userEvent.upload(screen.getByTestId('upload-input'), pngFile());
 
     act(() => {
       const xhr = FakeXhr.last;
       if (!xhr) throw new Error('no request issued');
-      xhr.status = 410;
+      xhr.status = 403;
+      xhr.responseText = JSON.stringify({
+        code: 'invalid_upload_token',
+        message: 'the upload token is unknown, used or expired',
+        details: null,
+        request_id: null,
+      });
       xhr.onload?.();
     });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('ссылк');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Ссылка для загрузки');
+    expect(alert).not.toHaveTextContent('unknown, used');
   });
 
   it('explains a network failure', async () => {
@@ -175,14 +211,14 @@ describe('UploadClient', () => {
   it('accepts a dropped file and starts the upload', () => {
     render(<UploadClient token="tok-1" />);
     dropFile(pngFile());
-    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?token=tok-1');
+    expect(FakeXhr.last?.url).toBe('/api/v1/public/media?name=clip.png');
   });
 
   it('refuses an unsupported format locally without issuing a request', () => {
     render(<UploadClient token="tok-1" />);
     dropFile(pdfFile());
     expect(FakeXhr.last).toBeNull();
-    expect(screen.getByRole('alert')).toHaveTextContent('формат');
+    expect(screen.getByRole('alert')).toHaveTextContent('Принимаются только');
   });
 
   it('highlights the drop zone while a file is dragged over it', () => {
@@ -251,83 +287,11 @@ describe('UploadClient', () => {
     });
     act(() => {
       if (!first) throw new Error('no request issued');
-      first.status = 410;
+      first.status = 403;
       first.onload?.();
     });
 
     expect(view.getByRole('status')).toHaveTextContent('Файл загружен');
     expect(view.queryByRole('alert')).toBeNull();
-  });
-
-  describe('a video with timecodes', () => {
-    /** Gives the happy-dom preview a duration and a position, and spies on `play`. */
-    function fakePreview(currentTime: number, duration = 120) {
-      const video = screen.getByTestId('upload-preview') as HTMLVideoElement;
-      Object.defineProperty(video, 'duration', { configurable: true, get: () => duration });
-      video.currentTime = currentTime;
-      const play = vi.fn(() => Promise.resolve());
-      video.play = play;
-      return { video, play };
-    }
-
-    it('previews a chosen video instead of sending it at once', async () => {
-      render(<UploadClient token="tok-1" />);
-      await userEvent.upload(screen.getByTestId('upload-input'), mp4File());
-
-      expect(FakeXhr.created).toBe(0);
-      expect(screen.getByTestId('upload-preview')).toHaveAttribute('src', 'blob:preview-1');
-      expect(screen.getByRole('button', { name: 'Отправить' })).toBeInTheDocument();
-    });
-
-    it('sends the timecodes before the file, in offset order', async () => {
-      render(<UploadClient token="tok-1" />);
-      await userEvent.upload(screen.getByTestId('upload-input'), mp4File());
-
-      fakePreview(42.37);
-      await userEvent.click(screen.getByRole('button', { name: 'Добавить таймкод' }));
-      expect(screen.getByRole('textbox', { name: 'Время' })).toHaveValue('0:42.3');
-      await userEvent.type(screen.getByRole('textbox', { name: 'Описание' }), 'тимкилл');
-      await userEvent.click(screen.getByRole('button', { name: 'Добавить' }));
-
-      fakePreview(5);
-      await userEvent.click(screen.getByRole('button', { name: 'Добавить таймкод' }));
-      await userEvent.type(screen.getByRole('textbox', { name: 'Описание' }), 'начало');
-      await userEvent.click(screen.getByRole('button', { name: 'Добавить' }));
-
-      await userEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-
-      const body = FakeXhr.last?.body as FormData;
-      expect([...body.keys()]).toEqual(['timecodes', 'file']);
-      expect(JSON.parse(String(body.get('timecodes')))).toEqual([
-        { offset_seconds: 5, note: 'начало' },
-        { offset_seconds: 42.3, note: 'тимкилл' },
-      ]);
-    });
-
-    it('seeks the preview when a draft timecode is clicked, and drops a removed one', async () => {
-      render(<UploadClient token="tok-1" />);
-      await userEvent.upload(screen.getByTestId('upload-input'), mp4File());
-      fakePreview(10);
-      await userEvent.click(screen.getByRole('button', { name: 'Добавить таймкод' }));
-      await userEvent.type(screen.getByRole('textbox', { name: 'Описание' }), 'момент');
-      await userEvent.click(screen.getByRole('button', { name: 'Добавить' }));
-
-      const { video, play } = fakePreview(0);
-      await userEvent.click(screen.getByRole('button', { name: 'Перейти к 0:10: момент' }));
-      expect(video.currentTime).toBe(10);
-      expect(play).toHaveBeenCalledOnce();
-
-      await userEvent.click(screen.getByRole('button', { name: 'Убрать' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-      expect([...(FakeXhr.last?.body as FormData).keys()]).toEqual(['file']);
-    });
-
-    it('sends a video without timecodes as just the file', async () => {
-      render(<UploadClient token="tok-1" />);
-      await userEvent.upload(screen.getByTestId('upload-input'), mp4File());
-      await userEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-      expect([...(FakeXhr.last?.body as FormData).keys()]).toEqual(['file']);
-      expect(screen.getByRole('progressbar')).toBeInTheDocument();
-    });
   });
 });

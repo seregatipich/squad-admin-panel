@@ -101,13 +101,25 @@ describe('TokensPage', () => {
     expect(screen.queryByRole('table', { name: 'API-токены' })).not.toBeInTheDocument();
   });
 
+  it('leads the empty state to the create form (§1.6)', async () => {
+    tokens = [];
+    await renderPage();
+    await screen.findByText('Токенов пока нет');
+    // Кнопка пустого состояния — последняя из двух «Новый токен» (первая — в шапке).
+    const [, emptyAction] = await screen.findAllByRole('button', { name: 'Новый токен' });
+    fireEvent.click(emptyAction as HTMLElement);
+    expect(screen.getByLabelText('Имя')).toHaveFocus();
+  });
+
   it('creates a token with the selected scopes and shows the secret once', async () => {
     tokens = [];
     const fetchMock = await renderPage();
     await screen.findByText('Токенов пока нет');
 
+    fireEvent.click(screen.getAllByRole('button', { name: 'Новый токен' })[0] as HTMLElement);
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Discord bot' } });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'role:view' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Роли/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /role:view/ }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
     });
@@ -127,9 +139,9 @@ describe('TokensPage', () => {
     await renderPage();
     expect(await screen.findByText('CI runner')).toBeInTheDocument();
 
-    expect(screen.queryByRole('button', { name: 'Создать токен' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Новый токен' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Имя')).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'role:view' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /role:view/ })).not.toBeInTheDocument();
     expect(screen.getByText('api_token:create')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Отозвать' })).toBeInTheDocument();
   });
@@ -138,6 +150,7 @@ describe('TokensPage', () => {
     const fetchMock = await renderPage();
     await screen.findByText('CI runner');
 
+    fireEvent.click(screen.getByRole('button', { name: 'Новый токен' }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));
     });
@@ -209,6 +222,7 @@ describe('TokensPage', () => {
       ),
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Новый токен' }));
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'ещё один' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Создать токен' }));

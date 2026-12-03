@@ -1,20 +1,20 @@
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/lib/dal';
 import { pageTitle } from '@/lib/page-title';
-import { UsersBrowser } from './UsersBrowser';
+import { StaffBrowser } from './StaffBrowser';
 
 export const dynamic = 'force-dynamic';
 
-export const metadata = pageTitle('nav.administration');
+export const metadata = pageTitle('nav.playerRoles');
 
 /**
- * `/users` — panel-role registry, editable (assign/unassign) with `user:manage_roles`. Gated like `/vips` and `/suspects`:
- * `user:view` mirrors `GET /api/v1/users`, so a missing permission does not leave the page on its skeleton forever.
+ * `/users` — who holds which role (`GET /staff`, `GET /roles/{id}/members`); granting and revoking
+ * need `roles:assign`. Gated on `roles:read`, the permission of every read the page makes.
  */
 export default async function UsersPage() {
   const me = await requireSession();
-  if (!me.permissions.includes('user:view')) {
+  if (!me.permissions.includes('roles:read')) {
     redirect('/dashboard');
   }
-  return <UsersBrowser />;
+  return <StaffBrowser />;
 }

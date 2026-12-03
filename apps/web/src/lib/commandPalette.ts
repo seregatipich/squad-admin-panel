@@ -17,8 +17,8 @@ export type PaletteResult =
   | ({ kind: 'server' } & ServerResult);
 
 /**
- * Returns the nav pages visible to `permissions` whose label or href match
- * `query` (case-insensitive substring). An empty query matches every visible
+ * Returns the nav pages visible to `permissions` whose label, href, hint or old names
+ * (`keywords`, e.g. «администрация» for «Роли игроков») match `query` (case-insensitive substring). An empty query matches every visible
  * page.
  */
 export function filterPageResults(
@@ -34,7 +34,9 @@ export function filterPageResults(
   return visible.filter(
     (item) =>
       item.label.toLowerCase().includes(needle) ||
-      (item.href?.toLowerCase().includes(needle) ?? false),
+      (item.href?.toLowerCase().includes(needle) ?? false) ||
+      (item.hint?.toLowerCase().includes(needle) ?? false) ||
+      (item.keywords?.some((word) => word.includes(needle)) ?? false),
   );
 }
 
@@ -45,7 +47,7 @@ export function filterServerResults(servers: ServerResult[], query: string): Ser
   return servers.filter(
     (server) =>
       server.display_name.toLowerCase().includes(needle) ||
-      server.slug.toLowerCase().includes(needle),
+      (server.slug ?? '').toLowerCase().includes(needle),
   );
 }
 
@@ -80,7 +82,7 @@ export function resultHref(result: PaletteResult): string {
     case 'page':
       return result.href ?? '';
     case 'player':
-      return `/all-players/${result.id}`;
+      return `/players/${result.id}`;
     case 'server':
       return `/servers/${result.id}`;
   }

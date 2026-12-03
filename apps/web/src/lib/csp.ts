@@ -37,25 +37,48 @@ export interface PolicyOptions {
    * `next build` emits no `eval`, so production does without.
    */
   production: boolean;
+  /**
+   * The panel's public origin (`APP_ORIGIN`), e.g. `https://panel.example`.
+   * Adds `wss://<host>` to `connect-src` for the backend's `/api/v1/ws`; without
+   * it only same-origin connections are allowed.
+   */
+  appOrigin?: string | undefined;
 }
 
-/** Steam CDN hosts serving the `avatar_url` values stored by the steam-refresh worker. */
-const STEAM_AVATAR_HOSTS = 'https://avatars.steamstatic.com https://avatars.akamai.steamstatic.com';
+/** Steam CDN hosts (avatars, profile images). */
+const STEAM_IMAGE_HOSTS = 'https://*.steamstatic.com';
+
+/** `wss://<host>` of `appOrigin`; `''` when it is unset or not an http(s) URL. */
+function websocketSource(appOrigin: string | undefined): string {
+  if (!appOrigin) return '';
+  try {
+    const url = new URL(appOrigin);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+    return ` ${url.protocol === 'https:' ? 'wss' : 'ws'}://${url.host}`;
+  } catch {
+    return '';
+  }
+}
 
 /**
  * Builds the policy for one response. It is the same for every page: App Router
  * soft navigation (`next/link`) keeps the policy of the document that was loaded
  * first, so a per-route policy would apply to the wrong pages.
  *
+ * `'strict-dynamic'` lets the nonce-trusted framework scripts load their chunks
+ * (and the dev-only mock worker bootstrap) without listing hosts. `connect-src`
+ * adds `wss://<APP_ORIGIN host>` for the backend WebSocket.
+ *
  * Besides the defaults it allows `img-src` for `data:` URIs (Monaco's editor
- * decorations) and the Steam avatar hosts, `font-src 'self' data:`
+ * decorations) and the Steam CDN (`*.steamstatic.com`), `font-src 'self' data:`
  * (Monaco inlines its codicon font) and `worker-src 'self' blob:` (its language
  * workers start from blob URLs). The Monaco bundle is vendored into
  * `public/monaco/vs`, so no CDN is allowed.
  *
  * @returns The `Content-Security-Policy` header value.
  */
-export function contentSecurityPolicy({ nonce, production }: PolicyOptions): string {
-  const scriptSrc = `script-src 'self' 'nonce-${nonce}'${production ? '' : " 'unsafe-eval'"}`;
-  return `default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${STEAM_AVATAR_HOSTS}; font-src 'self' data:; worker-src 'self' blob:`;
+export function contentSecurityPolicy({ nonce, production, appOrigin }: PolicyOptions): string {
+  const scriptSrc = `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${production ? '' : " 'unsafe-eval'"}`;
+  const connectSrc = `connect-src 'self'${websocketSource(appOrigin)}`;
+  return `default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: ${STEAM_IMAGE_HOSTS}; ${connectSrc}; font-src 'self' data:; worker-src 'self' blob:`;
 }

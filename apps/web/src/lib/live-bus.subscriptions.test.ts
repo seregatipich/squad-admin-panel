@@ -2,11 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * The API pushes opt-in event types (chat, combat, roster
- * snapshots, …) only to sockets that subscribed to them, so the browser client
- * must declare what its mounted consumers listen to — on open, on the first
- * consumer of a type, after every reconnect — and withdraw it when the last
- * consumer unmounts.
+ * garnison-backend pushes a channel (`chat`, `roster`, `alerts`, …) only to
+ * sockets that subscribed to it, so the browser client must declare what its
+ * mounted consumers listen to — on open, on the first consumer of a target,
+ * after every reconnect — and withdraw it when the last consumer unmounts.
  */
 class FakeSocket {
   static readonly CONNECTING = 0;
@@ -16,9 +15,9 @@ class FakeSocket {
   static instances: FakeSocket[] = [];
 
   readyState = FakeSocket.CONNECTING;
-  sent: Array<{ type: string; events?: string[] }> = [];
+  sent: Array<Record<string, unknown>> = [];
   onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((ev?: { code: number }) => void) | null = null;
   onmessage: ((ev: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
 
@@ -27,7 +26,7 @@ class FakeSocket {
   }
 
   send(raw: string): void {
-    this.sent.push(JSON.parse(raw) as { type: string; events?: string[] });
+    this.sent.push(JSON.parse(raw) as Record<string, unknown>);
   }
 
   close(): void {
@@ -62,59 +61,70 @@ describe('live bus event subscriptions (browser)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('declares the types of consumers mounted before the socket opens, in one frame', async () => {
+  const SERVER = '0193f1a2-0000-7000-8000-00000000000a';
+
+  it('declares channels of consumers mounted before the socket opens, on /api/v1/ws', async () => {
     const bus = await freshBus();
-    bus.subscribe(() => {}, 'chat.message');
-    bus.subscribe(() => {}, 'combat.event');
+    bus.subscribeChannel({ channel: 'chat', server_id: SERVER }, () => {});
+    bus.subscribeChannel({ channel: 'alerts' }, () => {});
     const socket = FakeSocket.instances[0] as FakeSocket;
+    expect(socket.url).toMatch(/\/api\/v1\/ws$/);
     expect(socket.sent).toEqual([]);
 
     socket.open();
     expect(subscriptionFrames(socket)).toEqual([
-      { type: 'subscribe', events: ['chat.message', 'combat.event'] },
+      { type: 'subscribe', channel: 'chat', server_id: SERVER },
+      { type: 'subscribe', channel: 'alerts' },
     ]);
   });
 
-  it('subscribes on the first consumer of a type and unsubscribes after the last one leaves', async () => {
+  it('subscribes on the first consumer of a target and unsubscribes after the last one leaves', async () => {
     const bus = await freshBus();
-    const keepAlive = bus.subscribe(() => {});
+    const keepAlive = bus.retain();
     const socket = FakeSocket.instances[0] as FakeSocket;
     socket.open();
 
-    const first = bus.subscribe(() => {}, 'chat.message');
-    const second = bus.subscribe(() => {}, 'chat.message');
+    const target = { channel: 'roster', server_id: SERVER } as const;
+    const first = bus.subscribeChannel(target, () => {});
+    const second = bus.subscribeChannel(target, () => {});
     first();
-    expect(subscriptionFrames(socket)).toEqual([{ type: 'subscribe', events: ['chat.message'] }]);
+    expect(subscriptionFrames(socket)).toEqual([{ type: 'subscribe', ...target }]);
     second();
     expect(subscriptionFrames(socket)).toEqual([
-      { type: 'subscribe', events: ['chat.message'] },
-      { type: 'unsubscribe', events: ['chat.message'] },
+      { type: 'subscribe', ...target },
+      { type: 'unsubscribe', ...target },
     ]);
     keepAlive();
   });
 
-  it('re-declares live subscriptions on a reconnected socket', async () => {
+  it('re-declares channels on a reconnected socket', async () => {
     const bus = await freshBus();
-    bus.subscribe(() => {}, 'rcon.roster');
+    bus.subscribeChannel({ channel: 'jobs' }, () => {});
     const first = FakeSocket.instances[0] as FakeSocket;
     first.open();
 
     bus.forceReconnect();
     const second = FakeSocket.instances[1] as FakeSocket;
     second.open();
-    expect(subscriptionFrames(second)).toEqual([{ type: 'subscribe', events: ['rcon.roster'] }]);
+    expect(subscriptionFrames(second)).toEqual([{ type: 'subscribe', channel: 'jobs' }]);
   });
 
-  it('does not hand subscription acknowledgements to event consumers', async () => {
+  it('reconnects at once on 4001 and goes to login on 4003', async () => {
     const bus = await freshBus();
-    const received: string[] = [];
-    bus.subscribe((event) => received.push(event.type), 'chat.message');
-    const socket = FakeSocket.instances[0] as FakeSocket;
-    socket.open();
-
-    socket.deliver({ type: 'subscribed', events: ['chat.message'] });
-    socket.deliver({ type: 'bridge.connection', ts: 'now', data: { state: 'up', down_for_s: 0 } });
-    expect(received).toEqual(['bridge.connection']);
+    bus.retain();
+    const failures: unknown[] = [];
+    const onFailure = (event: Event) => failures.push((event as CustomEvent).detail);
+    window.addEventListener('squad:auth-failure', onFailure);
+    try {
+      (FakeSocket.instances[0] as FakeSocket).onclose?.({ code: 4001 });
+      expect(FakeSocket.instances).toHaveLength(2);
+      (FakeSocket.instances[1] as FakeSocket).onclose?.({ code: 4003 });
+      expect(failures).toEqual([{ kind: 'unauthenticated' }]);
+      expect(bus.state()).toBe('closed');
+      expect(FakeSocket.instances).toHaveLength(2);
+    } finally {
+      window.removeEventListener('squad:auth-failure', onFailure);
+    }
   });
 });
 
@@ -141,7 +151,7 @@ describe('live bus reconnect after an expired session (browser)', () => {
     const fetchMock = vi.fn(async () => ({ status: 401 }));
     vi.stubGlobal('fetch', fetchMock);
     const bus = await freshBus();
-    bus.subscribe(() => {});
+    bus.retain();
 
     await failSockets(3);
     const socketsBefore = FakeSocket.instances.length;
@@ -158,7 +168,7 @@ describe('live bus reconnect after an expired session (browser)', () => {
       vi.fn(async () => ({ status: 200 })),
     );
     const bus = await freshBus();
-    bus.subscribe(() => {});
+    bus.retain();
 
     await failSockets(3);
     const before = FakeSocket.instances.length;
@@ -178,7 +188,7 @@ describe('live bus reconnect after an expired session (browser)', () => {
       ),
     );
     const bus = await freshBus();
-    bus.subscribe(() => {}, 'chat.message');
+    bus.subscribeChannel({ channel: 'alerts' }, () => {});
 
     // The third failed reconnect starts the /me probe, which stays pending.
     await failSockets(3);
@@ -192,7 +202,7 @@ describe('live bus reconnect after an expired session (browser)', () => {
 
     expect(FakeSocket.instances.length).toBe(socketsAfterForce);
     expect(forced.readyState).toBe(FakeSocket.OPEN);
-    expect(subscriptionFrames(forced)).toEqual([{ type: 'subscribe', events: ['chat.message'] }]);
+    expect(subscriptionFrames(forced)).toEqual([{ type: 'subscribe', channel: 'alerts' }]);
     expect(bus.state()).toBe('open');
   });
 });

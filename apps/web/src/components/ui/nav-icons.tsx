@@ -1,9 +1,9 @@
 import type { ComponentType } from 'react';
 import {
-  ArchiveIcon,
   BanIcon,
   BarChartIcon,
   BoltIcon,
+  BoxesIcon,
   CalendarIcon,
   ChatIcon,
   ClipboardIcon,
@@ -11,8 +11,6 @@ import {
   CrosshairIcon,
   CrownIcon,
   DashboardIcon,
-  DatabaseIcon,
-  DiscordIcon,
   EyeIcon,
   FilterIcon,
   GlobeIcon,
@@ -31,7 +29,6 @@ import {
   SkullIcon,
   SwordsIcon,
   TagIcon,
-  TemplateIcon,
   TerminalIcon,
   TrophyIcon,
   UserIcon,
@@ -63,16 +60,15 @@ const BY_HREF: Record<string, Entry> = {
 
   '/servers': [ServerIcon, 'indigo'],
   '/servers/new': [ServerPlusIcon, 'indigo'],
-  '/servers/archive': [ArchiveIcon, 'indigo'],
 
-  '/all-players': [UsersIcon, 'teal'],
+  '/players': [UsersIcon, 'teal'],
   '/suspects': [EyeIcon, 'teal'],
   '/banned-names': [BanIcon, 'teal'],
   '/external-bans': [GlobeIcon, 'teal'],
-  '/vips': [CrownIcon, 'teal'],
+  '/users?segment=vip': [CrownIcon, 'teal'],
+  '/users?segment=staff': [ShieldCheckIcon, 'teal'],
   '/users': [ShieldCheckIcon, 'teal'],
 
-  '/statistics': [BarChartIcon, 'amber'],
   '/leaderboards': [TrophyIcon, 'amber'],
   '/matches': [SwordsIcon, 'amber'],
   '/combat-log': [CrosshairIcon, 'amber'],
@@ -86,26 +82,31 @@ const BY_HREF: Record<string, Entry> = {
   '/audit': [ClipboardIcon, 'purple'],
   '/logs': [TerminalIcon, 'purple'],
 
+  '/settings': [CogIcon, 'emerald'],
+  '/me': [CrownIcon, 'emerald'],
   '/settings/account': [UserIcon, 'emerald'],
   '/settings/groups': [UsersIcon, 'emerald'],
   '/settings/tokens': [KeyIcon, 'emerald'],
-  '/settings/backup': [DatabaseIcon, 'emerald'],
   '/settings/mark-types': [TagIcon, 'emerald'],
   '/settings/chat-flags': [FilterIcon, 'emerald'],
   '/settings/alt-detection': [RadarIcon, 'emerald'],
   '/settings/whitelist': [ListCheckIcon, 'emerald'],
   '/settings/ban-sources': [LinkIcon, 'emerald'],
+  '/settings/upload-links': [LinkIcon, 'emerald'],
+  '/settings/remote-lists': [BoxesIcon, 'emerald'],
   '/settings/seasons': [LayersIcon, 'emerald'],
-  '/settings/message-templates': [TemplateIcon, 'emerald'],
   '/settings/alerts': [WarningIcon, 'emerald'],
   '/settings/automation': [BoltIcon, 'emerald'],
-  '/settings/integrations/discord': [DiscordIcon, 'emerald'],
   '/settings/integrations/geoip': [GlobeIcon, 'emerald'],
 };
 
 /** Разделы верхней панели — по русскому `label` группы из `NAV_GROUPS`. */
 const BY_GROUP: Record<string, Entry> = {
   Серверы: [ServerIcon, 'indigo'],
+  Модерация: [ShieldIcon, 'teal'],
+  Аналитика: [BarChartIcon, 'amber'],
+  Журналы: [ClipboardIcon, 'purple'],
+  Система: [CogIcon, 'emerald'],
   Игроки: [UsersIcon, 'teal'],
   Инструменты: [WrenchIcon, 'amber'],
   Сообщество: [HeartIcon, 'pink'],
@@ -113,18 +114,41 @@ const BY_GROUP: Record<string, Entry> = {
   Настройки: [CogIcon, 'emerald'],
 };
 
-function render(entry: Entry | undefined, className: string) {
+/**
+ * Вложенные разделы боковой панели — у них нет своего адреса, только `label`.
+ * В свёрнутом рельсе видна только иконка, поэтому каждый такой раздел обязан её иметь.
+ */
+const BY_SECTION: Record<string, Entry> = {
+  Статистика: [BarChartIcon, 'amber'],
+  Разбор: [CrosshairIcon, 'amber'],
+  Панель: [CogIcon, 'emerald'],
+  Модерация: [ShieldIcon, 'emerald'],
+  Игра: [SwordsIcon, 'emerald'],
+  Автоматика: [BoltIcon, 'emerald'],
+  // Свёрнутая группа сайдбара: в рельсе это одна иконка с меню журналов (спека §3.2).
+  Журналы: [ClipboardIcon, 'purple'],
+};
+
+function render(entry: Entry | undefined, className: string, colored: boolean) {
   if (!entry) return null;
   const [Glyph, tone] = entry;
-  return <Glyph className={`${className} ${TONE_CLASS[tone]}`} />;
+  return <Glyph className={colored ? `${className} ${TONE_CLASS[tone]}` : className} />;
 }
 
-/** Значок страницы по её адресу; `null` для адреса без значка. */
-export function navPageIcon(href: string | undefined, className = 'size-4') {
-  return href ? render(BY_HREF[href], className) : null;
+/**
+ * Значок страницы по её адресу; `null` для адреса без значка.
+ * `colored` выключен в боковой панели: там значок наследует цвет пункта.
+ */
+export function navPageIcon(href: string | undefined, className = 'size-4', colored = true) {
+  return href ? render(BY_HREF[href], className, colored) : null;
 }
 
 /** Значок раздела верхней панели по `label` группы; `null` для безымянной группы. */
 export function navGroupIcon(groupLabel: string | undefined, className = 'size-[18px]') {
-  return groupLabel ? render(BY_GROUP[groupLabel], className) : null;
+  return groupLabel ? render(BY_GROUP[groupLabel], className, true) : null;
+}
+
+/** Значок вложенного раздела боковой панели; `null`, если для подписи значка нет. */
+export function navSectionIcon(label: string | undefined, className = 'size-4', colored = false) {
+  return label ? render(BY_SECTION[label], className, colored) : null;
 }

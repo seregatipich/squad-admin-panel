@@ -41,8 +41,8 @@ describe('GeoipIntegrationPage', () => {
       stubFetch();
       render(<GeoipIntegrationPage />);
 
-      expect(await screen.findByText('Настроен')).toBeInTheDocument();
-      expect(screen.getByText('Загружена')).toBeInTheDocument();
+      expect(await screen.findByText('Ключ настроен')).toBeInTheDocument();
+      expect(screen.getByText('база загружена')).toBeInTheDocument();
       expect(screen.getByLabelText('Account ID')).toHaveValue('123456');
     },
     TEST_TIMEOUT_MS,
@@ -67,7 +67,7 @@ describe('GeoipIntegrationPage', () => {
       stubFetch();
       render(<GeoipIntegrationPage />);
 
-      await screen.findByText('Загружена');
+      await screen.findByText('база загружена');
       expect(screen.queryByText('База GeoLite2-City не загружена')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -106,14 +106,14 @@ describe('GeoipIntegrationPage', () => {
       const retry = await screen.findByRole('button', { name: 'Повторить' });
       fireEvent.click(retry);
       fireEvent.click(retry);
-      expect(await screen.findByText('Настроен')).toBeInTheDocument();
+      expect(await screen.findByText('Ключ настроен')).toBeInTheDocument();
       slowRetry.resolve(
         new Response(JSON.stringify(settings({ license_key_configured: false })), { status: 200 }),
       );
       await act(async () => {});
 
-      expect(screen.getByText('Настроен')).toBeInTheDocument();
-      expect(screen.queryByText('Не настроен')).not.toBeInTheDocument();
+      expect(screen.getByText('Ключ настроен')).toBeInTheDocument();
+      expect(screen.queryByText('Ключ не настроен')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -137,7 +137,7 @@ describe('GeoipIntegrationPage', () => {
       const retry = await screen.findByRole('button', { name: 'Повторить' });
       fireEvent.click(retry);
       fireEvent.click(retry);
-      await screen.findByText('Настроен');
+      await screen.findByText('Ключ настроен');
       slowRetry.resolve(new Response('{}', { status: 500 }));
       await act(async () => {});
 

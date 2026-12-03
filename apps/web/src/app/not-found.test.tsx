@@ -9,6 +9,6 @@ describe('экран несуществующего адреса', () => {
   it('объясняет, что произошло, и даёт путь назад', () => {
     render(<NotFound />);
     expect(screen.getByText('Страница не найдена')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'На дашборд' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('link', { name: 'На панель' })).toHaveAttribute('href', '/dashboard');
   });
 });

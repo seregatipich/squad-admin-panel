@@ -1,8 +1,20 @@
 'use client';
 import { useState } from 'react';
-import type { DossierSkill } from '@/components/dossier';
 import { Modal } from '@/components/ui';
-import type { PlayerMark } from '@/lib/marks';
+import type { BanView } from '@/lib/data/bans';
+import type { Page } from '@/lib/data/dto';
+import {
+  isActiveMark,
+  itemsOf,
+  MARK_TYPES_PATH,
+  type MarkItems,
+  type MarkTypeView,
+  type MarkView,
+  markTitles,
+  playerMarksPath,
+  playerMarksPrefix,
+} from '@/lib/marks';
+import { parseDailyPresence } from '@/lib/presence-daily';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
 import { PlayerActions } from './player-card-actions';
@@ -10,14 +22,13 @@ import { PlayerActivity } from './player-card-activity';
 import { BanNotices, UnbanDialog } from './player-card-bans';
 import { PlayerHeader } from './player-card-header';
 import {
-  type DiscordState,
-  type ModerationActionRow,
-  type PresenceDay,
+  type DossierBody,
+  type PlayerProfileBody,
   type PresenceRange,
-  type ProfilePlayer,
   pickActiveBan,
+  toProfilePlayer,
 } from './player-card-helpers';
-import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
+import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceRangePath } from './player-card-prefetch';
 import { CombatSummary, PlayerIdentity } from './player-card-summary';
 import { type CardTab, PlayerTabs } from './player-card-tabs';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
@@ -93,43 +104,25 @@ function PlayerCard({
   // Досье, метки и журнал грузятся лениво и по-отдельности через общий кэш
   // (его греет hover-префетч ростера); сбой секции не ломает остальные.
   const playerPath = playerId ? `/api/v1/players/${playerId}` : null;
-  const marksRead = useCachedResource<{ items?: PlayerMark[] }>(
-    playerPath && `${playerPath}/marks?include_cleared=true`,
-  );
-  const activeBanRead = useCachedResource<{ actions?: ModerationActionRow[] }>(
-    playerId && activeBansPath(playerId),
-  );
-  const dossier = useCachedResource<{ skill?: DossierSkill }>(
-    playerPath && `${playerPath}/dossier`,
-  ).data;
-  const profileBody = useCachedResource<{
-    player?: ProfilePlayer;
-    clan?: { name: string; tags: string[] } | null;
-    locations?: Array<{ country_code: string; country_name: string | null }>;
-  }>(playerPath).data;
-  const discord = useCachedResource<DiscordState>(playerPath && `${playerPath}/discord`).data;
-  const primetimeBody = useCachedResource<{ primetime?: { label: string } | null }>(
-    playerPath && `${playerPath}/primetime`,
-  ).data;
+  const marksRead = useCachedResource<MarkItems<MarkView>>(playerId && playerMarksPath(playerId));
+  const markTypes = useCachedResource<MarkItems<MarkTypeView>>(playerId && MARK_TYPES_PATH).data;
+  const activeBanRead = useCachedResource<Page<BanView>>(playerId && activeBansPath(playerId));
+  const dossier = useCachedResource<DossierBody>(playerPath && `${playerPath}/dossier`).data;
+  const profileBody = useCachedResource<PlayerProfileBody>(playerPath).data;
   // График активности грузится отдельным запросом на каждый диапазон:
   // переключатель 30/90/365 не должен перетягивать остальные секции.
-  const presenceRead = useCachedResource<{
-    series?: PresenceDay[];
-    live?: { online: boolean; since: string | null };
-  }>(playerId && presenceDailyPath(playerId, presenceRange));
+  const presenceRead = useCachedResource<unknown>(
+    playerId && presenceRangePath(playerId, presenceRange),
+  );
 
-  const marks = marksRead.data?.items ?? [];
-  const skill = dossier?.skill ?? null;
-  const profile = profileBody?.player ?? null;
-  const clanTag = profileBody?.clan ? (profileBody.clan.tags[0] ?? profileBody.clan.name) : null;
-  const firstLocation = profileBody?.locations?.[0];
-  const location = firstLocation
-    ? (firstLocation.country_name ?? firstLocation.country_code)
-    : null;
-  const primetime = primetimeBody?.primetime?.label ?? null;
-  const presence = presenceRead.data?.series ?? [];
-  const liveSince = presenceRead.data?.live?.online ? (presenceRead.data.live.since ?? null) : null;
-  const activeBan = pickActiveBan(activeBanRead.data?.actions, serverId);
+  const marks = itemsOf(marksRead.data);
+  const combat = dossier?.combat ?? null;
+  const profile = toProfilePlayer(profileBody, dossier);
+  const presenceRows = parseDailyPresence(presenceRead.data);
+  const presence = presenceRows ?? [];
+  const presenceDrifted = presenceRead.data != null && presenceRows === null;
+  const online = (profileBody?.online_servers?.length ?? 0) > 0;
+  const activeBan = pickActiveBan(activeBanRead.data?.items, serverId);
   const unban = useUnbanFlow({
     playerId,
     activeBan,
@@ -138,7 +131,7 @@ function PlayerCard({
       void activeBanRead.refresh();
     },
   });
-  const activeMarks = marks.filter((m) => m.active);
+  const activeMarks = marks.filter(isActiveMark);
   const showUnban = canUnban && activeBan !== null;
   const canBanNick = panelPermissions.includes('mod:ban_perm');
 
@@ -155,8 +148,8 @@ function PlayerCard({
         <PlayerHeader
           player={player}
           profile={profile}
-          clanTag={clanTag}
           activeMarks={activeMarks}
+          markTitles={markTitles(itemsOf(markTypes))}
           onOpenMarks={() => setTab('marks')}
         />
 
@@ -177,32 +170,25 @@ function PlayerCard({
         <BanNotices
           checkFailed={activeBanRead.error !== null}
           onRetry={() => void activeBanRead.refresh()}
-          notice={unban.notice}
-          onDismissNotice={unban.dismissNotice}
+          serverId={serverId}
           activeBan={activeBan}
         />
 
-        <PlayerIdentity
-          player={player}
-          profile={profile}
-          discord={discord}
-          location={location}
-          primetime={primetime}
-        />
+        <PlayerIdentity player={player} profile={profile} />
 
         {/* Плашки онлайна и график активности — по умолчанию за 30 дней. */}
         <PlayerActivity
           profile={profile}
-          matches={skill ? skill.matches : null}
-          liveSince={liveSince}
+          matches={combat ? combat.matches : null}
+          online={online}
           series={presence}
           range={presenceRange}
-          failed={presenceRead.error !== null}
+          failed={presenceRead.error !== null || presenceDrifted}
           onRetry={() => void presenceRead.refresh()}
           onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
         />
 
-        {skill ? <CombatSummary skill={skill} role={player.role} /> : null}
+        {combat ? <CombatSummary skill={combat} role={player.role} /> : null}
 
         {playerId ? (
           <PlayerTabs
@@ -217,14 +203,19 @@ function PlayerCard({
             activeMarkCount={activeMarks.length}
             onMarksChanged={() => {
               // Метки изменены действием — свежий ответ не должен прийти из кэша, который грел hover-префетч.
-              invalidateReadCache(`/api/v1/players/${playerId}/marks`);
+              invalidateReadCache(playerMarksPrefix(playerId));
               void marksRead.refresh();
             }}
             historyVersion={historyVersion}
           />
         ) : null}
       </div>
-      <UnbanDialog playerName={player.name} activeBan={activeBan} unban={unban} />
+      <UnbanDialog
+        playerName={player.name}
+        activeBan={activeBan}
+        serverId={serverId}
+        unban={unban}
+      />
     </Modal>
   );
 }

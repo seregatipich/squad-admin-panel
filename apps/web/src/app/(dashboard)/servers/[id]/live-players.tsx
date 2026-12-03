@@ -4,39 +4,42 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { DirectMessageModal, type DirectMessageTarget } from '@/components/DirectMessageModal';
 import type { SquadMessageTarget } from '@/components/SquadMessageModal';
+import { BulkActionsBar } from '@/components/templates';
 import {
-  BanIcon,
   Button,
   Card,
   CardBody,
   CardHeader,
-  ChatIcon,
-  CrownIcon,
   EmptyState,
-  FlagIcon,
   InlineBanner,
-  LockIcon,
-  LogoutIcon,
-  ShieldCheckIcon,
   SkeletonTable,
-  StarIcon,
-  WarningIcon,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
+import { getServerState } from '@/lib/data/servers';
+import { flashToast } from '@/lib/flash-toast';
 import { invalidateReadCache } from '@/lib/read-cache';
-import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
+import { useLiveBusState } from '@/lib/use-live-bus';
+import { useMediaQuery } from '@/lib/use-media-query';
+import { usePolledResource } from '@/lib/use-polled-resource';
+import { MobilePlayersTab } from './overview/mobile/MobilePlayersTab';
+import type { RosterTeamSummary } from './overview/roster-summary';
 import { prefetchPlayerCard } from './player-card-prefetch';
 import type { QuickRequest } from './QuickModerationDialog';
-import { quickAbilities } from './quick-abilities';
-import { TeamRoster } from './RosterTeams';
+import { quickAbilities, SELF_ACTION_HINT } from './quick-abilities';
+import { RosterMobile } from './RosterMobile';
+import { type RosterRowsProps, TeamRoster } from './RosterTeams';
 import {
   groupRosterByTeam,
   type RosterPlayer,
   type RosterResponse,
   sortRoster,
+  stateToRoster,
+  type TeamColumn,
+  teamLabel,
 } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
+
+/** How often the roster re-reads `/state`; the overview polls at the same pace. */
+export const ROSTER_POLL_INTERVAL_MS = 5000;
 
 // The card, the moderation dialogs and the squad-message modal are closed on
 // arrival and weigh far more than the roster itself, so they are separate
@@ -86,18 +89,64 @@ function useOpenedOnce(active: boolean): boolean {
   return opened;
 }
 
-export interface RosterMark {
-  slug: string;
-  label_ru: string;
-  severity: number;
+/** Tailwind `md`: from here the roster is a table, below it a card list. */
+const ROSTER_DESKTOP_QUERY = '(min-width: 768px)';
+
+function unaffiliatedTeam(players: RosterPlayer[]) {
+  return {
+    team_id: null,
+    name: null,
+    faction: null,
+    squads: [
+      {
+        team_id: null,
+        squad_id: null,
+        players,
+        leader: null,
+        name: null,
+        locked: false,
+        is_command_squad: false,
+        creator_eos_id: null,
+      },
+    ],
+    player_count: players.length,
+  };
 }
 
-interface MarksSummaryItem {
-  player_id: string;
-  marks?: RosterMark[];
+function RosterColumns({
+  wide,
+  teams,
+  unaffiliated,
+  ...rowProps
+}: RosterRowsProps & {
+  wide: boolean;
+  teams: readonly TeamColumn[];
+  unaffiliated: readonly RosterPlayer[];
+}) {
+  const Roster = wide ? TeamRoster : RosterMobile;
+  const loose = unaffiliated.length > 0 ? unaffiliatedTeam([...unaffiliated]) : null;
+  const columns = (
+    <>
+      {teams.map((team) => (
+        <Roster key={team.team_id} team={team} {...rowProps} />
+      ))}
+      {loose ? (
+        <div className={wide ? '@min-[72rem]:col-span-2' : undefined}>
+          <Roster team={loose} {...rowProps} />
+        </div>
+      ) : null}
+    </>
+  );
+  if (!wide) return <div className="flex w-full flex-col gap-4">{columns}</div>;
+  // Two columns only when this block itself is ≥72rem. `xl:` is the viewport,
+  // and with the 16rem sidebar a 1300px window leaves each team ~500px — the
+  // nickname then wraps letter-by-letter beside New/SL.
+  return (
+    <div className="@container grid w-full min-w-0 grid-cols-1 items-start gap-4 @min-[72rem]:grid-cols-2">
+      {columns}
+    </div>
+  );
 }
-
-const BULK_KEYS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'] as const;
 
 export const LivePlayers = memo(function LivePlayers({
   serverId,
@@ -107,6 +156,9 @@ export const LivePlayers = memo(function LivePlayers({
   modPermissions = [],
   panelPermissions = [],
   canViewCombat = false,
+  selfPlayerId = null,
+  layout = 'table',
+  onTeamSummary,
 }: {
   serverId: string;
   /** Display name of the server, substituted for `{server}` in moderation message templates. */
@@ -126,25 +178,28 @@ export const LivePlayers = memo(function LivePlayers({
    */
   panelPermissions?: readonly string[];
   canViewCombat?: boolean;
+  /** `players.id` of the operator: their own row keeps kick, warn and ban disabled. */
+  selfPlayerId?: string | null;
+  /** `lines` — телефонный список; таблица остаётся представлением ПК. */
+  layout?: 'table' | 'lines';
+  /** Баланс команд для шапки матча. Вызывается, когда состав пересчитан. */
+  onTeamSummary?: (teams: readonly RosterTeamSummary[]) => void;
 }) {
-  // Никакого опроса по таймеру: список ведёт шина (`rcon.roster` публикуется после каждого
-  // обновления состава). Остаётся перечитать список после обрыва шины и при возврате на
-  // вкладку, которую браузер усыпил вместе с сокетом.
-  //
-  // Хук применяет только ответ самого свежего запроса; событие шины запрос в полёте не прерывает.
-  const rosterPath = `/api/v1/servers/${serverId}/roster`;
+  // garnison-backend publishes no roster-changed event the legacy bus understands, so the list
+  // polls `GET /servers/{id}/state` (like the overview) and also re-reads after a bus reconnect
+  // and on return to a tab the browser put to sleep.
   const {
     data: roster = null,
     errorMessage: err,
     refresh: load,
   } = usePolledResource<RosterResponse>(
-    rosterPath,
+    `roster:${serverId}`,
     async (signal) => {
-      const body = await apiFetch<RosterResponse>(rosterPath, { signal, timeoutMs: null });
+      const body = await getServerState(serverId, { signal });
       if (!Array.isArray(body?.players)) throw new Error('Некорректный ответ сервера');
-      return body;
+      return stateToRoster(body, selfPlayerId);
     },
-    { pauseWhenHidden: true },
+    { intervalMs: ROSTER_POLL_INTERVAL_MS, pauseWhenHidden: true },
   );
   const [squadTarget, setSquadTarget] = useState<SquadMessageTarget | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -158,22 +213,9 @@ export const LivePlayers = memo(function LivePlayers({
   // остаётся запасным вариантом, пока игрок вышел с сервера.
   const [clickedPlayer, setClickedPlayer] = useState<RosterPlayer | null>(null);
   const [dmTarget, setDmTarget] = useState<DirectMessageTarget | null>(null);
-  // Активные метки игроков — один сводный запрос на весь ростер вместо
-  // запроса на строку; без `player:view` флажок меток просто не рисуется.
-  const marksSummary = useApiResource<{ items?: MarksSummaryItem[] }>(
-    '/api/v1/marks/active-summary',
-  ).data;
-  const marksByPlayer = useMemo<ReadonlyMap<string, RosterMark[]>>(
-    () =>
-      new Map(
-        Array.isArray(marksSummary?.items)
-          ? marksSummary.items.map((entry) => [entry.player_id, entry.marks ?? []])
-          : [],
-      ),
-    [marksSummary],
-  );
 
-  const canBulk = BULK_KEYS.some((key) => modPermissions.includes(key));
+  // Массовый выбор чекбоксами в ростере убран: действия — по строке и из карточки.
+  const canBulk = false;
 
   const toggleSelected = useCallback((playerId: string) => {
     setSelected((current) => {
@@ -191,15 +233,6 @@ export const LivePlayers = memo(function LivePlayers({
     previousBusState.current = busState;
   }, [busState, load]);
 
-  const onRoster = useCallback(
-    (event: { data: { server_id: string } }) => {
-      // Событий больше, чем успевает отвечать API: повторный запрос прерывал бы предыдущий, и список не обновлялся бы никогда.
-      if (event.data.server_id === serverId) void load({ skipIfInFlight: true });
-    },
-    [serverId, load],
-  );
-  useLiveSubscription('rcon.roster', onRoster);
-
   const players = useMemo(() => (roster ? sortRoster(roster.players) : []), [roster]);
   const { teams, unaffiliated } = useMemo(
     () =>
@@ -210,10 +243,24 @@ export const LivePlayers = memo(function LivePlayers({
       }),
     [players, roster],
   );
+  useEffect(() => {
+    onTeamSummary?.([
+      ...teams.map((team) => ({
+        teamId: team.team_id,
+        title: team.name ?? `Команда ${teamLabel(team.team_id)}`,
+        faction: team.faction,
+        players: team.player_count,
+      })),
+      ...(unaffiliated.length > 0
+        ? [{ teamId: null, title: 'Без команды', faction: null, players: unaffiliated.length }]
+        : []),
+    ]);
+  }, [teams, unaffiliated, onTeamSummary]);
   // Only roster entries resolved to a panel player can be bulk-targeted —
   // the API takes player uuids, not roster slots.
+  // The operator's own row is never selectable: bulk kick/warn/ban on yourself is refused by the API.
   const selectable: BulkModerationTarget[] = players.flatMap((player) =>
-    player.player_id ? [{ playerId: player.player_id, name: player.name }] : [],
+    player.player_id && !player.is_self ? [{ playerId: player.player_id, name: player.name }] : [],
   );
   const bulkTargets = selectable.filter((target) => selected.has(target.playerId));
 
@@ -234,11 +281,21 @@ export const LivePlayers = memo(function LivePlayers({
     clickedPlayer &&
     (roster?.players.find((player) => player.eos_id === clickedPlayer.eos_id) ?? clickedPlayer);
   const abilities = quickAbilities(modPermissions);
+  // Kick, warn and ban are disabled on the operator's own row; this also stops a request that
+  // reaches here from the player card, where the backend would answer `403 insufficient_rank`.
+  const requestQuick = (request: QuickRequest) => {
+    if (selfPlayerId !== null && request.target.playerId === selfPlayerId) {
+      flashToast(SELF_ACTION_HINT);
+      return;
+    }
+    setQuick(request);
+  };
   const squadOpened = useOpenedOnce(squadTarget !== null);
   const cardOpened = useOpenedOnce(cardPlayer !== null);
   const bulkOpened = useOpenedOnce(bulkOpen);
   const quickOpened = useOpenedOnce(quick !== null);
   const squadActionOpened = useOpenedOnce(squadAction !== null);
+  const wideRoster = useMediaQuery(ROSTER_DESKTOP_QUERY);
 
   const rowProps = {
     serverId,
@@ -252,151 +309,16 @@ export const LivePlayers = memo(function LivePlayers({
     onToggleSelected: toggleSelected,
     onSelectGroup: setSelected,
     onMessageSquad: setSquadTarget,
-    onQuickAction: setQuick,
+    onQuickAction: requestQuick,
     onOpenPlayer: setClickedPlayer,
     onPrefetchPlayer: (playerId: string) => {
       void loadPlayerActionCard();
       prefetchPlayerCard(playerId, panelPermissions);
     },
-    marksByPlayer,
   };
 
-  return (
-    <Card padding="none" as="section">
-      <CardHeader title="Игроки онлайн" count={roster ? players.length : undefined} />
-
-      {canBulk && bulkTargets.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-raised px-4 py-2">
-          <span className="text-xs text-ink-2">Выбрано: {bulkTargets.length}</span>
-          <Button size="sm" variant="primary" onClick={() => setBulkOpen(true)}>
-            Массовое действие
-          </Button>
-          <Button size="sm" onClick={() => setSelected(new Set())}>
-            Снять выделение
-          </Button>
-        </div>
-      ) : null}
-
-      {err ? (
-        <CardBody>
-          <InlineBanner
-            tone="crit"
-            title="Не удалось загрузить список игроков"
-            description={err}
-            action={
-              <Button size="sm" onClick={() => void load()}>
-                Повторить
-              </Button>
-            }
-          />
-        </CardBody>
-      ) : null}
-
-      {!roster && !err ? (
-        <CardBody>
-          <SkeletonTable rows={6} cols={6} label="Загружается список игроков" />
-        </CardBody>
-      ) : null}
-
-      {roster && players.length === 0 && !err ? (
-        <EmptyState
-          variant="initial"
-          title="На сервере никого нет"
-          description="Никто не подключён либо RCON-опрос ещё не выполнялся."
-        />
-      ) : null}
-
-      {players.length > 0 ? (
-        // Команды слева в две колонки (как экран отрядов в игре), легенда справа. Ниже `xl` всё встаёт
-        // друг под другом; `items-start` не тянет колонку меньшей команды до высоты соседней.
-        <CardBody className="flex flex-col items-start gap-4 xl:flex-row">
-          <div className="grid min-w-0 flex-1 grid-cols-1 items-start gap-4 xl:grid-cols-2">
-            {teams.map((team) => (
-              <TeamRoster key={team.team_id} team={team} {...rowProps} />
-            ))}
-            {unaffiliated.length > 0 ? (
-              <div className="xl:col-span-2">
-                <TeamRoster
-                  team={{
-                    team_id: null,
-                    name: null,
-                    faction: null,
-                    squads: [
-                      {
-                        team_id: null,
-                        squad_id: null,
-                        players: unaffiliated,
-                        leader: null,
-                        name: null,
-                        locked: false,
-                        is_command_squad: false,
-                        creator_eos_id: null,
-                      },
-                    ],
-                    player_count: unaffiliated.length,
-                  }}
-                  {...rowProps}
-                />
-              </div>
-            ) : null}
-          </div>
-
-          {/* Легенда: значки строки короткие, и без подписей новичку приходится
-            гадать, что означают звезда, корона и цветной щит перед именем. */}
-          <aside className="shrink-0 rounded-card border border-line bg-raised p-3 xl:w-56">
-            <p className="mb-2 text-xs font-medium uppercase tracking-[0.08em] text-ink-3">
-              Обозначения
-            </p>
-            <ul
-              aria-label="Обозначения значков"
-              className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-3 xl:flex-col"
-            >
-              <li className="inline-flex items-center gap-1.5">
-                <CrownIcon className="size-3.5 text-ink-2" /> командир отряда
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <CrownIcon className="size-3.5 text-crit" /> создатель отряда делегировал или ливнул
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <ShieldCheckIcon className="size-3.5 text-accent" /> роль в панели
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <StarIcon className="size-3.5 text-pink-500" /> VIP — имя розовым
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <FlagIcon className="size-3.5 text-warn" /> есть метка в карточке
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <LockIcon className="size-3.5 text-crit" /> отряд закрыт для входа
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <WarningIcon className="size-3.5" /> предупредить
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <LogoutIcon className="size-3.5" /> кикнуть
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <BanIcon className="size-3.5 text-crit" /> забанить
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <ChatIcon className="size-3.5" /> сообщение игроку или отряду
-              </li>
-              <li>клик по имени — карточка игрока</li>
-              <li className="mt-1 text-ink-4">Подсветка строки:</li>
-              <li className="inline-flex items-center gap-1.5">
-                <span className="size-3.5 rounded-sm bg-crit/60" /> есть открытые репорты
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <span className="size-3.5 rounded-sm bg-warn/60" /> больше трёх нарушений
-              </li>
-              <li className="inline-flex items-center gap-1.5">
-                <span className="size-3.5 rounded-sm bg-sky-500/60" /> есть метка в карточке
-              </li>
-            </ul>
-          </aside>
-        </CardBody>
-      ) : null}
-
+  const dialogs = (
+    <>
       {squadOpened ? (
         <SquadMessageModal
           target={squadTarget}
@@ -422,7 +344,7 @@ export const LivePlayers = memo(function LivePlayers({
           onClose={() => setClickedPlayer(null)}
           onQuickAction={(request) => {
             setClickedPlayer(null);
-            setQuick(request);
+            requestQuick(request);
           }}
           onMessage={(player) => {
             setClickedPlayer(null);
@@ -442,14 +364,13 @@ export const LivePlayers = memo(function LivePlayers({
         <BulkModerationModal
           serverId={serverId}
           targets={bulkOpen ? bulkTargets : null}
+          selfPlayerId={selfPlayerId}
           permissions={modPermissions}
           onOpenChange={(open) => {
             if (!open) setBulkOpen(false);
           }}
           onApplied={() => {
             setSelected(new Set());
-            // Действия меняют журналы и статусы — иначе закэшированные чтения
-            // карточек показали бы состояние до наказания.
             invalidateReadCache();
             void load();
           }}
@@ -459,7 +380,6 @@ export const LivePlayers = memo(function LivePlayers({
       {quickOpened ? (
         <QuickModerationDialog
           serverId={serverId}
-          {...(serverName ? { serverName } : {})}
           request={quick}
           permissions={modPermissions}
           onClose={() => setQuick(null)}
@@ -480,6 +400,109 @@ export const LivePlayers = memo(function LivePlayers({
           }}
         />
       ) : null}
-    </Card>
+    </>
+  );
+
+  if (layout === 'lines') {
+    return (
+      <>
+        {err ? (
+          <InlineBanner
+            tone="crit"
+            title="Не удалось загрузить список игроков"
+            description={err}
+            action={
+              <Button size="sm" onClick={() => void load()}>
+                Повторить
+              </Button>
+            }
+          />
+        ) : null}
+        {!roster && !err ? (
+          <SkeletonTable rows={6} cols={4} label="Загружается список игроков" />
+        ) : null}
+        {roster && players.length === 0 && !err ? (
+          <EmptyState
+            variant="initial"
+            title="На сервере никого нет"
+            description="Никто не подключён либо RCON-опрос ещё не выполнялся."
+          />
+        ) : null}
+        {players.length > 0 ? (
+          <MobilePlayersTab
+            teams={teams}
+            unaffiliated={unaffiliated}
+            rowProps={rowProps}
+            onOpenCard={setClickedPlayer}
+          />
+        ) : null}
+        {dialogs}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Card padding="none" as="section">
+        <CardHeader title="Игроки онлайн" />
+
+        {canBulk ? (
+          <BulkActionsBar
+            count={bulkTargets.length}
+            countLabel={`Выбрано: ${bulkTargets.length}`}
+            onClear={() => setSelected(new Set())}
+            clearLabel="Снять выделение"
+          >
+            <Button size="sm" variant="primary" onClick={() => setBulkOpen(true)}>
+              Массовое действие
+            </Button>
+          </BulkActionsBar>
+        ) : null}
+
+        {err ? (
+          <CardBody>
+            <InlineBanner
+              tone="crit"
+              title="Не удалось загрузить список игроков"
+              description={err}
+              action={
+                <Button size="sm" onClick={() => void load()}>
+                  Повторить
+                </Button>
+              }
+            />
+          </CardBody>
+        ) : null}
+
+        {!roster && !err ? (
+          <CardBody>
+            <SkeletonTable rows={6} cols={6} label="Загружается список игроков" />
+          </CardBody>
+        ) : null}
+
+        {roster && players.length === 0 && !err ? (
+          <EmptyState
+            variant="initial"
+            title="На сервере никого нет"
+            description="Никто не подключён либо RCON-опрос ещё не выполнялся."
+          />
+        ) : null}
+
+        {players.length > 0 ? (
+          // Команды в две колонки с `xl` (как экран отрядов в игре). Ниже `xl` они
+          // встают друг под другом; `items-start` не тянет колонку меньшей команды
+          // до высоты соседней. Уже 768px — отдельные карточки, не эта таблица.
+          <CardBody>
+            <RosterColumns
+              wide={wideRoster}
+              teams={teams}
+              unaffiliated={unaffiliated}
+              {...rowProps}
+            />
+          </CardBody>
+        ) : null}
+      </Card>
+      {dialogs}
+    </>
   );
 });

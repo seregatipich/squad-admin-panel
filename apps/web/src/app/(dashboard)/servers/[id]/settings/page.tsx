@@ -1,513 +1,445 @@
 'use client';
 
+import { use, useEffect, useId, useState } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import {
-  type ExternalConnectionResponse,
-  type SeedingSettingsResponse,
-  type ServerLicenseState,
-  type ServerSettingsView,
-  serverDetailResponse,
-  serverSettingsView,
-  sidecarIntegrationResponse,
-} from '@squad/shared-types';
-import { use, useCallback, useEffect, useRef, useState } from 'react';
-import { TagInput } from '@/components/TagInput';
-import {
+  AlertDialog,
   Badge,
-  type BadgeTone,
   Button,
-  GroupedList,
-  GroupedRow,
+  Card,
+  CardBody,
+  CardHeader,
+  DateTime,
+  FieldRow,
   InlineBanner,
   PageContainer,
+  PageHeader,
+  Select,
   Skeleton,
-  Switch,
+  Textarea,
   TextInput,
 } from '@/components/ui';
-import { apiSend, describeHttpError } from '@/lib/api';
-import { useMe } from '@/lib/me-context';
-import { parseWholeNumber } from '../../form-numbers';
-import { ConfigSnapshotSection } from './ConfigSnapshotSection';
-import { ConnectionSection } from './ConnectionSection';
-import { EffectiveAdminsSection } from './EffectiveAdminsSection';
-import { EffectiveBansSection } from './EffectiveBansSection';
+import { classifyLoadFailure } from '@/lib/data/access';
 import {
-  describeSettingsError,
-  fetchValidated,
-  type SidecarIntegration,
-  sidecarEngineLabel,
-  sidecarModeLabel,
-  sidecarStatusPill,
+  cancelMaintenance,
+  deleteServer,
+  forceStopServer,
+  getServer,
+  patchServer,
+  putLicense,
+  reinstallServer,
+  rotateBridgeToken,
+  rotateServerListKey,
+  SERVER_NAME_MAX,
+  startServer,
+  stopServer,
+} from '@/lib/data/server-admin';
+import { useHolds } from '@/lib/me-context';
+import { usePolledResource } from '@/lib/use-polled-resource';
+import {
+  formFromServer,
+  lifecycleAvailability,
+  type ParamsForm,
+  patchFromForm,
+  stateLabel,
+  stateTone,
+  validateLicense,
 } from './helpers';
-import { LicenseSection } from './LicenseSection';
-import { LogSourceSection } from './LogSourceSection';
-import { RconPauseSection } from './RconPauseSection';
-import { RemoteListsSection } from './RemoteListsSection';
-import { ResourcesSection } from './ResourcesSection';
-import { SeedingSection } from './SeedingSection';
-import { ServerControls } from './ServerControls';
-import { useSavedFlag } from './useSavedFlag';
+import { useServerAction } from './useServerAction';
 
-type Settings = ServerSettingsView;
+const POLL_MS = 5_000;
 
-/** Тон пилюли состояния сайдкара; слово в самой пилюле несёт тот же смысл (§5). */
-const SIDECAR_PILL_TONE: Record<'green' | 'amber' | 'neutral', BadgeTone> = {
-  green: 'good',
-  amber: 'warn',
-  neutral: 'neutral',
-};
+type Confirm =
+  | 'stop'
+  | 'restart'
+  | 'force-stop'
+  | 'reinstall'
+  | 'delete'
+  | 'bridge-token'
+  | 'list-key';
 
-type NumberKey =
-  | 'game_port'
-  | 'query_port'
-  | 'beacon_port'
-  | 'rcon_port'
-  | 'max_players'
-  | 'tickrate';
-
-/** Подпись и допустимый диапазон числовых настроек (те же границы, что в схеме API). */
-const NUMBER_SPECS: Record<NumberKey, readonly [label: string, min: number, max: number]> = {
-  game_port: ['Игровой порт', 1024, 65_535],
-  query_port: ['Порт запросов', 1024, 65_535],
-  beacon_port: ['Порт маяка', 1024, 65_535],
-  rcon_port: ['Порт RCON', 1024, 65_535],
-  max_players: ['Максимум игроков', 1, 100],
-  tickrate: ['Тикрейт', 10, 60],
-};
-
-/** Сетевые порты сервера: ключ настройки и подпись строки. */
-const PORT_FIELDS = [
-  ['game_port', 'Игровой порт'],
-  ['query_port', 'Порт запросов'],
-  ['beacon_port', 'Порт маяка'],
-  ['rcon_port', 'Порт RCON'],
-] as const;
-
-interface ServerInfo {
-  status: string;
-  display_name: string;
-  tags: string[];
-  /** `external` — размещён вне панели; управляется только по RCON. */
-  runtime: string;
-  connection: { rcon_host: string | null; rcon_port: number | null } | null;
-}
-
-export default function SettingsPage({ params }: { params: Promise<{ id: string }> }) {
+/** Settings of one server on `GET/PATCH /servers/{id}` and the lifecycle routes (`servers:read/control/manage`). */
+export default function ServerSettingsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [serverInfo, setServerInfo] = useState<ServerInfo | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [saved, flashSaved, clearSaved] = useSavedFlag();
-  // Read-only only when the permission list is known and lacks the right: an unreadable `/me`
-  // leaves the fields editable and the API decides.
-  const { me } = useMe();
-  const readOnly =
-    Array.isArray(me?.permissions) && !me.permissions.includes('server:edit_settings');
-
-  const [draft, setDraft] = useState<Partial<Settings>>({});
-  // Raw text of the number inputs: `Number('')` is 0, so an emptied field would
-  // be saved as port 0. The text is parsed and range-checked when saving.
-  const [numberDraft, setNumberDraft] = useState<Partial<Record<NumberKey, string>>>({});
-  const [tags, setTags] = useState<string[]>([]);
-  // Tag saves can overlap and finish out of order. `confirmedTags` is what the
-  // server last accepted; a failed save rolls back to it (and only when it is
-  // the newest request), never to a snapshot taken when it started.
-  const confirmedTagsRef = useRef<{ tags: string[]; seq: number }>({ tags: [], seq: 0 });
-  const tagSaveSeq = useRef(0);
-  const [license, setLicense] = useState<ServerLicenseState | null>(null);
-  const [container, setContainer] = useState<{
-    running: boolean;
-    started_at: string | null;
-  } | null>(null);
-  const [sidecar, setSidecar] = useState<SidecarIntegration | null>(null);
-
-  // `resetDraft` is false for a reload after an unrelated save (license attach/detach): it must not discard other fields' unsaved edits.
-  const load = useCallback(
-    async (resetDraft = true) => {
-      try {
-        const data = await fetchValidated(`/api/v1/servers/${id}`, serverDetailResponse, 'сервер');
-        if (!data.settings) throw new Error('У сервера нет сохранённых настроек');
-        setServerInfo({
-          status: data.server.status,
-          display_name: data.server.display_name,
-          tags: data.server.tags ?? [],
-          runtime: data.server.runtime ?? 'container',
-          connection: data.connection ?? null,
-        });
-        setTags(data.server.tags ?? []);
-        confirmedTagsRef.current = { tags: data.server.tags ?? [], seq: tagSaveSeq.current };
-        setLicense(data.server.license ?? null);
-        setContainer(
-          data.container
-            ? { running: !!data.container.running, started_at: data.container.started_at ?? null }
-            : null,
-        );
-        setSettings(data.settings);
-        setErr(null);
-        if (resetDraft) {
-          setDraft({});
-          setNumberDraft({});
-        }
-      } catch (e) {
-        setErr(describeHttpError(e));
-      }
+  const resource = usePolledResource(
+    `server-settings:${id}`,
+    (signal) => getServer(id, { signal }),
+    {
+      intervalMs: POLL_MS,
     },
-    [id],
   );
+  const server = resource.data;
+  const manage = useHolds('servers:manage');
+  const control = useHolds('servers:control');
+  const action = useServerAction();
+  const canManage = manage && !action.rejected;
+  const canControl = control && !action.rejected;
 
+  const [form, setForm] = useState<ParamsForm | null>(null);
+  const [license, setLicense] = useState('');
+  const [mode, setMode] = useState<'now' | 'round_end'>('now');
+  const [message, setMessage] = useState('');
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const modeId = useId();
+
+  // The form starts from the stored server; the 5 s refresh does not overwrite what is being typed.
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (server) setForm((current) => current ?? formFromServer(server));
+  }, [server]);
 
-  // Read-only sidecar status, gated on `server:view`; self-hides on 403. Switching mode stays on POST .../rnsquadjs (`server:stop`).
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const data = await fetchValidated(
-          `/api/v1/servers/${id}/rnsquadjs`,
-          sidecarIntegrationResponse,
-          'сайдкар',
-        );
-        if (!cancelled) setSidecar(data);
-      } catch {
-        // best-effort: the section simply stays hidden
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id]);
-
-  // Mirrors the API's PORT_CHANGEABLE_STATUSES (apps/api/src/routes/server-settings.ts) —
-  // 'failed' also allows port edits there, so the UI must not disable them for it.
-  const isRunning =
-    serverInfo && !['stopped', 'ready', 'pending', 'failed'].includes(serverInfo.status);
-
-  function setField<K extends keyof Settings>(key: K, value: Settings[K]) {
-    setDraft((prev) => ({ ...prev, [key]: value }));
-    clearSaved();
-  }
-
-  function setNumberField(key: NumberKey, raw: string) {
-    setNumberDraft((prev) => ({ ...prev, [key]: raw }));
-    clearSaved();
-  }
-
-  async function saveSettings() {
-    const numbers: Partial<Record<NumberKey, number>> = {};
-    for (const key of Object.keys(numberDraft) as NumberKey[]) {
-      const [label, min, max] = NUMBER_SPECS[key];
-      const parsed = parseWholeNumber(numberDraft[key] ?? '', label, min, max);
-      if (!parsed.ok) {
-        setErr(parsed.message);
-        return;
-      }
-      numbers[key] = parsed.value;
-    }
-    setBusy(true);
-    setErr(null);
-    try {
-      setSettings(
-        await fetchValidated(`/api/v1/servers/${id}/settings`, serverSettingsView, 'настройки', {
-          method: 'PUT',
-          json: { ...draft, ...numbers },
-        }),
-      );
-      setDraft({});
-      setNumberDraft({});
-      flashSaved();
-    } catch (e) {
-      setErr(describeSettingsError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function applyConnection(updated: ExternalConnectionResponse) {
-    setServerInfo((prev) =>
-      prev
-        ? { ...prev, connection: { rcon_host: updated.rcon_host, rcon_port: updated.rcon_port } }
-        : prev,
-    );
-    setSettings((prev) =>
-      prev
-        ? {
-            ...prev,
-            rcon_port: updated.rcon_port ?? prev.rcon_port,
-            query_port: updated.query_port ?? prev.query_port,
-            game_port: updated.game_port ?? prev.game_port,
-          }
-        : prev,
-    );
-  }
-
-  function applySeeding(updated: SeedingSettingsResponse) {
-    setSettings((prev) => (prev ? { ...prev, ...updated } : prev));
-  }
-
-  function applyResources(updated: Settings) {
-    setSettings((prev) =>
-      prev
-        ? {
-            ...prev,
-            memory_max_mb: updated.memory_max_mb,
-            memory_high_mb: updated.memory_high_mb,
-            pids_limit: updated.pids_limit,
-          }
-        : prev,
-    );
-  }
-
-  if (!settings) {
+  const failure = resource.error && !server ? classifyLoadFailure(resource.error) : null;
+  if (failure) {
     return (
       <PageContainer width="reading">
-        {err ? (
-          <InlineBanner
-            tone="crit"
-            title="Не удалось загрузить настройки сервера"
-            description={err}
-            action={
-              <Button size="sm" onClick={() => void load()}>
-                Повторить
-              </Button>
-            }
-          />
-        ) : (
-          <Skeleton variant="card" count={4} label="Настройки сервера загружаются" />
-        )}
+        <PageHeader title="Настройки сервера" />
+        <LoadFailureState
+          failure={failure}
+          subject="настройки сервера"
+          onRetry={() => void resource.refresh()}
+        />
+      </PageContainer>
+    );
+  }
+  if (!server || !form) {
+    return (
+      <PageContainer width="reading">
+        <PageHeader title="Настройки сервера" />
+        <Skeleton variant="card" label="Загрузка настроек" />
       </PageContainer>
     );
   }
 
-  const val = <K extends keyof Settings>(key: K) =>
-    draft[key] !== undefined ? draft[key] : settings[key];
+  const can = lifecycleAvailability(server.observed_state);
+  // The dialog's challenge field only enables the button once the typed text equals the name.
+  const serverName = server.name;
+  const stopBody = { mode, message: message.trim() || undefined };
 
-  const numberValue = (key: NumberKey) => numberDraft[key] ?? String(settings[key]);
-  const dirty = Object.keys(draft).length > 0 || Object.keys(numberDraft).length > 0;
-  const external = serverInfo?.runtime === 'external';
+  async function run(call: () => Promise<unknown>, done: string, after?: () => void) {
+    if (await action.run(call, done)) {
+      after?.();
+      await resource.refresh();
+    }
+    setConfirm(null);
+  }
+
+  async function saveParams(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!server || !form) return;
+    const checked = patchFromForm(form, server);
+    if (!checked.ok) {
+      action.setError(checked.error);
+      return;
+    }
+    if (Object.keys(checked.body).length === 0) {
+      action.setError('Менять нечего.');
+      return;
+    }
+    await run(
+      () => patchServer(id, checked.body),
+      'Настройки сохранены. Часть изменений применится при перезапуске.',
+      () => setForm(null),
+    );
+  }
+
+  async function saveLicense(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const problem = validateLicense(license);
+    if (problem) {
+      action.setError(problem);
+      return;
+    }
+    await run(
+      () => putLicense(id, license),
+      'Лицензия сохранена.',
+      () => setLicense(''),
+    );
+  }
+
+  const confirmCopy: Record<Confirm, { title: string; body: string; label: string }> = {
+    stop: {
+      title: 'Остановить сервер',
+      body: `Сервер «${server.name}» будет остановлен${mode === 'round_end' ? ' после конца раунда' : ' сразу'}.`,
+      label: 'Остановить',
+    },
+    restart: {
+      title: 'Перезапустить сервер',
+      body: `Сервер «${server.name}» будет перезапущен${mode === 'round_end' ? ' после конца раунда' : ' сразу'}.`,
+      label: 'Перезапустить',
+    },
+    'force-stop': {
+      title: 'Остановить принудительно',
+      body: 'Процесс будет убит без предупреждения игроков. Используйте, если обычная остановка не помогает.',
+      label: 'Остановить принудительно',
+    },
+    reinstall: {
+      title: 'Переустановить сервер',
+      body: 'Файлы сервера будут установлены заново на текущей сборке. Настройки и конфиги сохранятся.',
+      label: 'Переустановить',
+    },
+    delete: {
+      title: 'Удалить сервер',
+      body: 'Сервер будет остановлен и удалён вместе с файлами. Это нельзя отменить.',
+      label: 'Удалить сервер',
+    },
+    'bridge-token': {
+      title: 'Выпустить новый токен моста',
+      body: 'Старый токен перестанет работать сразу. Новый получит агент сервера.',
+      label: 'Выпустить токен',
+    },
+    'list-key': {
+      title: 'Выпустить новый ключ списков',
+      body: 'Старые ссылки на bans.cfg и admins.cfg сразу перестанут работать. Игровой сервер получит новый ключ и перезагрузит конфигурацию.',
+      label: 'Выпустить ключ',
+    },
+  };
+
+  const confirmed: Record<Confirm, () => Promise<void>> = {
+    stop: () => run(() => stopServer(id, 'stop', stopBody), 'Остановка запущена.'),
+    restart: () => run(() => stopServer(id, 'restart', stopBody), 'Перезапуск запущен.'),
+    'force-stop': () => run(() => forceStopServer(id), 'Сервер остановлен принудительно.'),
+    reinstall: () => run(() => reinstallServer(id), 'Переустановка запущена.'),
+    delete: () => run(() => deleteServer(id, serverName), 'Сервер удалён.'),
+    'bridge-token': () => run(() => rotateBridgeToken(id), 'Токен моста обновлён.'),
+    'list-key': () => run(() => rotateServerListKey(id), 'Ключ списков обновлён.'),
+  };
 
   return (
     <PageContainer width="reading">
-      {err ? <InlineBanner tone="crit" title={err} /> : null}
-      {saved ? <InlineBanner tone="good" title="Сохранено" /> : null}
-      {readOnly ? (
+      <PageHeader title="Настройки сервера" subtitle={server.name} />
+      {action.notice ? <InlineBanner tone="good" title={action.notice} /> : null}
+      {action.error ? <InlineBanner tone="crit" title={action.error} /> : null}
+      {!canManage && !canControl ? (
         <InlineBanner
           tone="info"
-          title="Настройки доступны только для чтения. Не хватает права server:edit_settings."
+          title="Только просмотр"
+          description="Для изменений нужны права servers:control и servers:manage."
         />
       ) : null}
 
-      <ServerControls serverId={id} />
-
-      <GroupedList title="Теги" footnote="Теги помогают фильтровать серверы в списке.">
-        <div className="px-4 py-3">
-          {readOnly ? (
-            <div className="flex flex-wrap gap-1">
-              {tags.length === 0 ? <span className="text-[13px] text-ink-3">Тегов нет</span> : null}
-              {tags.map((tag) => (
-                <Badge key={tag}>{tag}</Badge>
-              ))}
-            </div>
-          ) : (
-            <TagInput
-              tags={tags}
-              onChange={async (newTags) => {
-                const seq = ++tagSaveSeq.current;
-                setTags(newTags);
-                try {
-                  await apiSend(`/api/v1/servers/${id}`, {
-                    method: 'PATCH',
-                    json: { tags: newTags },
-                  });
-                  if (seq > confirmedTagsRef.current.seq) {
-                    confirmedTagsRef.current = { tags: newTags, seq };
-                  }
-                } catch (e) {
-                  // A newer edit is already on screen and in flight, and carries
-                  // the full tag list: its outcome decides what stays.
-                  if (seq === tagSaveSeq.current) setTags(confirmedTagsRef.current.tags);
-                  setErr(`Не удалось сохранить теги: ${describeSettingsError(e)}`);
-                }
-              }}
-            />
-          )}
-        </div>
-      </GroupedList>
-
-      {external ? (
-        <>
-          <ConnectionSection
-            serverId={id}
-            rconHost={serverInfo?.connection?.rcon_host ?? null}
-            rconPort={settings.rcon_port}
-            queryPort={settings.query_port}
-            gamePort={settings.game_port}
-            onSaved={applyConnection}
-          />
-          <LogSourceSection serverId={id} />
-          <ConfigSnapshotSection serverId={id} />
-        </>
-      ) : (
-        <GroupedList
-          title="Сеть"
-          footnote={
-            isRunning
-              ? 'Порты меняются только на остановленном сервере — остановите его, чтобы поля стали доступны.'
-              : 'Порты применяются при следующем запуске сервера.'
-          }
-        >
-          {PORT_FIELDS.map(([key, label]) => (
-            <GroupedRow
-              key={key}
-              label={label}
-              control={
-                <div className="w-28">
-                  <TextInput
-                    type="number"
-                    aria-label={label}
-                    value={numberValue(key)}
-                    onChange={(e) => setNumberField(key, e.target.value)}
-                    disabled={!!isRunning || readOnly}
-                    min={1024}
-                    max={65535}
-                  />
-                </div>
-              }
-            />
-          ))}
-        </GroupedList>
-      )}
-
-      <GroupedList title="Игра">
-        <GroupedRow
-          label="Максимум игроков"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Максимум игроков"
-                value={numberValue('max_players')}
-                onChange={(e) => setNumberField('max_players', e.target.value)}
-                disabled={readOnly}
-                min={1}
-                max={100}
-              />
-            </div>
-          }
-        />
-        <GroupedRow
-          label="Тикрейт"
-          control={
-            <div className="w-28">
-              <TextInput
-                type="number"
-                aria-label="Тикрейт"
-                value={numberValue('tickrate')}
-                onChange={(e) => setNumberField('tickrate', e.target.value)}
-                disabled={readOnly}
-                min={10}
-                max={60}
-              />
-            </div>
-          }
-        />
-      </GroupedList>
-
-      {external ? null : (
-        <ResourcesSection serverId={id} limits={settings} onSaved={applyResources} />
-      )}
-
-      {sidecar ? (
-        <GroupedList
-          title="Интеграция SquadJS"
-          footnote="Переключение режима выполняется отдельным правом server:stop; эта секция только показывает состояние."
-        >
-          <GroupedRow
-            label="Движок сайдкара"
-            control={<Badge>{sidecarEngineLabel(sidecar.mode)}</Badge>}
-          />
-          <GroupedRow
-            label="Источник событий"
-            description={sidecarModeLabel(sidecar.mode).hint}
-            control={<Badge>{sidecarModeLabel(sidecar.mode).title}</Badge>}
-          />
-          <GroupedRow
-            label="Связь сайдкара"
-            control={
-              <Badge tone={SIDECAR_PILL_TONE[sidecarStatusPill(sidecar.status).tone]}>
-                {sidecarStatusPill(sidecar.status).text}
-              </Badge>
-            }
-          />
-          <GroupedRow
-            label="Переключён на сайдкар"
-            control={<span className="text-[13px] text-ink">{sidecar.cutover ? 'Да' : 'Нет'}</span>}
-          />
-          <GroupedRow
-            label="Последнее изменение связи"
-            control={
-              <span className="text-[13px] tabular-nums text-ink">
-                {sidecar.status
-                  ? new Date(sidecar.status.last_change).toLocaleString('ru-RU')
-                  : '—'}
+      <Card padding="none" as="section">
+        <CardHeader title="Состояние" />
+        <CardBody padding="sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={stateTone(server.observed_state)}>
+              {stateLabel(server.observed_state)}
+            </Badge>
+            <span className="text-sm text-ink-2">
+              цель: {server.desired_state === 'running' ? 'работает' : 'остановлен'}
+            </span>
+            <span className="text-sm text-ink-2">сборка: {server.build_id ?? '—'}</span>
+            {server.slot !== null ? (
+              <span className="text-sm text-ink-2">слот {server.slot}</span>
+            ) : null}
+          </div>
+          {server.maintenance ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+              <Badge tone="warn">Плановые работы</Badge>
+              <span>
+                {server.maintenance.mode === 'round_end' ? 'после раунда' : 'сразу'}, принудительно
+                в <DateTime value={server.maintenance.force_at} />
               </span>
-            }
-          />
-        </GroupedList>
+              {canControl ? (
+                <Button
+                  size="sm"
+                  onClick={() => void run(() => cancelMaintenance(id), 'Плановые работы отменены.')}
+                >
+                  Отменить
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </CardBody>
+      </Card>
+
+      {canControl || canManage ? (
+        <Card padding="none" as="section">
+          <CardHeader title="Управление" />
+          <CardBody padding="sm">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FieldRow label="Остановка и перезапуск" htmlFor={modeId}>
+                <Select
+                  id={modeId}
+                  value={mode}
+                  onChange={(event) => setMode(event.target.value as 'now' | 'round_end')}
+                >
+                  <option value="now">Сразу</option>
+                  <option value="round_end">После конца раунда</option>
+                </Select>
+              </FieldRow>
+              <FieldRow label="Объявление игрокам">
+                <TextInput value={message} onChange={(event) => setMessage(event.target.value)} />
+              </FieldRow>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {canControl ? (
+                <>
+                  <Button
+                    variant="primary"
+                    disabled={!can.start || action.busy}
+                    onClick={() => void run(() => startServer(id), 'Запуск начат.')}
+                  >
+                    Запустить
+                  </Button>
+                  <Button disabled={!can.stop || action.busy} onClick={() => setConfirm('stop')}>
+                    Остановить
+                  </Button>
+                  <Button
+                    disabled={!can.restart || action.busy}
+                    onClick={() => setConfirm('restart')}
+                  >
+                    Перезапустить
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    disabled={!can.forceStop || action.busy}
+                    onClick={() => setConfirm('force-stop')}
+                  >
+                    Остановить принудительно
+                  </Button>
+                </>
+              ) : null}
+              {canManage ? (
+                <Button
+                  disabled={!can.reinstall || action.busy}
+                  onClick={() => setConfirm('reinstall')}
+                >
+                  Переустановить
+                </Button>
+              ) : null}
+            </div>
+          </CardBody>
+        </Card>
       ) : null}
 
-      {external ? null : (
-        <GroupedList
-          title="Архив логов"
-          footnote="Перед удалением по 10-дневному retention ротированный SquadGame*.log копируется в restic-бэкап (хранение 7д/4н/6м). По умолчанию отключено."
-        >
-          <GroupedRow
-            label="Архивировать в backup перед удалением"
-            control={
-              <Switch
-                checked={val('archive_logs_to_backup')}
-                onChange={(next) => setField('archive_logs_to_backup', next)}
-                disabled={readOnly}
-                label="Архивировать в backup перед удалением"
-              />
+      <Card padding="none" as="section">
+        <CardHeader title="Параметры" />
+        <CardBody padding="sm">
+          <form onSubmit={saveParams} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FieldRow label="Название">
+                <TextInput
+                  value={form.name}
+                  maxLength={SERVER_NAME_MAX}
+                  disabled={!canManage}
+                  onChange={(event) => setForm({ ...form, name: event.target.value })}
+                />
+              </FieldRow>
+              <FieldRow label="CPU (AllowedCPUs)" hint="Например 0-3,8; пусто — без ограничения.">
+                <TextInput
+                  value={form.allowedCpus}
+                  disabled={!canManage}
+                  onChange={(event) => setForm({ ...form, allowedCpus: event.target.value })}
+                />
+              </FieldRow>
+              <FieldRow label="Память, МиБ" hint="От 256 до 1 048 576.">
+                <TextInput
+                  inputMode="numeric"
+                  value={form.memoryMaxMb}
+                  disabled={!canManage}
+                  onChange={(event) => setForm({ ...form, memoryMaxMb: event.target.value })}
+                />
+              </FieldRow>
+              <FieldRow label="Порог сидинга" hint="Игроков, при которых сидинг заканчивается.">
+                <TextInput
+                  inputMode="numeric"
+                  value={form.seedLiveAt}
+                  disabled={!canManage}
+                  onChange={(event) => setForm({ ...form, seedLiveAt: event.target.value })}
+                />
+              </FieldRow>
+              <FieldRow label="Гистерезис сидинга" hint="От 0 и меньше порога.">
+                <TextInput
+                  inputMode="numeric"
+                  value={form.seedHysteresis}
+                  disabled={!canManage}
+                  onChange={(event) => setForm({ ...form, seedHysteresis: event.target.value })}
+                />
+              </FieldRow>
+            </div>
+            {server.ports ? (
+              <p className="text-sm text-ink-2">
+                Порты:{' '}
+                {Object.entries(server.ports)
+                  .map(([key, port]) => `${key} ${port}`)
+                  .join(', ')}
+              </p>
+            ) : null}
+            {canManage ? (
+              <Button type="submit" variant="primary" loading={action.busy}>
+                Сохранить
+              </Button>
+            ) : null}
+          </form>
+        </CardBody>
+      </Card>
+
+      {canManage ? (
+        <Card padding="none" as="section">
+          <CardHeader title="Лицензия" />
+          <CardBody padding="sm">
+            <form onSubmit={saveLicense} className="space-y-3">
+              <p className="text-sm text-ink-2">
+                {server.has_license ? 'Лицензия сохранена.' : 'Лицензия не задана.'} Содержимое не
+                показывается: новый текст заменяет прежний.
+              </p>
+              <FieldRow label="License.cfg">
+                <Textarea
+                  rows={5}
+                  value={license}
+                  onChange={(event) => setLicense(event.target.value)}
+                />
+              </FieldRow>
+              <Button type="submit" loading={action.busy}>
+                Сохранить лицензию
+              </Button>
+            </form>
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {canManage ? (
+        <Card padding="none" as="section">
+          <CardHeader title="Ключи и опасная зона" />
+          <CardBody padding="sm">
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={action.busy} onClick={() => setConfirm('bridge-token')}>
+                Новый токен моста
+              </Button>
+              <Button disabled={action.busy} onClick={() => setConfirm('list-key')}>
+                Новый ключ списков
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={action.busy}
+                onClick={() => setConfirm('delete')}
+              >
+                Удалить сервер
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {confirm ? (
+        <AlertDialog
+          open
+          onClose={() => {
+            if (!action.busy) {
+              setConfirm(null);
             }
-          />
-        </GroupedList>
-      )}
-
-      <RemoteListsSection serverId={id} />
-      <EffectiveBansSection serverId={id} />
-      <EffectiveAdminsSection serverId={id} />
-
-      <SeedingSection
-        serverId={id}
-        seedLiveAt={settings.seed_live_at}
-        seedHysteresis={settings.seed_hysteresis}
-        onSaved={applySeeding}
-      />
-
-      <RconPauseSection serverId={id} />
-
-      {external ? null : (
-        <LicenseSection
-          serverId={id}
-          license={license}
-          container={container}
-          onChanged={() => load(false)}
+          }}
+          title={confirmCopy[confirm].title}
+          body={confirmCopy[confirm].body}
+          confirmLabel={confirmCopy[confirm].label}
+          busy={action.busy}
+          challenge={
+            confirm === 'delete'
+              ? { expected: server.name, label: 'Название сервера', hint: server.name }
+              : undefined
+          }
+          onConfirm={() => confirmed[confirm]()}
         />
-      )}
-
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          disabled={!dirty || readOnly}
-          loading={busy}
-          onClick={saveSettings}
-        >
-          Сохранить
-        </Button>
-      </div>
+      ) : null}
     </PageContainer>
   );
 }

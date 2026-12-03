@@ -6,27 +6,28 @@ import {
 } from '@squad/shared-config/role-colors';
 
 /*
- * Единственное место, где штатная шкала Tailwind используется намеренно: оттенок роли
- * выбирает оператор, и смысл несёт выбор, а не система (§5). Имена хранятся в базе, поэтому
- * набор задан целиком: `bg-${color}-500` сканер Tailwind 4 в рантайме не увидит.
+ * Палитровое имя роли указывает на категориальный токен `--color-role-<name>` (спека редизайна
+ * §1.10): тона одной светлоты, отдельные от good/warn/crit, со своими значениями в светлой теме.
+ * Имена хранятся в базе, миграции нет. Набор задан целиком: `bg-role-${color}` сканер Tailwind 4
+ * в рантайме не увидит.
  */
 const CLASS_MAP: Record<RoleColorName, string> = {
-  red: 'bg-red-500',
-  rose: 'bg-rose-500',
-  pink: 'bg-pink-500',
-  fuchsia: 'bg-fuchsia-500',
-  purple: 'bg-purple-500',
-  violet: 'bg-violet-500',
-  indigo: 'bg-indigo-500',
-  blue: 'bg-blue-500',
-  sky: 'bg-sky-500',
-  cyan: 'bg-cyan-500',
-  teal: 'bg-teal-500',
-  emerald: 'bg-emerald-500',
-  green: 'bg-green-500',
-  lime: 'bg-lime-500',
-  amber: 'bg-amber-500',
-  neutral: 'bg-neutral-500',
+  red: 'bg-role-red',
+  rose: 'bg-role-rose',
+  pink: 'bg-role-pink',
+  fuchsia: 'bg-role-fuchsia',
+  purple: 'bg-role-purple',
+  violet: 'bg-role-violet',
+  indigo: 'bg-role-indigo',
+  blue: 'bg-role-blue',
+  sky: 'bg-role-sky',
+  cyan: 'bg-role-cyan',
+  teal: 'bg-role-teal',
+  emerald: 'bg-role-emerald',
+  green: 'bg-role-green',
+  lime: 'bg-role-lime',
+  amber: 'bg-role-amber',
+  neutral: 'bg-role-neutral',
 };
 
 export function RoleColorDot({
@@ -46,6 +47,6 @@ export function RoleColorDot({
       />
     );
   }
-  const cls = isRoleColorPaletteName(color) ? CLASS_MAP[color] : 'bg-neutral-500';
+  const cls = isRoleColorPaletteName(color) ? CLASS_MAP[color] : 'bg-role-neutral';
   return <span aria-hidden className={`inline-block rounded-full ${dim} ${cls}`} />;
 }

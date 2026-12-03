@@ -1,341 +1,195 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { MatchDetail } from '../helpers';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearPlayerNames } from '@/lib/data/players';
+import { json } from '@/test-support';
 import { MatchCard } from './MatchCard';
 
-const liveHandlers = new Map<string, (event: unknown) => void>();
-vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: (type: string, handler: (event: unknown) => void) => {
-    liveHandlers.set(type, handler);
+const SERVER = '0a1b2c3d-0000-4000-8000-000000000001';
+const MATCH = '5b0f7f0e-0000-4000-8000-0000000000aa';
+
+const detail = {
+  id: MATCH,
+  server_id: SERVER,
+  layer: 'Narva_RAAS_v1',
+  game_mode: 'RAAS',
+  started_at: '2026-12-03T10:00:00Z',
+  ended_at: '2026-12-03T11:05:30Z',
+  ended_normally: true,
+  end_reason: 'round_ended',
+  winner_team: 2,
+  tickets: [0, 87],
+  rns: null,
+  teams: [
+    { team_id: 1, faction: 'RGF' },
+    { team_id: 2, faction: 'USMC' },
+  ],
+};
+
+const combat = {
+  kills: 7,
+  deaths: 3,
+  wounds_dealt: 9,
+  wounds_received: 4,
+  revives_given: 2,
+  revives_received: 1,
+  teamkills: 1,
+  damage_dealt: 812.4,
+  damage_received: 400,
+  vehicles_destroyed: 0,
+  vehicles_lost: 0,
+  deployables_destroyed: 0,
+  squad_lead_seconds: 0,
+};
+
+const roster = [
+  { player_id: 11, team_id: 2, combat, points: 120, rating_before: 1500, rating_after: 1512.4 },
+  {
+    player_id: 12,
+    team_id: 1,
+    combat: null,
+    points: null,
+    rating_before: null,
+    rating_after: null,
   },
-}));
+];
 
-vi.mock('next/link', () => ({
-  default: ({
-    href,
-    children,
-    className,
-  }: {
-    href: string;
-    children: ReactNode;
-    className?: string;
-  }) => (
-    <a href={href} className={className}>
-      {children}
-    </a>
-  ),
-}));
+const feedRow = (id: number, extra: Record<string, unknown> = {}) => ({
+  source: 'combat',
+  type: 'death',
+  event_id: id,
+  at: '2026-12-03T10:12:05Z',
+  attacker_id: 11,
+  victim_id: 12,
+  weapon: 'BP_AK74',
+  damage: 100,
+  teamkill: false,
+  target: null,
+  ...extra,
+});
 
-const TEST_TIMEOUT_MS = 15_000;
-
-function matchDetail(overrides: Partial<MatchDetail> = {}): MatchDetail {
-  return {
-    id: 'match-1',
-    server_id: 'srv-1',
-    server_name: 'Server One',
-    server_slug: 'server-one',
-    layer: 'Yehorivka_RAAS_v1',
-    map: 'Yehorivka',
-    game_mode: 'RAAS',
-    team1_faction: 'RGF',
-    team2_faction: 'USA',
-    team1_tickets: 120,
-    team2_tickets: 80,
-    winner: 'team1',
-    is_seed: false,
-    started_at: '2026-05-21T10:00:00.000Z',
-    ended_at: '2026-05-21T11:00:00.000Z',
-    duration_seconds: 3600,
-    end_reason: 'ended',
-    roster: [
-      {
-        player_id: 'player-full-time',
-        nickname: 'FullTimer',
-        team: 1,
-        squad_name: 'Alpha',
-        play_seconds: 3600,
-        left_at: null,
-        left_early: false,
-        kills: 5,
-        deaths: 1,
-        teamkills: 0,
-        wounds: 2,
-        revives: 1,
-      },
-      {
-        player_id: 'player-left-early',
-        nickname: 'EarlyLeaver',
-        team: 1,
-        squad_name: 'Alpha',
-        play_seconds: 900,
-        left_at: '2026-05-21T10:15:00.000Z',
-        left_early: true,
-        kills: null,
-        deaths: null,
-        teamkills: null,
-        wounds: null,
-        revives: null,
-      },
-    ],
-    teams: {
-      team1: {
-        players: 2,
-        play_seconds: 4500,
-        kills: 5,
-        deaths: 1,
-        teamkills: 0,
-        wounds: 2,
-        revives: 1,
-      },
-      team2: {
-        players: 0,
-        play_seconds: 0,
-        kills: null,
-        deaths: null,
-        teamkills: null,
-        wounds: null,
-        revives: null,
-      },
-    },
-    previous_match: null,
-    next_match: null,
-    combat_events: null,
-    ...overrides,
-  };
+interface Answers {
+  detail?: () => Response;
+  feed?: (url: string) => Response;
 }
 
-beforeEach(() => {
+function stub(answers: Answers = {}) {
+  const urls: string[] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn(() => Promise.resolve(new Response(JSON.stringify(matchDetail()), { status: 200 }))),
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      let response: Response;
+      if (url.startsWith(`/api/v1/matches/${MATCH}/players`)) response = json(roster);
+      else if (url.startsWith(`/api/v1/matches/${MATCH}/combat`))
+        response = (answers.feed ?? (() => json({ items: [feedRow(1)], next_cursor: null })))(url);
+      else if (url.startsWith(`/api/v1/matches/${MATCH}`))
+        response = (answers.detail ?? (() => json(detail)))();
+      else if (url.startsWith('/api/v1/servers'))
+        response = json({ items: [{ id: SERVER, name: 'Гарнизон | Narva' }], next_cursor: null });
+      else if (url.startsWith('/api/v1/layers'))
+        response = json({
+          items: [{ code: 'Narva_RAAS_v1', name: 'Нарва RAAS', map: 'Narva', game_mode: 'RAAS' }],
+          next_cursor: null,
+        });
+      else if (url.startsWith('/api/v1/players/'))
+        response = json({
+          id: Number(url.split('/').at(-1)),
+          last_name: `Игрок${url.split('/').at(-1)}`,
+        });
+      else return Promise.reject(new Error(`unexpected fetch: ${url}`));
+      return Promise.resolve(response);
+    }),
   );
-});
+  return urls;
+}
 
 afterEach(() => {
   cleanup();
+  clearPlayerNames();
   vi.unstubAllGlobals();
-  liveHandlers.clear();
 });
 
 describe('MatchCard', () => {
-  it('is a valid React component', () => {
-    expect(MatchCard).toBeDefined();
-    expect(typeof MatchCard).toBe('function');
+  it('shows the result, teams, roster and combat feed from the real endpoints', async () => {
+    const urls = stub();
+    render(<MatchCard matchId={MATCH} backHref="/matches?preset=week" />);
+
+    expect(await screen.findByRole('heading', { name: 'Нарва RAAS' })).toBeInTheDocument();
+    expect(screen.getByText('1ч 5м')).toBeInTheDocument();
+    expect(screen.getByText('Команда 2', { selector: 'dd' })).toBeInTheDocument();
+    expect(screen.getByText('0 : 87')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /К списку матчей/ })).toHaveAttribute(
+      'href',
+      '/matches?preset=week',
+    );
+
+    const team2 = within(await screen.findByRole('table', { name: 'Игроки команды 2' }));
+    expect(await team2.findByText('Игрок11')).toBeInTheDocument();
+    expect(team2.getByText('7/3')).toBeInTheDocument();
+    expect(team2.getByText('1512.4 (+12.4)')).toBeInTheDocument();
+    const team1 = within(screen.getByRole('table', { name: 'Игроки команды 1' }));
+    expect(team1.getAllByText('—').length).toBeGreaterThan(3);
+
+    const feed = within(await screen.findByRole('table', { name: 'Журнал боя' }));
+    expect(feed.getByText('+12:05')).toBeInTheDocument();
+    expect(feed.getByText('Смерть')).toBeInTheDocument();
+    expect(feed.getByText('BP_AK74')).toBeInTheDocument();
+
+    expect(urls).toContain(`/api/v1/matches/${MATCH}/combat?limit=50`);
+    expect(urls.some((url) => url.includes('/links'))).toBe(false);
+    expect(
+      within(team2.getByRole('row', { name: /Игрок11/ })).getByRole('link', { name: 'Игрок11' }),
+    ).toHaveAttribute('href', '/players/11');
   });
 
-  it(
-    'marks the roster row of a player who left before the match ended, and leaves the full-time row unmarked',
-    async () => {
-      render(<MatchCard matchId="018f1e3a-6f3e-7c3e-9a3e-1234567890ab" />);
-      const earlyRow = (await screen.findByText('EarlyLeaver')).closest('tr');
-      expect(earlyRow).not.toBeNull();
-      expect(within(earlyRow as HTMLElement).getByText('ушёл раньше')).toBeInTheDocument();
-
-      const fullTimeRow = screen.getByText('FullTimer').closest('tr');
-      expect(fullTimeRow).not.toBeNull();
-      expect(within(fullTimeRow as HTMLElement).queryByText('ушёл раньше')).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'keeps the dimmed player link clickable to their player card',
-    async () => {
-      render(<MatchCard matchId="018f1e3a-6f3e-7c3e-9a3e-1234567890ab" />);
-      const earlyLink = await screen.findByText('EarlyLeaver');
-      expect(earlyLink.closest('a')).toHaveAttribute('href', '/all-players/player-left-early');
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'renders null combat stats as "—" instead of substituting 0',
-    async () => {
-      render(<MatchCard matchId="018f1e3a-6f3e-7c3e-9a3e-1234567890ab" />);
-      await screen.findByText('EarlyLeaver');
-      const earlyRow = screen.getByText('EarlyLeaver').closest('tr') as HTMLElement;
-      const dashes = within(earlyRow)
-        .getAllByRole('cell')
-        .filter((cell) => cell.textContent === '—');
-      expect(dashes).toHaveLength(4);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'renders the no-access state when combat_events is null',
-    async () => {
-      render(<MatchCard matchId="018f1e3a-6f3e-7c3e-9a3e-1234567890ab" />);
-      await screen.findByText('Нет доступа к боевым событиям.');
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'shows a readable error for a 200 body that is not a match (#588)',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(() =>
-          Promise.resolve(new Response(JSON.stringify({ error: 'boom' }), { status: 200 })),
-        ),
-      );
-
-      render(<MatchCard matchId="11111111-1111-4111-8111-111111111111" />);
-
-      await screen.findByText('Сервер вернул некорректный ответ.');
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'refuses a non-UUID matchId instead of ever fetching it (#587)',
-    async () => {
-      const fetchMock = vi.fn(() => Promise.reject(new Error('should not be called')));
-      vi.stubGlobal('fetch', fetchMock);
-
-      render(<MatchCard matchId="../other-route" />);
-
-      await screen.findByText('Некорректный идентификатор матча');
-      expect(fetchMock).not.toHaveBeenCalled();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    "refetches once the live bus reports a match ended on this match's server (#583, #1315)",
-    async () => {
-      const matchId = '018f1e3a-6f3e-7c3e-9a3e-1234567890ab';
-      const fetchMock = vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify(matchDetail({ ended_at: null, duration_seconds: null })), {
-            status: 200,
-          }),
-        ),
-      );
-      vi.stubGlobal('fetch', fetchMock);
-
-      render(<MatchCard matchId={matchId} />);
-      await screen.findByText('FullTimer');
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-
-      const appended = liveHandlers.get('server.events.appended');
-      // A match ending on another server must not trigger a refetch.
-      appended?.({ data: { server_id: 'srv-other', kinds: ['match.ended'] } });
-      // Neither must other event kinds on this match's server.
-      appended?.({ data: { server_id: 'srv-1', kinds: ['player.connected'] } });
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(fetchMock).toHaveBeenCalledTimes(1);
-
-      appended?.({ data: { server_id: 'srv-1', kinds: ['match.ended'] } });
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  describe('live refresh of an open card', () => {
-    const matchId = '018f1e3a-6f3e-7c3e-9a3e-1234567890ab';
-    const openMatch = () => matchDetail({ ended_at: null, duration_seconds: null });
-
-    it(
-      'keeps the card on screen while the refresh is in flight',
-      async () => {
-        let calls = 0;
-        const fetchMock = vi.fn(() => {
-          calls += 1;
-          if (calls === 1) {
-            return Promise.resolve(new Response(JSON.stringify(openMatch()), { status: 200 }));
-          }
-          return new Promise<Response>(() => {});
-        });
-        vi.stubGlobal('fetch', fetchMock);
-
-        render(<MatchCard matchId={matchId} />);
-        await screen.findByText('FullTimer');
-
-        await act(async () => {
-          liveHandlers.get('server.events.appended')?.({
-            data: { server_id: 'srv-1', kinds: ['match.ended'] },
-          });
-        });
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-
-        expect(screen.getByText('FullTimer')).toBeInTheDocument();
-        expect(screen.queryByText('Загрузка матча')).not.toBeInTheDocument();
-      },
-      TEST_TIMEOUT_MS,
+  it('pages the feed with the cursor and filters it by the real type key', async () => {
+    const urls = stub({
+      feed: (url) =>
+        url.includes('cursor=c2')
+          ? json({ items: [feedRow(2)], next_cursor: null })
+          : json({ items: [feedRow(1)], next_cursor: 'c2' }),
+    });
+    render(<MatchCard matchId={MATCH} backHref="/matches" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table', { name: 'Журнал боя' })).getAllByRole('row'),
+      ).toHaveLength(3),
     );
+    expect(urls).toContain(`/api/v1/matches/${MATCH}/combat?cursor=c2&limit=50`);
 
-    it(
-      'keeps the last good card when the refresh fails',
-      async () => {
-        let calls = 0;
-        const fetchMock = vi.fn(() => {
-          calls += 1;
-          if (calls === 1) {
-            return Promise.resolve(new Response(JSON.stringify(openMatch()), { status: 200 }));
-          }
-          return Promise.resolve(new Response(null, { status: 500 }));
-        });
-        vi.stubGlobal('fetch', fetchMock);
-
-        render(<MatchCard matchId={matchId} />);
-        await screen.findByText('FullTimer');
-
-        liveHandlers.get('server.events.appended')?.({
-          data: { server_id: 'srv-1', kinds: ['match.ended'] },
-        });
-        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-        await new Promise((resolve) => setTimeout(resolve, 20));
-
-        expect(screen.getByText('FullTimer')).toBeInTheDocument();
-        expect(screen.queryByText('Не удалось открыть матч')).not.toBeInTheDocument();
-      },
-      TEST_TIMEOUT_MS,
-    );
-
-    it(
-      'shows the new state once the refresh answers',
-      async () => {
-        let calls = 0;
-        const fetchMock = vi.fn(() => {
-          calls += 1;
-          const body =
-            calls === 1
-              ? openMatch()
-              : matchDetail({ ended_at: '2026-05-21T11:00:00.000Z', duration_seconds: 3600 });
-          return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-        });
-        vi.stubGlobal('fetch', fetchMock);
-
-        render(<MatchCard matchId={matchId} />);
-        await screen.findByText('Идёт');
-
-        liveHandlers.get('server.events.appended')?.({
-          data: { server_id: 'srv-1', kinds: ['match.ended'] },
-        });
-        await vi.waitFor(() => expect(screen.queryByText('Идёт')).not.toBeInTheDocument());
-      },
-      TEST_TIMEOUT_MS,
+    fireEvent.change(screen.getByLabelText('Тип события'), { target: { value: 'revive' } });
+    await waitFor(() =>
+      expect(urls).toContain(`/api/v1/matches/${MATCH}/combat?type=revive&limit=50`),
     );
   });
 
-  it(
-    'reports an initial load failure in Russian with a retry',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(() => Promise.resolve(new Response(null, { status: 500 }))),
-      );
+  it('says so when the feed is empty', async () => {
+    stub({ feed: () => json({ items: [], next_cursor: null }) });
+    render(<MatchCard matchId={MATCH} backHref="/matches" />);
+    expect(await screen.findByText('Журнал боя пуст')).toBeInTheDocument();
+  });
 
-      render(<MatchCard matchId="018f1e3a-6f3e-7c3e-9a3e-1234567890ab" />);
+  it('shows «Матч не найден» for a 404 and an honest error for an outage', async () => {
+    stub({
+      detail: () => json({ code: 'not_found', message: 'nope', request_id: null }, 404),
+    });
+    render(<MatchCard matchId={MATCH} backHref="/matches" />);
+    expect(await screen.findByText('Матч не найден')).toBeInTheDocument();
+    cleanup();
 
-      expect(await screen.findByText('Сервер вернул ошибку (код 500).')).toBeInTheDocument();
-      expect(screen.queryByText(/HTTP 500/)).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
+    stub({ detail: () => json({ code: 'internal', message: 'boom', request_id: 'r9' }, 500) });
+    render(<MatchCard matchId={MATCH} backHref="/matches" />);
+    expect(await screen.findByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+    expect(screen.queryByText('Матч не найден')).not.toBeInTheDocument();
+  });
+
+  it('shows a feed failure in place of the feed, not as an empty feed', async () => {
+    stub({ feed: () => json({ code: 'internal', message: 'boom', request_id: 'r1' }, 500) });
+    render(<MatchCard matchId={MATCH} backHref="/matches" />);
+    expect(await screen.findAllByRole('button', { name: 'Повторить' })).not.toHaveLength(0);
+    expect(screen.queryByText('Журнал боя пуст')).not.toBeInTheDocument();
+  });
 });

@@ -2,19 +2,20 @@
 
 import { useState } from 'react';
 import { RuleRowControls } from '@/components/RuleRowControls';
+import { EntitySheet, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   Button,
   Card,
-  CardBody,
-  CardFooter,
   CardHeader,
+  DateTime,
   EmptyState,
   FieldRow,
   GroupedRow,
   InlineBanner,
   PageHeader,
+  PlusIcon,
   Select,
   Skeleton,
   SkeletonTable,
@@ -28,11 +29,10 @@ import {
   Th,
 } from '@/components/ui';
 import { ApiError, apiFetch, apiResult, apiSend } from '@/lib/api';
-import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { sampleFor as sampleForCondition } from './helpers';
+import { describeMatched, sampleFor as sampleForCondition } from './helpers';
 
 interface AutomationRule {
   id: string;
@@ -236,6 +236,7 @@ export default function AutomationPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState<Form>({ ...EMPTY_FORM });
   const [creating, setCreating] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AutomationRule | null>(null);
 
@@ -243,8 +244,7 @@ export default function AutomationPage() {
 
   const canManage = hasPermission(me, 'trigger:edit');
 
-  async function createRule(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createRule() {
     if (!form.name.trim()) {
       setError('Укажите имя правила.');
       return;
@@ -266,6 +266,7 @@ export default function AutomationPage() {
       });
       if (!res.ok) throw res.error;
       setForm({ ...EMPTY_FORM });
+      setCreateOpen(false);
       await refresh();
     } catch (err) {
       setError(`Не удалось создать правило: ${describeAutomationError(err)}`);
@@ -331,11 +332,26 @@ export default function AutomationPage() {
 
   const loading = !rules || !runs || !me;
 
+  function openCreate() {
+    setError(null);
+    setNotice(null);
+    setCreateOpen(true);
+  }
+
   return (
     <>
       <PageHeader
         title="Автоматизация"
-        subtitle="Правила «если условие → действие»: ключевое слово в чате, число игроков, время суток или флаг игрока запускают RCON-команду, кик, предупреждение или уведомление админа. Кнопка «Тест» проверяет правило без выполнения действия; все срабатывания пишутся в историю и журнал аудита."
+        subtitle="Правила «если условие → действие» для серверов."
+        subtitleDetails="Ключевое слово в чате, число игроков, время суток или флаг игрока запускают RCON-команду, кик, предупреждение или уведомление админа. Кнопка «Тест» проверяет правило без выполнения действия; все срабатывания пишутся в историю и журнал аудита."
+        actions={
+          canManage && !loading ? (
+            <Button variant="primary" onClick={openCreate}>
+              <PlusIcon />
+              Создать правило
+            </Button>
+          ) : undefined
+        }
       />
 
       {!loading && !canManage ? (
@@ -359,7 +375,7 @@ export default function AutomationPage() {
         />
       ) : null}
 
-      {error ? <InlineBanner tone="crit" title={error} /> : null}
+      {error && !createOpen ? <InlineBanner tone="crit" title={error} /> : null}
       {notice ? <InlineBanner tone="info" title={notice} /> : null}
 
       {loading ? (
@@ -375,176 +391,6 @@ export default function AutomationPage() {
         )
       ) : (
         <>
-          {canManage ? (
-            <Card padding="none" as="section">
-              <CardHeader title="Добавить правило" />
-              <form onSubmit={createRule}>
-                <CardBody className="space-y-4">
-                  <FieldRow label="Имя">
-                    <TextInput
-                      value={form.name}
-                      onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="Кик за спам"
-                    />
-                  </FieldRow>
-
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <FieldRow label="Условие">
-                      <Select
-                        value={form.conditionType}
-                        onChange={(e) => setForm((p) => ({ ...p, conditionType: e.target.value }))}
-                      >
-                        {CONDITION_OPTIONS.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow label="Действие">
-                      <Select
-                        value={form.actionType}
-                        onChange={(e) => setForm((p) => ({ ...p, actionType: e.target.value }))}
-                      >
-                        {ACTION_OPTIONS.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                  </div>
-
-                  {form.conditionType === 'chat_keyword' ? (
-                    <FieldRow label="Ключевое слово">
-                      <TextInput
-                        value={form.keyword}
-                        onChange={(e) => setForm((p) => ({ ...p, keyword: e.target.value }))}
-                      />
-                    </FieldRow>
-                  ) : null}
-
-                  {form.conditionType === 'player_count' ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <FieldRow label="Оператор">
-                        <Select
-                          value={form.operator}
-                          onChange={(e) => setForm((p) => ({ ...p, operator: e.target.value }))}
-                        >
-                          {OPERATOR_OPTIONS.map((op) => (
-                            <option key={op.value} value={op.value}>
-                              {op.label}
-                            </option>
-                          ))}
-                        </Select>
-                      </FieldRow>
-                      <FieldRow label="Порог">
-                        <TextInput
-                          type="number"
-                          min={0}
-                          value={form.threshold}
-                          onChange={(e) =>
-                            setForm((p) => ({ ...p, threshold: Number(e.target.value) || 0 }))
-                          }
-                        />
-                      </FieldRow>
-                    </div>
-                  ) : null}
-
-                  {form.conditionType === 'time_of_day' ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                      <FieldRow label="Начало, мин от 00:00">
-                        <TextInput
-                          type="number"
-                          min={0}
-                          max={1439}
-                          value={form.startMinute}
-                          onChange={(e) =>
-                            setForm((p) => ({ ...p, startMinute: Number(e.target.value) || 0 }))
-                          }
-                        />
-                      </FieldRow>
-                      <FieldRow label="Конец, мин от 00:00">
-                        <TextInput
-                          type="number"
-                          min={0}
-                          max={1439}
-                          value={form.endMinute}
-                          onChange={(e) =>
-                            setForm((p) => ({ ...p, endMinute: Number(e.target.value) || 0 }))
-                          }
-                        />
-                      </FieldRow>
-                      <FieldRow label="Часовой пояс">
-                        <TextInput
-                          value={form.timezone}
-                          onChange={(e) => setForm((p) => ({ ...p, timezone: e.target.value }))}
-                        />
-                      </FieldRow>
-                    </div>
-                  ) : null}
-
-                  {form.conditionType === 'player_flag' ? (
-                    <FieldRow label="Флаг">
-                      <TextInput
-                        value={form.flag}
-                        onChange={(e) => setForm((p) => ({ ...p, flag: e.target.value }))}
-                        placeholder="steam_eos_conflict"
-                      />
-                    </FieldRow>
-                  ) : null}
-
-                  {form.actionType === 'rcon_command' ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <FieldRow label="Команда">
-                        <Select
-                          value={form.command}
-                          onChange={(e) => setForm((p) => ({ ...p, command: e.target.value }))}
-                        >
-                          {RCON_COMMANDS.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </Select>
-                      </FieldRow>
-                      <FieldRow label="Аргументы" hint="По одному в строке.">
-                        <Textarea
-                          value={form.commandArgs}
-                          onChange={(e) => setForm((p) => ({ ...p, commandArgs: e.target.value }))}
-                          rows={2}
-                        />
-                      </FieldRow>
-                    </div>
-                  ) : null}
-
-                  {form.actionType === 'kick' ? (
-                    <FieldRow label="Причина кика">
-                      <TextInput
-                        value={form.reason}
-                        onChange={(e) => setForm((p) => ({ ...p, reason: e.target.value }))}
-                      />
-                    </FieldRow>
-                  ) : null}
-
-                  {form.actionType === 'warn' || form.actionType === 'notify_admin' ? (
-                    <FieldRow label="Сообщение">
-                      <TextInput
-                        value={form.message}
-                        onChange={(e) => setForm((p) => ({ ...p, message: e.target.value }))}
-                      />
-                    </FieldRow>
-                  ) : null}
-                </CardBody>
-                <CardFooter>
-                  <Button type="submit" variant="primary" loading={creating}>
-                    Добавить правило
-                  </Button>
-                </CardFooter>
-              </form>
-            </Card>
-          ) : null}
-
           <Card padding="none" as="section">
             <CardHeader title="Правила" count={rules.length > 0 ? rules.length : undefined} />
             {rules.length === 0 ? (
@@ -552,7 +398,7 @@ export default function AutomationPage() {
                 title="Правил пока нет"
                 description={
                   canManage
-                    ? 'Добавьте первое правило формой выше — до этого автоматика ничего не делает.'
+                    ? 'Добавьте первое правило кнопкой «Создать правило» — до этого автоматика ничего не делает.'
                     : 'Правила добавляет администратор с правом изменения ролей.'
                 }
               />
@@ -562,13 +408,16 @@ export default function AutomationPage() {
                   <GroupedRow
                     key={rule.id}
                     label={
-                      <span className="flex flex-wrap items-center gap-2">
+                      <span className="flex min-w-0 flex-col gap-0.5">
                         <span className="font-medium">{rule.name}</span>
-                        <Badge size="sm">{conditionLabel(rule.condition_type)}</Badge>
-                        <span aria-hidden="true" className="text-ink-4">
-                          →
+                        <span className="text-xs text-ink-3">
+                          Если{' '}
+                          <em className="text-ink-2 not-italic">
+                            {conditionLabel(rule.condition_type)}
+                          </em>
+                          {' → '}
+                          <em className="text-ink-2 not-italic">{actionLabel(rule.action_type)}</em>
                         </span>
-                        <Badge size="sm">{actionLabel(rule.action_type)}</Badge>
                       </span>
                     }
                     control={
@@ -609,56 +458,291 @@ export default function AutomationPage() {
                 description="Здесь появятся запуски правил — и настоящие, и проверочные."
               />
             ) : (
-              <Table ariaLabel="История срабатываний правил автоматизации">
-                <TableHead>
-                  <tr>
-                    <Th>Время</Th>
-                    <Th>Правило</Th>
-                    <Th>Статус</Th>
-                    <Th>Тест</Th>
-                    <Th>Совпадение</Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {runs.map((run) => {
-                    const status = runStatus(run.status);
-                    const failure = runFailureNote(run.action_result, run.condition_type);
-                    return (
-                      <TableRow key={run.id}>
-                        <Td className="whitespace-nowrap text-xs text-ink-2">
-                          {formatDateOrDash(run.fired_at)}
-                        </Td>
-                        <Td>{run.rule_name ?? '—'}</Td>
-                        <Td>
-                          <Badge tone={status.tone} size="sm">
-                            {status.label}
+              // На телефоне — карточки, как история оповещений (Ж6): пять колонок не помещались.
+              <ResponsiveList
+                label="История срабатываний правил автоматизации"
+                framed={false}
+                items={runs}
+                getKey={(run) => run.id}
+                renderCard={(run) => {
+                  const status = runStatus(run.status);
+                  const failure = runFailureNote(run.action_result, run.condition_type);
+                  return (
+                    <div className="space-y-1 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-[13px] font-medium text-ink">
+                          {run.rule_name ?? '—'}
+                        </span>
+                        <Badge tone={status.tone} size="sm">
+                          {status.label}
+                        </Badge>
+                        {run.dry_run ? (
+                          <Badge tone="accent" size="sm">
+                            тест
                           </Badge>
-                          {failure ? (
-                            <p className="mt-1 break-words text-xs text-ink-3">
-                              {failure.error}
-                              {failure.retryHint ? ` (${failure.retryHint})` : ''}
-                            </p>
-                          ) : null}
-                        </Td>
-                        <Td>
-                          <Badge tone={run.dry_run ? 'accent' : 'neutral'} size="sm">
-                            {run.dry_run ? 'да' : 'нет'}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          <code className="break-all font-mono text-2xs text-ink-3">
-                            {JSON.stringify(run.matched)}
-                          </code>
-                        </Td>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                        ) : null}
+                      </div>
+                      <div className="font-mono text-[11px] text-ink-3">
+                        <DateTime value={run.fired_at} />
+                      </div>
+                      {failure ? (
+                        <p className="break-words text-xs text-ink-3">
+                          {failure.error}
+                          {failure.retryHint ? ` (${failure.retryHint})` : ''}
+                        </p>
+                      ) : null}
+                      <p className="text-xs text-ink-2">
+                        {describeMatched(run.condition_type, run.matched)}
+                      </p>
+                      <details className="text-2xs text-ink-4">
+                        <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                          JSON
+                        </summary>
+                        <code className="break-all font-mono text-ink-3">
+                          {JSON.stringify(run.matched)}
+                        </code>
+                      </details>
+                    </div>
+                  );
+                }}
+                table={
+                  <Table ariaLabel="История срабатываний правил автоматизации">
+                    <TableHead>
+                      <tr>
+                        <Th>Время</Th>
+                        <Th>Правило</Th>
+                        <Th>Статус</Th>
+                        <Th>Тест</Th>
+                        <Th>Совпадение</Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {runs.map((run) => {
+                        const status = runStatus(run.status);
+                        const failure = runFailureNote(run.action_result, run.condition_type);
+                        return (
+                          <TableRow key={run.id}>
+                            <Td className="whitespace-nowrap text-xs text-ink-2">
+                              <DateTime value={run.fired_at} />
+                            </Td>
+                            <Td>{run.rule_name ?? '—'}</Td>
+                            <Td>
+                              <Badge tone={status.tone} size="sm">
+                                {status.label}
+                              </Badge>
+                              {failure ? (
+                                <p className="mt-1 break-words text-xs text-ink-3">
+                                  {failure.error}
+                                  {failure.retryHint ? ` (${failure.retryHint})` : ''}
+                                </p>
+                              ) : null}
+                            </Td>
+                            <Td>
+                              <Badge tone={run.dry_run ? 'accent' : 'neutral'} size="sm">
+                                {run.dry_run ? 'да' : 'нет'}
+                              </Badge>
+                            </Td>
+                            <Td>
+                              <span className="text-xs text-ink-2">
+                                {describeMatched(run.condition_type, run.matched)}
+                              </span>
+                              {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
+                              <details className="mt-0.5 text-2xs text-ink-4">
+                                <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                                  JSON
+                                </summary>
+                                <code className="break-all font-mono text-ink-3">
+                                  {JSON.stringify(run.matched)}
+                                </code>
+                              </details>
+                            </Td>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                }
+              />
             )}
           </Card>
         </>
       )}
+
+      {canManage ? (
+        <EntitySheet
+          open={createOpen}
+          onOpenChange={(open) => {
+            if (!open && !creating) setCreateOpen(false);
+          }}
+          title="Новое правило"
+          description="Автоматизация"
+          submitLabel="Добавить правило"
+          cancelLabel="Отмена"
+          onSubmit={() => void createRule()}
+          submitting={creating}
+        >
+          {createOpen ? (
+            <div className="space-y-4">
+              {error ? <InlineBanner tone="crit" title={error} /> : null}
+              <FieldRow label="Имя">
+                <TextInput
+                  value={form.name}
+                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Кик за спам"
+                />
+              </FieldRow>
+
+              <div className="grid grid-cols-1 gap-4">
+                <FieldRow label="Условие">
+                  <Select
+                    value={form.conditionType}
+                    onChange={(e) => setForm((p) => ({ ...p, conditionType: e.target.value }))}
+                  >
+                    {CONDITION_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+                <FieldRow label="Действие">
+                  <Select
+                    value={form.actionType}
+                    onChange={(e) => setForm((p) => ({ ...p, actionType: e.target.value }))}
+                  >
+                    {ACTION_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+              </div>
+
+              {form.conditionType === 'chat_keyword' ? (
+                <FieldRow label="Ключевое слово">
+                  <TextInput
+                    value={form.keyword}
+                    onChange={(e) => setForm((p) => ({ ...p, keyword: e.target.value }))}
+                  />
+                </FieldRow>
+              ) : null}
+
+              {form.conditionType === 'player_count' ? (
+                <div className="grid grid-cols-1 gap-4">
+                  <FieldRow label="Оператор">
+                    <Select
+                      value={form.operator}
+                      onChange={(e) => setForm((p) => ({ ...p, operator: e.target.value }))}
+                    >
+                      {OPERATOR_OPTIONS.map((op) => (
+                        <option key={op.value} value={op.value}>
+                          {op.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </FieldRow>
+                  <FieldRow label="Порог">
+                    <TextInput
+                      type="number"
+                      min={0}
+                      value={form.threshold}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, threshold: Number(e.target.value) || 0 }))
+                      }
+                    />
+                  </FieldRow>
+                </div>
+              ) : null}
+
+              {form.conditionType === 'time_of_day' ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <FieldRow label="Начало, мин от 00:00">
+                    <TextInput
+                      type="number"
+                      min={0}
+                      max={1439}
+                      value={form.startMinute}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, startMinute: Number(e.target.value) || 0 }))
+                      }
+                    />
+                  </FieldRow>
+                  <FieldRow label="Конец, мин от 00:00">
+                    <TextInput
+                      type="number"
+                      min={0}
+                      max={1439}
+                      value={form.endMinute}
+                      onChange={(e) =>
+                        setForm((p) => ({ ...p, endMinute: Number(e.target.value) || 0 }))
+                      }
+                    />
+                  </FieldRow>
+                  <FieldRow label="Часовой пояс">
+                    <TextInput
+                      value={form.timezone}
+                      onChange={(e) => setForm((p) => ({ ...p, timezone: e.target.value }))}
+                    />
+                  </FieldRow>
+                </div>
+              ) : null}
+
+              {form.conditionType === 'player_flag' ? (
+                <FieldRow label="Флаг">
+                  <TextInput
+                    value={form.flag}
+                    onChange={(e) => setForm((p) => ({ ...p, flag: e.target.value }))}
+                    placeholder="steam_eos_conflict"
+                  />
+                </FieldRow>
+              ) : null}
+
+              {form.actionType === 'rcon_command' ? (
+                <div className="grid grid-cols-1 gap-4">
+                  <FieldRow label="Команда">
+                    <Select
+                      value={form.command}
+                      onChange={(e) => setForm((p) => ({ ...p, command: e.target.value }))}
+                    >
+                      {RCON_COMMANDS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </Select>
+                  </FieldRow>
+                  <FieldRow label="Аргументы" hint="По одному в строке.">
+                    <Textarea
+                      value={form.commandArgs}
+                      onChange={(e) => setForm((p) => ({ ...p, commandArgs: e.target.value }))}
+                      rows={2}
+                    />
+                  </FieldRow>
+                </div>
+              ) : null}
+
+              {form.actionType === 'kick' ? (
+                <FieldRow label="Причина кика">
+                  <TextInput
+                    value={form.reason}
+                    onChange={(e) => setForm((p) => ({ ...p, reason: e.target.value }))}
+                  />
+                </FieldRow>
+              ) : null}
+
+              {form.actionType === 'warn' || form.actionType === 'notify_admin' ? (
+                <FieldRow label="Сообщение">
+                  <TextInput
+                    value={form.message}
+                    onChange={(e) => setForm((p) => ({ ...p, message: e.target.value }))}
+                  />
+                </FieldRow>
+              ) : null}
+            </div>
+          ) : null}
+        </EntitySheet>
+      ) : null}
 
       <AlertDialog
         open={pendingDelete !== null}

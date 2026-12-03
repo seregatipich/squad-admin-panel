@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/audit'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
-// Every row renders exactly one DateTime, so its count is the row render count.
+// Every row renders exactly one DateTime (its clock column), so its count is the row render count.
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui')>();
   return {
@@ -72,7 +72,7 @@ describe('AuditPage rows', () => {
       await vi.advanceTimersByTimeAsync(6000);
     });
 
-    expect(screen.getByText('action.1')).toBeInTheDocument();
+    expect(screen.getByText(/«action 1»/)).toBeInTheDocument();
     expect(rowRenders.count).toBe(42);
   });
 
@@ -102,11 +102,11 @@ describe('AuditPage rows', () => {
     });
     const afterLoad = rowRenders.count;
 
-    fireEvent.click(screen.getByRole('button', { name: 'action.3' }));
+    fireEvent.click(screen.getByRole('button', { name: /«action 3»/ }));
     expect(screen.getByText(/"index": 3/)).toBeInTheDocument();
     expect(rowRenders.count).toBe(afterLoad + 1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'action.7' }));
+    fireEvent.click(screen.getByRole('button', { name: /«action 7»/ }));
     expect(screen.queryByText(/"index": 3/)).not.toBeInTheDocument();
     expect(rowRenders.count).toBe(afterLoad + 3);
   });

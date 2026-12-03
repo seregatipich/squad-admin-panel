@@ -12,20 +12,39 @@ import {
 import type { NavGroup } from './nav';
 
 const GROUPS: NavGroup[] = [
-  { items: [{ href: '/dashboard', label: 'Дашборд' }] },
+  { items: [{ href: '/dashboard', label: 'Панель' }] },
   {
     label: 'Управление',
     items: [
-      { href: '/all-players', label: 'Игроки' },
+      { href: '/players', label: 'Игроки' },
       { href: '/users', label: 'Пользователи', permission: 'user:view' },
     ],
   },
 ];
 
 describe('filterPageResults', () => {
+  it('finds a page by its hint and by an old name', () => {
+    const groups: NavGroup[] = [
+      {
+        items: [
+          {
+            href: '/users',
+            label: 'Роли игроков',
+            hint: 'персонал и VIP',
+            keywords: ['администрация'],
+          },
+        ],
+      },
+    ];
+    expect(filterPageResults(groups, [], 'VIP').map((item) => item.href)).toEqual(['/users']);
+    expect(filterPageResults(groups, [], 'Администрация').map((item) => item.href)).toEqual([
+      '/users',
+    ]);
+  });
+
   it('returns every visible page when the query is empty', () => {
     const result = filterPageResults(GROUPS, [], '');
-    expect(result.map((r) => r.href)).toEqual(['/dashboard', '/all-players']);
+    expect(result.map((r) => r.href)).toEqual(['/dashboard', '/players']);
   });
 
   it('hides permission-gated pages when the permission is absent', () => {
@@ -40,7 +59,7 @@ describe('filterPageResults', () => {
 
   it('filters by case-insensitive label match', () => {
     const result = filterPageResults(GROUPS, [], 'игр');
-    expect(result.map((r) => r.href)).toEqual(['/all-players']);
+    expect(result.map((r) => r.href)).toEqual(['/players']);
   });
 
   it('filters by href match', () => {
@@ -111,8 +130,8 @@ describe('isPaletteHotkey', () => {
 
 describe('resultHref / resultLabel', () => {
   it('resolves a page result to its own href and label', () => {
-    const result: PaletteResult = { kind: 'page', href: '/all-players', label: 'Игроки' };
-    expect(resultHref(result)).toBe('/all-players');
+    const result: PaletteResult = { kind: 'page', href: '/players', label: 'Игроки' };
+    expect(resultHref(result)).toBe('/players');
     expect(resultLabel(result)).toBe('Игроки');
   });
 
@@ -125,7 +144,7 @@ describe('resultHref / resultLabel', () => {
       eos_id: null,
       clan_name: null,
     };
-    expect(resultHref(result)).toBe('/all-players/p1');
+    expect(resultHref(result)).toBe('/players/p1');
     expect(resultLabel(result)).toBe('Alice');
   });
 

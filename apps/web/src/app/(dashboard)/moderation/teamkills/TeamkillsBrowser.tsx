@@ -1,83 +1,101 @@
 'use client';
 
-import type { ServerListResponse } from '@squad/shared-types';
-import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import {
   Button,
-  ButtonLink,
   Card,
+  DateTime,
   EmptyState,
-  InlineBanner,
   PageContainer,
   PageHeader,
   Select,
   SkeletonTable,
-  SortableTh,
   Table,
   TableBody,
-  TableCaption,
   TableHead,
   TableRow,
   Td,
   Th,
-  Toolbar,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
-import { formatDateTimeRu } from '@/lib/format';
-import type { ServerOption } from '@/lib/list-filters';
-import { describeLoadError } from '@/lib/load-error';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { classifyLoadFailure } from '@/lib/data/access';
+import type { ServerRef } from '@/lib/data/dto';
+import { listEvents } from '@/lib/data/events';
+import { listServerRefs } from '@/lib/data/servers';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import {
-  buildCombatLogTeamkillHref,
-  buildTeamkillQueryString,
-  buildTeamkillSummaryApiQuery,
-  formatModerationSummary,
-  formatTeamkillCount,
-  parseTeamkillFilters,
-  TEAMKILL_SUMMARY_LIMIT,
-  type TeamkillFilters,
-  type TeamkillSort,
-  type TeamkillSummaryResponse,
-  type TeamkillSummaryRow,
-  teamkillSortLabel,
+  buildQueryString,
+  EVENT_DATE_PRESETS,
+  eventsQuery,
+  parseFilters,
+  shortServerName,
+} from '../../events/helpers';
+import {
+  MAX_SCAN_PAGES,
+  SCAN_LIMIT,
+  TARGET_ROWS,
+  TEAMKILL_EVENT_TYPES,
+  type TeamkillRow,
+  teamkillRow,
 } from './helpers';
 
-const NO_SERVERS: ServerOption[] = [];
+const PRESETS = EVENT_DATE_PRESETS.filter((preset) => preset.value !== 'custom');
 
-const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
+interface Scan {
+  rows: TeamkillRow[];
+  cursor: string | null;
+  done: boolean;
+}
 
+const EMPTY_SCAN: Scan = { rows: [], cursor: null, done: false };
+
+/**
+ * Teamkills of the chosen period: garnison-backend has no teamkill route, so the list is read
+ * from `GET /events?types=PLAYER_DIED` and the rows with `ctx.teamkill` are kept. A scan stops
+ * after {@link TARGET_ROWS} teamkills or {@link MAX_SCAN_PAGES} pages; «Искать дальше» goes on.
+ */
 export function TeamkillsBrowser() {
-  const { filters, navigate } = useUrlFilters(parseTeamkillFilters, buildTeamkillQueryString);
-
-  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
-  const servers = serversResource.data?.items ?? NO_SERVERS;
-  const [data, setData] = useState<TeamkillSummaryResponse | null>(null);
+  const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
+  const [servers, setServers] = useState<readonly ServerRef[]>([]);
+  const [scan, setScan] = useState<Scan>(EMPTY_SCAN);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
+  const generation = useRef(0);
 
-  // Отдельная функция, а не тело эффекта: тот же запрос повторяет кнопка
-  // «Повторить» в полосе ошибки, и фильтры при этом не меняются.
-  const load = useCallback(
-    async (signal?: AbortSignal) => {
+  useEffect(() => {
+    listServerRefs()
+      .then(setServers)
+      .catch(() => undefined);
+  }, []);
+
+  const run = useCallback(
+    async (from: Scan, signal: AbortSignal, token: number) => {
       setLoading(true);
-      setError(null);
-      // The previous filter's rows must not pass for the answer to this one.
-      setData(null);
+      setFailure(null);
+      let rows = from.rows;
+      let cursor = from.cursor;
+      let done = false;
       try {
-        setData(
-          await apiFetch<TeamkillSummaryResponse>(
-            `/api/v1/moderation/teamkills?${buildTeamkillSummaryApiQuery(filters)}`,
+        for (let page = 0; page < MAX_SCAN_PAGES; page += 1) {
+          const result = await listEvents(
+            {
+              ...eventsQuery({ ...filters, kinds: [] }, { cursor, limit: SCAN_LIMIT }),
+              types: TEAMKILL_EVENT_TYPES,
+            },
             { signal },
-          ),
-        );
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setData(null);
-        setError(describeLoadError(err));
+          );
+          if (token !== generation.current) return;
+          rows = [...rows, ...result.items.flatMap((e) => teamkillRow(e) ?? [])];
+          cursor = result.next_cursor;
+          done = cursor === null;
+          setScan({ rows, cursor, done });
+          if (done || rows.length >= TARGET_ROWS) break;
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return;
+        if (token === generation.current) setFailure(error);
       } finally {
-        if (!signal?.aborted) setLoading(false);
+        if (token === generation.current) setLoading(false);
       }
     },
     [filters],
@@ -85,211 +103,135 @@ export function TeamkillsBrowser() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    generation.current += 1;
+    setScan(EMPTY_SCAN);
+    void run(EMPTY_SCAN, controller.signal, generation.current);
     return () => controller.abort();
-  }, [load]);
+  }, [run]);
 
-  const rows = data?.rows ?? [];
-  const filtered = filters.serverId !== 'all';
+  const continueScan = () => {
+    generation.current += 1;
+    void run(scan, new AbortController().signal, generation.current);
+  };
+
+  const retry = () => {
+    generation.current += 1;
+    setScan(EMPTY_SCAN);
+    void run(EMPTY_SCAN, new AbortController().signal, generation.current);
+  };
+
+  const serverName = (id: string) => {
+    const name = servers.find((server) => server.id === id)?.name;
+    return name ? shortServerName(name) : id.slice(0, 8);
+  };
+  const loadFailure = failure ? classifyLoadFailure(failure) : null;
+  const presetLabel = PRESETS.find((preset) => preset.value === filters.preset)?.label ?? '';
 
   return (
     <PageContainer>
       <PageHeader
         title="Тимкиллы"
-        meta={<span>Обновлено: {formatDateTimeRu(data?.generated_at ?? null)}</span>}
-        actions={
-          <ButtonLink href="/combat-log?facet=teamkills" size="md">
-            Боевой лог
-          </ButtonLink>
-        }
+        subtitle="Убийства своих по журналу событий: бэкенд не ведёт отдельной сводки, строки отбираются из событий смерти."
       />
-
-      <Toolbar
-        filters={
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="w-56">
           <Select
             aria-label="Сервер"
-            value={filters.serverId}
-            onChange={(event) => navigate({ serverId: event.target.value })}
+            value={filters.servers[0] ?? ''}
+            onChange={(event) =>
+              navigate({ servers: event.target.value ? [event.target.value] : [] })
+            }
           >
-            <option value="all">Все серверы</option>
+            <option value="">Все серверы</option>
             {servers.map((server) => (
               <option key={server.id} value={server.id}>
-                {server.display_name ?? server.slug ?? server.id.slice(0, 8)}
+                {server.name}
               </option>
             ))}
           </Select>
-        }
-        summary={
-          rows.length > 0
-            ? rows.length >= TEAMKILL_SUMMARY_LIMIT
-              ? `Показаны первые ${formatTeamkillCount(rows.length)} — возможно, есть ещё`
-              : `Показано: ${formatTeamkillCount(rows.length)}`
-            : undefined
-        }
-      />
+        </div>
+        <div className="w-40">
+          <Select
+            aria-label="Период"
+            value={filters.preset}
+            onChange={(event) => navigate({ preset: event.target.value as typeof filters.preset })}
+          >
+            {PRESETS.map((preset) => (
+              <option key={preset.value} value={preset.value}>
+                {preset.label}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {scan.rows.length > 0 ? (
+          <span className="text-xs text-ink-3">Найдено: {scan.rows.length}</span>
+        ) : null}
+      </div>
 
-      {error ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось загрузить тимкиллы"
-          description={error}
+      {loadFailure ? (
+        <LoadFailureState failure={loadFailure} subject="тимкиллы" onRetry={retry} />
+      ) : loading && scan.rows.length === 0 ? (
+        <Card padding="none">
+          <SkeletonTable rows={6} cols={5} label="Ищем тимкиллы" />
+        </Card>
+      ) : scan.rows.length === 0 ? (
+        <EmptyState
+          variant="filtered"
+          title={`Тимкиллов за период «${presetLabel.toLowerCase()}» не найдено`}
+          description={
+            scan.done
+              ? 'Просмотрены все события смерти за период.'
+              : 'Просмотрена только часть событий — поищите дальше или смените период.'
+          }
           action={
-            <Button size="sm" onClick={() => void load()}>
-              Повторить
-            </Button>
+            scan.done ? undefined : (
+              <Button size="sm" onClick={continueScan}>
+                Искать дальше
+              </Button>
+            )
           }
         />
-      ) : null}
-
-      <TeamkillTable
-        rows={rows}
-        loading={loading}
-        filtered={filtered}
-        filters={filters}
-        onResetFilters={() => navigate({ serverId: 'all' })}
-        onSort={(sort) => {
-          const order = filters.sort === sort && filters.order === 'desc' ? 'asc' : 'desc';
-          navigate({ sort, order });
-        }}
-      />
-    </PageContainer>
-  );
-}
-
-function TeamkillTable({
-  rows,
-  loading,
-  filtered,
-  filters,
-  onResetFilters,
-  onSort,
-}: {
-  rows: TeamkillSummaryRow[];
-  loading: boolean;
-  filtered: boolean;
-  filters: TeamkillFilters;
-  onResetFilters: () => void;
-  onSort: (sort: TeamkillSort) => void;
-}) {
-  if (loading && rows.length === 0) {
-    return (
-      <Card padding="sm">
-        <SkeletonTable rows={8} cols={6} label="Загрузка тимкиллов" />
-      </Card>
-    );
-  }
-
-  if (!loading && rows.length === 0) {
-    return (
-      <Card padding="none">
-        {filtered ? (
-          <EmptyState
-            variant="filtered"
-            title="Ничего не нашлось"
-            description="На выбранном сервере тимкиллов за период нет."
-            action={
-              <Button size="sm" onClick={onResetFilters}>
-                Сбросить фильтр
+      ) : (
+        <>
+          <Card padding="none">
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <Th>Время</Th>
+                  <Th>Сервер</Th>
+                  <Th>Убийца</Th>
+                  <Th>Жертва</Th>
+                  <Th>Оружие</Th>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {scan.rows.map((row) => (
+                  <TableRow key={row.key}>
+                    <Td className="text-xs text-ink-3">
+                      <DateTime value={row.at} />
+                    </Td>
+                    <Td className="text-xs">{serverName(row.serverId)}</Td>
+                    <Td className="font-mono text-2xs">{row.killer ?? '—'}</Td>
+                    <Td className="font-mono text-2xs">{row.victim ?? '—'}</Td>
+                    <Td className="text-xs text-ink-3">{row.weapon ?? '—'}</Td>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+          <div className="mt-3 flex items-center gap-3 text-xs text-ink-3">
+            {loading ? (
+              <span>Ищем…</span>
+            ) : scan.done ? (
+              <span>Просмотрены все события смерти за период.</span>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={continueScan}>
+                Искать дальше
               </Button>
-            }
-          />
-        ) : (
-          <EmptyState
-            title="Тимкиллов нет"
-            description="Как только сервер сообщит об убийстве союзника, нарушитель появится в этом списке."
-          />
-        )}
-      </Card>
-    );
-  }
-
-  return (
-    <Card padding="none">
-      <Table ariaLabel="Нарушители по тимкиллам">
-        <TableCaption>
-          Нарушители, упорядоченные по колонке «{teamkillSortLabel(filters.sort)}».
-        </TableCaption>
-        <TableHead>
-          <TableRow>
-            <Th>Игрок</Th>
-            <SortableTh
-              sortKey="tk_7d"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as TeamkillSort)}
-              label={teamkillSortLabel('tk_7d')}
-              directionText={SORT_DIRECTION_TEXT}
-              align="right"
-            />
-            <SortableTh
-              sortKey="tk_30d"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as TeamkillSort)}
-              label={teamkillSortLabel('tk_30d')}
-              directionText={SORT_DIRECTION_TEXT}
-              align="right"
-            />
-            <SortableTh
-              sortKey="total"
-              activeKey={filters.sort}
-              direction={filters.order}
-              onSort={(key) => onSort(key as TeamkillSort)}
-              label={teamkillSortLabel('total')}
-              directionText={SORT_DIRECTION_TEXT}
-              align="right"
-            />
-            <Th align="right">Получал TK</Th>
-            <Th>Последний TK</Th>
-            <Th>Модерация</Th>
-            <Th>Переходы</Th>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.player_id} interactive>
-              <Td>
-                <Link
-                  href={`/all-players/${row.player_id}`}
-                  className="font-medium text-accent no-underline hover:brightness-110"
-                >
-                  {row.current_name ?? row.player_id.slice(0, 8)}
-                </Link>
-                <div className="font-mono text-2xs text-ink-3">
-                  {row.steam_id64 ?? row.eos_id ?? row.player_id}
-                </div>
-              </Td>
-              <Td numeric>{formatTeamkillCount(row.tk_7d)}</Td>
-              <Td numeric>{formatTeamkillCount(row.tk_30d)}</Td>
-              <Td numeric>{formatTeamkillCount(row.tk_total)}</Td>
-              <Td numeric className="text-ink-3">
-                {formatTeamkillCount(row.victim_of_tk_total)}
-              </Td>
-              <Td className="whitespace-nowrap text-xs text-ink-2">
-                {formatDateTimeRu(row.last_tk_at)}
-              </Td>
-              <Td
-                className={`whitespace-nowrap text-xs ${
-                  row.moderation_total > 0 ? 'text-warn' : 'text-ink-3'
-                }`}
-              >
-                {formatModerationSummary(row)}
-              </Td>
-              <Td>
-                <Link
-                  href={buildCombatLogTeamkillHref({
-                    role: 'attacker',
-                    playerId: row.player_id,
-                  })}
-                  className="text-xs text-accent no-underline hover:brightness-110"
-                >
-                  Боевой лог
-                </Link>
-              </Td>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Card>
+            )}
+          </div>
+        </>
+      )}
+    </PageContainer>
   );
 }

@@ -16,14 +16,18 @@ vi.mock('@/lib/dal', () => ({
   requireSession: vi.fn().mockResolvedValue({
     steam_id64: '1',
     canonical_name: 'T',
-    permissions: ['servers.view'],
+    permissions: ['server:view'],
   }),
-  SESSION_COOKIE: '__Host-sid',
+  forwardedCookieHeader: vi.fn().mockResolvedValue('__Host-sid=x'),
 }));
 vi.mock('@/lib/api', () => ({ apiFetch: vi.fn().mockResolvedValue([]) }));
-vi.mock('@/components/LogList', () => ({ LogList: () => null }));
+vi.mock('./ServerLogViewer', () => ({
+  ServerLogViewer: ({ servers }: { servers: unknown[] }) => <p>viewer:{servers.length}</p>,
+}));
 
+import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
+import { requireSession } from '@/lib/dal';
 import LogsPage from './page';
 
 afterEach(cleanup);
@@ -44,5 +48,22 @@ describe('LogsPage', () => {
     vi.mocked(apiFetch).mockResolvedValueOnce({ items: [] });
     render(await LogsPage());
     expect(screen.queryByText('Не удалось загрузить список серверов')).not.toBeInTheDocument();
+  });
+
+  it('hands the loaded servers to the log viewer', async () => {
+    vi.mocked(apiFetch).mockResolvedValueOnce({ items: [{ id: 's1' }, { id: 's2' }] });
+    render(await LogsPage());
+    expect(screen.getByText('viewer:2')).toBeInTheDocument();
+  });
+
+  it('sends operators without servers:read back to the dashboard', async () => {
+    vi.mocked(requireSession).mockResolvedValueOnce({
+      steam_id64: '1',
+      canonical_name: 'T',
+      permissions: ['host:view'],
+    } as never);
+    vi.mocked(apiFetch).mockResolvedValueOnce({ items: [] });
+    await LogsPage();
+    expect(redirect).toHaveBeenCalledWith('/dashboard');
   });
 });

@@ -4,7 +4,6 @@ import {
   formatMegabytes,
   formatSpeed,
   isAcceptedUploadType,
-  uploadErrorMessage,
 } from './upload-progress';
 
 describe('formatMegabytes', () => {
@@ -65,31 +64,5 @@ describe('isAcceptedUploadType', () => {
   it('rejects anything else', () => {
     expect(isAcceptedUploadType('application/pdf')).toBe(false);
     expect(isAcceptedUploadType('')).toBe(false);
-  });
-});
-
-describe('uploadErrorMessage', () => {
-  it('explains a spent or expired link', () => {
-    expect(uploadErrorMessage(410)).toContain('ссылк');
-  });
-
-  it('explains an oversized file', () => {
-    expect(uploadErrorMessage(413)).toContain('слишком большой');
-  });
-
-  it('explains an unsupported format', () => {
-    expect(uploadErrorMessage(415)).toContain('формат');
-  });
-
-  it('explains a rate limit', () => {
-    expect(uploadErrorMessage(429)).toContain('Слишком много');
-  });
-
-  it('explains a rejected file body', () => {
-    expect(uploadErrorMessage(400)).toContain('не удалось');
-  });
-
-  it('falls back to a generic message with the status code', () => {
-    expect(uploadErrorMessage(500)).toContain('500');
   });
 });

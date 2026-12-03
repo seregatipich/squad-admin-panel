@@ -5,12 +5,13 @@ import {
   Badge,
   Button,
   Card,
-  CardBody,
   CardHeader,
-  Checkbox,
+  DateTime,
   EmptyState,
   FieldRow,
   InlineBanner,
+  KeyIcon,
+  Modal,
   PageHeader,
   SkeletonTable,
   Table,
@@ -23,9 +24,9 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch, apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
-import { formatDateOrDash } from '@/lib/format';
 import { describeLoadError } from '@/lib/load-error';
 import { hasPermission, useMe } from '@/lib/me-context';
+import { ScopePicker } from './ScopePicker';
 
 const POLL_MS = 30_000;
 
@@ -58,12 +59,16 @@ export default function TokensPage() {
   const [pendingRevoke, setPendingRevoke] = useState<ApiToken | null>(null);
   const [justCreated, setJustCreated] = useState<CreateResponse | null>(null);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  // §2.G: создание — в диалоге поверх списка, ошибки формы показываются в нём же.
+  const [createOpen, setCreateOpen] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const formId = useId();
   const nameInputId = useId();
 
   // POST /me/tokens answers 403 without api_token:create, so the form is offered only to those who hold it.
   const canCreate = hasPermission(me, 'api_token:create');
 
-  const sortedPermissions = useMemo(() => (me ? [...me.permissions].sort() : []), [me]);
+  const heldPermissions = useMemo(() => (me ? [...me.permissions].sort() : []), [me]);
 
   // Bumped by every load and every completed mutation: a poll that started earlier
   // would otherwise overwrite the list with data older than the user's own change.
@@ -104,22 +109,25 @@ export default function TokensPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  function toggleScope(key: string) {
-    setSelectedScopes((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  // Диалог открывается `showModal()` в эффекте `Modal`, он срабатывает раньше этого: фокус
+  // сразу в поле «Имя», как раньше при переходе из пустого состояния (§1.6).
+  useEffect(() => {
+    if (createOpen) document.getElementById(nameInputId)?.focus();
+  }, [createOpen, nameInputId]);
+
+  function openCreate() {
+    setFormError(null);
+    setCreateOpen(true);
   }
 
   async function createToken(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!name.trim()) {
-      setMsg({ kind: 'err', text: 'Укажите имя токена.' });
+      setFormError('Укажите имя токена.');
       return;
     }
     setCreating(true);
+    setFormError(null);
     setMsg(null);
     try {
       let created: CreateResponse;
@@ -130,7 +138,7 @@ export default function TokensPage() {
         });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
-        setMsg({ kind: 'err', text: describeKnownError(e, CREATE_ERROR_MESSAGES) });
+        setFormError(describeKnownError(e, CREATE_ERROR_MESSAGES));
         return;
       }
       listGeneration.current += 1;
@@ -148,8 +156,9 @@ export default function TokensPage() {
       ]);
       setName('');
       setSelectedScopes(new Set());
+      setCreateOpen(false);
     } catch (e) {
-      setMsg({ kind: 'err', text: describeLoadError(e) });
+      setFormError(describeLoadError(e));
     } finally {
       setCreating(false);
     }
@@ -190,7 +199,14 @@ export default function TokensPage() {
     <>
       <PageHeader
         title="API-токены"
-        subtitle="Токены позволяют скриптам и интеграциям обращаться к API панели от вашего имени. Скоупы — подмножество ваших прав; если у вас отнимут роль, токен немедленно потеряет соответствующие разрешения. Токен показывается полностью только один раз при создании."
+        subtitle="Доступ скриптов и интеграций к API от вашего имени; секрет показывается один раз."
+        actions={
+          canCreate ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новый токен
+            </Button>
+          ) : undefined
+        }
       />
 
       {msg ? (
@@ -229,61 +245,33 @@ export default function TokensPage() {
         />
       ) : null}
 
-      <Card padding="none">
-        <CardHeader title="Создать токен" />
-        <CardBody>
-          {me === null ? (
-            <SkeletonTable rows={3} cols={2} label="Загрузка списка прав" />
-          ) : !canCreate ? (
-            <p className="text-sm text-ink-2">
-              Создавать токены может только пользователь с разрешением{' '}
-              <span className="font-mono">api_token:create</span>. Обратитесь к администратору
-              панели; уже выпущенные токены можно отозвать ниже.
-            </p>
-          ) : (
-            <form onSubmit={createToken} className="space-y-3">
-              <FieldRow label="Имя" htmlFor={nameInputId}>
-                <TextInput
-                  id={nameInputId}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={100}
-                  placeholder="напр. CI runner, Discord bot"
-                />
-              </FieldRow>
-              <fieldset className="space-y-1">
-                <legend className="text-xs font-medium text-ink-2">
-                  Скоупы ({selectedScopes.size} из {sortedPermissions.length})
-                </legend>
-                <div className="grid max-h-72 grid-cols-1 gap-x-4 gap-y-1 overflow-y-auto rounded-ctl border border-line bg-raised p-3 sm:grid-cols-2">
-                  {sortedPermissions.map((key) => (
-                    <Checkbox
-                      key={key}
-                      label={<span className="font-mono">{key}</span>}
-                      checked={selectedScopes.has(key)}
-                      onChange={() => toggleScope(key)}
-                    />
-                  ))}
-                </div>
-              </fieldset>
-              <Button type="submit" variant="primary" loading={creating}>
-                Создать токен
-              </Button>
-            </form>
-          )}
-        </CardBody>
-      </Card>
+      {me !== null && !canCreate ? (
+        <p className="text-xs text-ink-3">
+          Создавать токены может только пользователь с разрешением{' '}
+          <span className="font-mono">api_token:create</span>. Уже выпущенные токены можно отозвать
+          ниже.
+        </p>
+      ) : null}
 
       <Card padding="none">
-        <CardHeader title="Существующие" count={tokens.length > 0 ? tokens.length : undefined} />
+        <CardHeader title="Токены" count={tokens.length > 0 ? tokens.length : undefined} />
         {me === null ? (
           <div className="p-3">
             <SkeletonTable rows={3} cols={6} label="Загрузка списка токенов" />
           </div>
         ) : tokens.length === 0 ? (
           <EmptyState
+            icon={<KeyIcon />}
             title="Токенов пока нет"
-            description="Создайте токен выше, чтобы скрипт или интеграция могли обращаться к API."
+            description="Токен нужен, чтобы скрипт или интеграция могли обращаться к API."
+            action={
+              canCreate ? (
+                // §1.6: пустое состояние ведёт к действию — к диалогу создания (§2.G).
+                <Button size="sm" onClick={openCreate}>
+                  Новый токен
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           <Table ariaLabel="API-токены">
@@ -316,8 +304,12 @@ export default function TokensPage() {
                       </div>
                     )}
                   </Td>
-                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.created_at)}</Td>
-                  <Td className="text-xs text-ink-3">{formatDateOrDash(t.last_used_at)}</Td>
+                  <Td className="text-xs text-ink-3">
+                    <DateTime value={t.created_at} />
+                  </Td>
+                  <Td className="text-xs text-ink-3">
+                    <DateTime value={t.last_used_at} />
+                  </Td>
                   <Td>
                     {t.revoked_at ? (
                       <Badge tone="crit" size="sm">
@@ -346,6 +338,50 @@ export default function TokensPage() {
           </Table>
         )}
       </Card>
+
+      {canCreate ? (
+        <Modal
+          open={createOpen}
+          onClose={() => {
+            if (!creating) setCreateOpen(false);
+          }}
+          title="Новый токен"
+          description="Пресет ставит галочки; права, которых у вас нет, токен получить не может."
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть"
+          footer={
+            <>
+              <Button onClick={() => setCreateOpen(false)} disabled={creating}>
+                Отмена
+              </Button>
+              <Button type="submit" form={formId} variant="primary" loading={creating}>
+                Создать токен
+              </Button>
+            </>
+          }
+        >
+          {createOpen ? (
+            <form id={formId} onSubmit={createToken} className="space-y-4">
+              {formError ? <InlineBanner tone="crit" title={formError} /> : null}
+              <FieldRow label="Имя" htmlFor={nameInputId}>
+                <TextInput
+                  id={nameInputId}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={100}
+                  placeholder="напр. CI runner, Discord bot"
+                />
+              </FieldRow>
+              <ScopePicker
+                held={heldPermissions}
+                selected={selectedScopes}
+                onChange={setSelectedScopes}
+              />
+            </form>
+          ) : null}
+        </Modal>
+      ) : null}
 
       {/* Отзыв необратим — тот же секрет обратно не выдаётся, — поэтому тон
           критический (дизайн-система, §5). Ввода строки-подтверждения нет:

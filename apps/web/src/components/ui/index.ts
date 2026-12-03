@@ -13,15 +13,24 @@ export type { AlertDialogTone } from './AlertDialog';
 export { AlertDialog } from './AlertDialog';
 export type { BadgeTone } from './Badge';
 export { Badge } from './Badge';
+export { BottomSheet } from './BottomSheet';
 
 export { Button, ButtonLink, buttonClassName, IconButton } from './Button';
 
 export { Card, CardBody, CardFooter, CardGrid, CardHeader, Collapsible } from './Card';
+export { Code } from './Code';
+export type { DateFieldProps } from './DateField';
+export { DateField, isoToRuDate, parseRuDate } from './DateField';
 export type { RelativeLabels } from './DateTime';
-export { DateTime, formatAbsolute, formatClock, formatRelative } from './DateTime';
-
+export {
+  DateTime,
+  formatAbsolute,
+  formatClock,
+  formatRelative,
+  formatShort,
+  formatShortDay,
+} from './DateTime';
 export { EmptyState } from './EmptyState';
-
 export { Checkbox, FieldRow, Select, Switch, Textarea, TextInput } from './Field';
 
 export { GroupedList, GroupedRow } from './GroupedList';

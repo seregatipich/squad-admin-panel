@@ -1,0 +1,2112 @@
+{
+  "generatedFrom": "garnison-backend cd25f6690 (crates/panel route table + Query structs)",
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/alert-rules",
+      "ref": "crates/panel/src/features/alerts/routes.rs:29",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/alert-rules",
+      "ref": "crates/panel/src/features/alerts/routes.rs:31",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/alert-rules/{id}",
+      "ref": "crates/panel/src/features/alerts/routes.rs:41",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/alert-rules/{id}",
+      "ref": "crates/panel/src/features/alerts/routes.rs:38",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/alerts",
+      "ref": "crates/panel/src/features/alerts/routes.rs:44",
+      "query": ["acked", "cursor", "level", "limit", "server_id", "type"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/alerts/types.rs:80"
+    },
+    {
+      "method": "POST",
+      "path": "/alerts/{id}/ack",
+      "ref": "crates/panel/src/features/alerts/routes.rs:49",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/archive",
+      "ref": "crates/panel/src/features/archive/routes.rs:29",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "GET",
+      "path": "/archive/{id}/download",
+      "ref": "crates/panel/src/features/archive/routes.rs:34",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/audit",
+      "ref": "crates/panel/src/features/audit/routes.rs:24",
+      "query": [
+        "action",
+        "actor",
+        "cursor",
+        "from",
+        "limit",
+        "outcome",
+        "server_id",
+        "target_id",
+        "target_type",
+        "to"
+      ],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/audit/types.rs:9"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/discord/callback",
+      "ref": "crates/panel/src/features/auth/routes.rs:78",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/auth/discord/login",
+      "ref": "crates/panel/src/features/auth/routes.rs:71",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "ref": "crates/panel/src/features/auth/routes.rs:94",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/auth/steam/callback",
+      "ref": "crates/panel/src/features/auth/routes.rs:59",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/auth/steam/login",
+      "ref": "crates/panel/src/features/auth/routes.rs:51",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/automation-rules",
+      "ref": "crates/panel/src/features/automation/routes.rs:29",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/automation-rules",
+      "ref": "crates/panel/src/features/automation/routes.rs:34",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/automation-rules/{id}",
+      "ref": "crates/panel/src/features/automation/routes.rs:48",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/automation-rules/{id}",
+      "ref": "crates/panel/src/features/automation/routes.rs:41",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/automation-rules/{id}/dry-run",
+      "ref": "crates/panel/src/features/automation/routes.rs:51",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/automation-runs",
+      "ref": "crates/panel/src/features/automation/routes.rs:63",
+      "query": ["cursor", "dry_run", "limit", "rule_id", "server_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/automation/types.rs:214"
+    },
+    {
+      "method": "GET",
+      "path": "/ban-sources",
+      "ref": "crates/panel/src/features/moderation/routes.rs:293",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/ban-sources",
+      "ref": "crates/panel/src/features/moderation/routes.rs:300",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/ban-sources/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:323",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/ban-sources/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:308",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/ban-sources/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:315",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/ban-sources/{id}/sync",
+      "ref": "crates/panel/src/features/moderation/routes.rs:331",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/banned-ips",
+      "ref": "crates/panel/src/features/moderation/routes.rs:262",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/banned-ips",
+      "ref": "crates/panel/src/features/moderation/routes.rs:269",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/banned-ips/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:285",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/banned-ips/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:277",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/banned-names",
+      "ref": "crates/panel/src/features/moderation/routes.rs:231",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/banned-names",
+      "ref": "crates/panel/src/features/moderation/routes.rs:238",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/banned-names/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:254",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/banned-names/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:246",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/bans",
+      "ref": "crates/panel/src/features/bans/routes.rs:43",
+      "query": ["active", "cursor", "limit", "player_id", "server_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/bans/types.rs:130"
+    },
+    {
+      "method": "POST",
+      "path": "/bans",
+      "ref": "crates/panel/src/features/bans/routes.rs:48",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/bans/{id}",
+      "ref": "crates/panel/src/features/bans/routes.rs:60",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/bans/{id}",
+      "ref": "crates/panel/src/features/bans/routes.rs:55",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/bans/{id}",
+      "ref": "crates/panel/src/features/bans/routes.rs:57",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/builds",
+      "ref": "crates/panel/src/features/servers/routes.rs:212",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/builds/check",
+      "ref": "crates/panel/src/features/servers/routes.rs:213",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/chat",
+      "ref": "crates/panel/src/features/players/routes.rs:128",
+      "query": ["cursor", "flagged", "from", "limit", "player_id", "q", "server_id", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:123"
+    },
+    {
+      "method": "GET",
+      "path": "/clans",
+      "ref": "crates/panel/src/features/clans/routes.rs:32",
+      "query": ["cursor", "limit", "source"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/clans/types.rs:92"
+    },
+    {
+      "method": "POST",
+      "path": "/clans",
+      "ref": "crates/panel/src/features/clans/routes.rs:34",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/clans/{id}",
+      "ref": "crates/panel/src/features/clans/routes.rs:46",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/clans/{id}",
+      "ref": "crates/panel/src/features/clans/routes.rs:37",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/clans/{id}",
+      "ref": "crates/panel/src/features/clans/routes.rs:39",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/clans/{id}/members",
+      "ref": "crates/panel/src/features/clans/routes.rs:54",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/clans/{id}/members",
+      "ref": "crates/panel/src/features/clans/routes.rs:49",
+      "query": ["cursor", "limit"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/clans/types.rs:104"
+    },
+    {
+      "method": "POST",
+      "path": "/clans/{id}/members",
+      "ref": "crates/panel/src/features/clans/routes.rs:51",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/clans/{id}/members/{playerId}",
+      "ref": "crates/panel/src/features/clans/routes.rs:62",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/events",
+      "ref": "crates/panel/src/features/history/routes.rs:36",
+      "query": ["cursor", "from", "limit", "player_id", "server_id", "to", "types"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/history/types.rs:68"
+    },
+    {
+      "method": "GET",
+      "path": "/external-bans",
+      "ref": "crates/panel/src/features/moderation/routes.rs:339",
+      "query": ["active", "cursor", "limit", "player_id", "source_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:684"
+    },
+    {
+      "method": "GET",
+      "path": "/game/{serverKey}/admins.cfg",
+      "ref": "crates/panel/src/features/admins/routes.rs:38",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/game/{serverKey}/bans.cfg",
+      "ref": "crates/panel/src/features/admins/routes.rs:26",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "ref": "crates/panel/src/core/http/router.rs:130",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/host/metrics",
+      "ref": "crates/panel/src/features/metrics/routes.rs:33",
+      "query": ["bucket_s", "from", "to"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/metrics/types.rs:29"
+    },
+    {
+      "method": "GET",
+      "path": "/integrations/discord/app",
+      "ref": "crates/panel/src/features/discord/routes.rs:55",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/integrations/discord/app",
+      "ref": "crates/panel/src/features/discord/routes.rs:60",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/integrations/discord/interactions",
+      "ref": "crates/panel/src/features/discord/routes.rs:35",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/integrations/discord/role-mappings",
+      "ref": "crates/panel/src/features/discord/routes.rs:154",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/integrations/discord/role-mappings",
+      "ref": "crates/panel/src/features/discord/routes.rs:161",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/integrations/discord/role-mappings/{id}",
+      "ref": "crates/panel/src/features/discord/routes.rs:177",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/integrations/discord/role-mappings/{id}",
+      "ref": "crates/panel/src/features/discord/routes.rs:169",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/integrations/discord/templates",
+      "ref": "crates/panel/src/features/discord/routes.rs:114",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/integrations/discord/templates",
+      "ref": "crates/panel/src/features/discord/routes.rs:121",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/integrations/discord/templates/{id}",
+      "ref": "crates/panel/src/features/discord/routes.rs:141",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/integrations/discord/templates/{id}",
+      "ref": "crates/panel/src/features/discord/routes.rs:133",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/integrations/discord/webhooks",
+      "ref": "crates/panel/src/features/discord/routes.rs:74",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/integrations/discord/webhooks",
+      "ref": "crates/panel/src/features/discord/routes.rs:81",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/integrations/discord/webhooks/{id}",
+      "ref": "crates/panel/src/features/discord/routes.rs:101",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/integrations/discord/webhooks/{id}",
+      "ref": "crates/panel/src/features/discord/routes.rs:93",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/integrations/geoip",
+      "ref": "crates/panel/src/features/geoip/routes.rs:24",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/integrations/geoip",
+      "ref": "crates/panel/src/features/geoip/routes.rs:29",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/jobs",
+      "ref": "crates/panel/src/features/servers/routes.rs:216",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "GET",
+      "path": "/jobs/{id}",
+      "ref": "crates/panel/src/features/servers/routes.rs:218",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/layers",
+      "ref": "crates/panel/src/features/matches/routes.rs:52",
+      "query": ["cursor", "limit", "unmapped"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/matches/types.rs:49"
+    },
+    {
+      "method": "GET",
+      "path": "/leaderboards",
+      "ref": "crates/panel/src/features/stats/routes.rs:35",
+      "query": ["metric", "period", "period_start", "season_id", "server_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/stats/types.rs:113"
+    },
+    {
+      "method": "GET",
+      "path": "/mark-types",
+      "ref": "crates/panel/src/features/moderation/routes.rs:468",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/mark-types",
+      "ref": "crates/panel/src/features/moderation/routes.rs:475",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/mark-types/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:483",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/matches",
+      "ref": "crates/panel/src/features/matches/routes.rs:32",
+      "query": ["cursor", "from", "layer", "limit", "player_id", "server_id", "to"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/matches/types.rs:10"
+    },
+    {
+      "method": "GET",
+      "path": "/matches/{id}",
+      "ref": "crates/panel/src/features/matches/routes.rs:37",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/matches/{id}/combat",
+      "ref": "crates/panel/src/features/matches/routes.rs:47",
+      "query": ["cursor", "limit", "player_id", "teamkill", "type", "weapon"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/matches/types.rs:30"
+    },
+    {
+      "method": "GET",
+      "path": "/matches/{id}/players",
+      "ref": "crates/panel/src/features/matches/routes.rs:42",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/me",
+      "ref": "crates/panel/src/features/auth/routes.rs:110",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/me/discord",
+      "ref": "crates/panel/src/features/auth/routes.rs:86",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/me/permissions",
+      "ref": "crates/panel/src/features/roles/routes.rs:48",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/me/sessions",
+      "ref": "crates/panel/src/features/auth/routes.rs:122",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/me/sessions",
+      "ref": "crates/panel/src/features/auth/routes.rs:115",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "DELETE",
+      "path": "/me/sessions/{id}",
+      "ref": "crates/panel/src/features/auth/routes.rs:130",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/me/tokens",
+      "ref": "crates/panel/src/features/tokens/routes.rs:40",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/me/tokens",
+      "ref": "crates/panel/src/features/tokens/routes.rs:47",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/me/tokens/{id}",
+      "ref": "crates/panel/src/features/tokens/routes.rs:59",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/media",
+      "ref": "crates/panel/src/features/media/routes.rs:48",
+      "query": ["entity_id", "entity_type"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/media/types.rs:100"
+    },
+    {
+      "method": "POST",
+      "path": "/media",
+      "ref": "crates/panel/src/features/media/routes.rs:71",
+      "query": ["entity_id", "entity_type", "name"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/media/types.rs:110"
+    },
+    {
+      "method": "POST",
+      "path": "/media/link",
+      "ref": "crates/panel/src/features/media/routes.rs:79",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/media/upload-tokens",
+      "ref": "crates/panel/src/features/media/routes.rs:95",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/media/{id}",
+      "ref": "crates/panel/src/features/media/routes.rs:63",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/media/{id}",
+      "ref": "crates/panel/src/features/media/routes.rs:55",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/media/{id}/download",
+      "ref": "crates/panel/src/features/media/routes.rs:56",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/media/{id}/timecodes",
+      "ref": "crates/panel/src/features/media/routes.rs:87",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/moderation-actions/{id}/revert",
+      "ref": "crates/panel/src/features/moderation/routes.rs:215",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/moderation/bulk",
+      "ref": "crates/panel/src/features/moderation/routes.rs:223",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/notes",
+      "ref": "crates/panel/src/features/moderation/routes.rs:552",
+      "query": ["cursor", "limit", "player_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:1148"
+    },
+    {
+      "method": "GET",
+      "path": "/notes/export",
+      "ref": "crates/panel/src/features/moderation/routes.rs:559",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/notes/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:544",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/notes/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:536",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/openapi.json",
+      "ref": "crates/panel/src/core/http/router.rs:134",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/permissions",
+      "ref": "crates/panel/src/features/roles/routes.rs:46",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/player-links/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:453",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players",
+      "ref": "crates/panel/src/features/players/routes.rs:67",
+      "query": ["cursor", "limit", "online", "q", "server_id"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:16"
+    },
+    {
+      "method": "GET",
+      "path": "/players/compare-online",
+      "ref": "crates/panel/src/features/players/routes.rs:109",
+      "query": ["from", "players", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:605"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}",
+      "ref": "crates/panel/src/features/players/routes.rs:72",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/alt-candidates",
+      "ref": "crates/panel/src/features/moderation/routes.rs:393",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/bans",
+      "ref": "crates/panel/src/features/bans/routes.rs:63",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/chat",
+      "ref": "crates/panel/src/features/players/routes.rs:76",
+      "query": ["cursor", "from", "limit", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:145"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/combat",
+      "ref": "crates/panel/src/features/players/routes.rs:83",
+      "query": ["cursor", "from", "limit", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:145"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/combat/summary",
+      "ref": "crates/panel/src/features/players/routes.rs:88",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/coplay",
+      "ref": "crates/panel/src/features/players/routes.rs:108",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/deployables",
+      "ref": "crates/panel/src/features/players/routes.rs:93",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/dossier",
+      "ref": "crates/panel/src/features/players/routes.rs:97",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/players/{id}/erase",
+      "ref": "crates/panel/src/features/players/routes.rs:121",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/events",
+      "ref": "crates/panel/src/features/players/routes.rs:102",
+      "query": ["cursor", "from", "limit", "player_id", "server_id", "to", "types"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/history/types.rs:68"
+    },
+    {
+      "method": "POST",
+      "path": "/players/{id}/external-bans/{extId}/local-ban",
+      "ref": "crates/panel/src/features/moderation/routes.rs:346",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/friends",
+      "ref": "crates/panel/src/features/players/routes.rs:118",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/geo-anomalies",
+      "ref": "crates/panel/src/features/moderation/routes.rs:461",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/ips",
+      "ref": "crates/panel/src/features/players/routes.rs:98",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/killers",
+      "ref": "crates/panel/src/features/players/routes.rs:91",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/links",
+      "ref": "crates/panel/src/features/moderation/routes.rs:438",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/players/{id}/links",
+      "ref": "crates/panel/src/features/moderation/routes.rs:445",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/live",
+      "ref": "crates/panel/src/features/players/routes.rs:78",
+      "query": ["at"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:158"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/marks",
+      "ref": "crates/panel/src/features/moderation/routes.rs:491",
+      "query": ["all"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:1065"
+    },
+    {
+      "method": "POST",
+      "path": "/players/{id}/marks",
+      "ref": "crates/panel/src/features/moderation/routes.rs:498",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/players/{id}/marks/{markId}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:506",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/matches",
+      "ref": "crates/panel/src/features/players/routes.rs:100",
+      "query": ["cursor", "from", "limit", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:145"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/moderation-actions",
+      "ref": "crates/panel/src/features/moderation/routes.rs:208",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/notes",
+      "ref": "crates/panel/src/features/moderation/routes.rs:521",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/players/{id}/notes",
+      "ref": "crates/panel/src/features/moderation/routes.rs:528",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/objectives",
+      "ref": "crates/panel/src/features/players/routes.rs:94",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/pawns",
+      "ref": "crates/panel/src/features/players/routes.rs:96",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/presence",
+      "ref": "crates/panel/src/features/players/routes.rs:104",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/presence/daily",
+      "ref": "crates/panel/src/features/players/routes.rs:105",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/primetime",
+      "ref": "crates/panel/src/features/players/routes.rs:106",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/punishment-suggestion",
+      "ref": "crates/panel/src/features/moderation/routes.rs:201",
+      "query": ["rule", "server_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:211"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/roles",
+      "ref": "crates/panel/src/features/roles/routes.rs:95",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/players/{id}/roles",
+      "ref": "crates/panel/src/features/roles/routes.rs:97",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/roles-time",
+      "ref": "crates/panel/src/features/players/routes.rs:95",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "DELETE",
+      "path": "/players/{id}/roles/{assignmentId}",
+      "ref": "crates/panel/src/features/roles/routes.rs:100",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/seed-contribution",
+      "ref": "crates/panel/src/features/players/routes.rs:107",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/sessions",
+      "ref": "crates/panel/src/features/players/routes.rs:74",
+      "query": ["cursor", "from", "limit", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:145"
+    },
+    {
+      "method": "POST",
+      "path": "/players/{id}/steam-refresh",
+      "ref": "crates/panel/src/features/players/routes.rs:114",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/vehicles",
+      "ref": "crates/panel/src/features/players/routes.rs:92",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/victims",
+      "ref": "crates/panel/src/features/players/routes.rs:90",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/players/{id}/weapons",
+      "ref": "crates/panel/src/features/players/routes.rs:89",
+      "query": ["from", "to"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/players/types.rs:195"
+    },
+    {
+      "method": "GET",
+      "path": "/projections",
+      "ref": "crates/panel/src/features/projections/routes.rs:23",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/projections/{name}/rebuild",
+      "ref": "crates/panel/src/features/projections/routes.rs:34",
+      "query": ["server_id"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/projections/types.rs:67"
+    },
+    {
+      "method": "GET",
+      "path": "/public/bans",
+      "ref": "crates/panel/src/features/bans/routes.rs:68",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "GET",
+      "path": "/public/clans",
+      "ref": "crates/panel/src/features/clans/routes.rs:70",
+      "query": ["cursor", "limit"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/clans/types.rs:104"
+    },
+    {
+      "method": "GET",
+      "path": "/public/clans/{id}",
+      "ref": "crates/panel/src/features/clans/routes.rs:84",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/public/media",
+      "ref": "crates/panel/src/features/media/routes.rs:103",
+      "query": ["name"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/media/types.rs:125"
+    },
+    {
+      "method": "GET",
+      "path": "/public/players/{id}",
+      "ref": "crates/panel/src/features/stats/routes.rs:70",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/public/stats",
+      "ref": "crates/panel/src/features/stats/routes.rs:52",
+      "query": ["period", "server_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/stats/types.rs:269"
+    },
+    {
+      "method": "GET",
+      "path": "/punishment-rules",
+      "ref": "crates/panel/src/features/moderation/routes.rs:170",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/punishment-rules",
+      "ref": "crates/panel/src/features/moderation/routes.rs:177",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/punishment-rules/{code}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:193",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/punishment-rules/{code}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:185",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/ready",
+      "ref": "crates/panel/src/core/http/router.rs:132",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/reports",
+      "ref": "crates/panel/src/features/moderation/routes.rs:566",
+      "query": ["assignee_player_id", "cursor", "limit", "state", "target_player_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:1290"
+    },
+    {
+      "method": "POST",
+      "path": "/reports",
+      "ref": "crates/panel/src/features/moderation/routes.rs:573",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/reports/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:581",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/roles",
+      "ref": "crates/panel/src/features/roles/routes.rs:55",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/roles",
+      "ref": "crates/panel/src/features/roles/routes.rs:57",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/roles/{id}",
+      "ref": "crates/panel/src/features/roles/routes.rs:65",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/roles/{id}",
+      "ref": "crates/panel/src/features/roles/routes.rs:60",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/roles/{id}",
+      "ref": "crates/panel/src/features/roles/routes.rs:62",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/roles/{id}/members",
+      "ref": "crates/panel/src/features/roles/routes.rs:68",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/roles/{id}/members/bulk-delete",
+      "ref": "crates/panel/src/features/roles/routes.rs:85",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/roles/{id}/members/export",
+      "ref": "crates/panel/src/features/roles/routes.rs:70",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/roles/{id}/members/import",
+      "ref": "crates/panel/src/features/roles/routes.rs:77",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/seasons",
+      "ref": "crates/panel/src/features/stats/routes.rs:40",
+      "query": ["cursor", "limit", "state"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/stats/types.rs:257"
+    },
+    {
+      "method": "POST",
+      "path": "/seasons",
+      "ref": "crates/panel/src/features/stats/routes.rs:42",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/seasons/{id}",
+      "ref": "crates/panel/src/features/stats/routes.rs:45",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers",
+      "ref": "crates/panel/src/features/servers/routes.rs:51",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/servers",
+      "ref": "crates/panel/src/features/servers/routes.rs:53",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/adopt",
+      "ref": "crates/panel/src/features/servers/routes.rs:56",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/servers/{id}",
+      "ref": "crates/panel/src/features/servers/routes.rs:65",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}",
+      "ref": "crates/panel/src/features/servers/routes.rs:59",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/servers/{id}",
+      "ref": "crates/panel/src/features/servers/routes.rs:62",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/admins-cfg",
+      "ref": "crates/panel/src/features/admins/routes.rs:50",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/bridge-token",
+      "ref": "crates/panel/src/features/servers/routes.rs:97",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/broadcast",
+      "ref": "crates/panel/src/features/moderation/routes.rs:100",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/change-map",
+      "ref": "crates/panel/src/features/moderation/routes.rs:107",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/config",
+      "ref": "crates/panel/src/features/servers/routes.rs:152",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/config/{file}",
+      "ref": "crates/panel/src/features/servers/routes.rs:153",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/servers/{id}/config/{file}",
+      "ref": "crates/panel/src/features/servers/routes.rs:155",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/config/{file}/blame",
+      "ref": "crates/panel/src/features/servers/routes.rs:177",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/config/{file}/drift",
+      "ref": "crates/panel/src/features/servers/routes.rs:184",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/config/{file}/reset-default",
+      "ref": "crates/panel/src/features/servers/routes.rs:199",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/config/{file}/restore",
+      "ref": "crates/panel/src/features/servers/routes.rs:191",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/config/{file}/versions",
+      "ref": "crates/panel/src/features/servers/routes.rs:163",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/config/{file}/versions/{version}",
+      "ref": "crates/panel/src/features/servers/routes.rs:170",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/end-match",
+      "ref": "crates/panel/src/features/moderation/routes.rs:121",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/force-stop",
+      "ref": "crates/panel/src/features/servers/routes.rs:82",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/kick",
+      "ref": "crates/panel/src/features/moderation/routes.rs:86",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/servers/{id}/license",
+      "ref": "crates/panel/src/features/servers/routes.rs:111",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/list-key",
+      "ref": "crates/panel/src/features/servers/routes.rs:104",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/log",
+      "ref": "crates/panel/src/features/servers/routes.rs:211",
+      "query": ["lines"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/servers/types.rs:231"
+    },
+    {
+      "method": "DELETE",
+      "path": "/servers/{id}/maintenance",
+      "ref": "crates/panel/src/features/servers/routes.rs:113",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/metrics",
+      "ref": "crates/panel/src/features/metrics/routes.rs:21",
+      "query": ["bucket_s", "from", "to"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/metrics/types.rs:29"
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/mods",
+      "ref": "crates/panel/src/features/servers/routes.rs:207",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/servers/{id}/mods",
+      "ref": "crates/panel/src/features/servers/routes.rs:208",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/players/{playerId}/message",
+      "ref": "crates/panel/src/features/moderation/routes.rs:135",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/players/{playerId}/remove-from-squad",
+      "ref": "crates/panel/src/features/moderation/routes.rs:149",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/players/{playerId}/team-change",
+      "ref": "crates/panel/src/features/moderation/routes.rs:142",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/reinstall",
+      "ref": "crates/panel/src/features/servers/routes.rs:90",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/restart",
+      "ref": "crates/panel/src/features/servers/routes.rs:74",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/restart-match",
+      "ref": "crates/panel/src/features/moderation/routes.rs:128",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/scheduled-tasks",
+      "ref": "crates/panel/src/features/servers/routes.rs:121",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/scheduled-tasks",
+      "ref": "crates/panel/src/features/servers/routes.rs:128",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/servers/{id}/scheduled-tasks/{task_id}",
+      "ref": "crates/panel/src/features/servers/routes.rs:144",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/servers/{id}/scheduled-tasks/{task_id}",
+      "ref": "crates/panel/src/features/servers/routes.rs:136",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/set-next-map",
+      "ref": "crates/panel/src/features/moderation/routes.rs:114",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/squads/{teamId}/{squadId}/disband",
+      "ref": "crates/panel/src/features/moderation/routes.rs:156",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/squads/{teamId}/{squadId}/message",
+      "ref": "crates/panel/src/features/moderation/routes.rs:163",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/start",
+      "ref": "crates/panel/src/features/servers/routes.rs:68",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/servers/{id}/state",
+      "ref": "crates/panel/src/features/history/routes.rs:24",
+      "query": ["at"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/history/types.rs:11"
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/stop",
+      "ref": "crates/panel/src/features/servers/routes.rs:71",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/servers/{id}/warn",
+      "ref": "crates/panel/src/features/moderation/routes.rs:93",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/service-accounts",
+      "ref": "crates/panel/src/features/tokens/routes.rs:67",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/service-accounts",
+      "ref": "crates/panel/src/features/tokens/routes.rs:69",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/service-accounts/{id}",
+      "ref": "crates/panel/src/features/tokens/routes.rs:84",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/service-accounts/{id}",
+      "ref": "crates/panel/src/features/tokens/routes.rs:72",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/service-accounts/{id}/tokens",
+      "ref": "crates/panel/src/features/tokens/routes.rs:92",
+      "query": ["cursor", "limit"],
+      "deny": false,
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
+    },
+    {
+      "method": "POST",
+      "path": "/service-accounts/{id}/tokens",
+      "ref": "crates/panel/src/features/tokens/routes.rs:99",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/service-accounts/{id}/tokens/{tokenId}",
+      "ref": "crates/panel/src/features/tokens/routes.rs:111",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/settings/alt-detection",
+      "ref": "crates/panel/src/features/moderation/routes.rs:400",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PUT",
+      "path": "/settings/alt-detection",
+      "ref": "crates/panel/src/features/moderation/routes.rs:407",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/settings/alt-detection/ignored-ips",
+      "ref": "crates/panel/src/features/moderation/routes.rs:430",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/settings/alt-detection/ignored-ips",
+      "ref": "crates/panel/src/features/moderation/routes.rs:415",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/settings/alt-detection/ignored-ips",
+      "ref": "crates/panel/src/features/moderation/routes.rs:422",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/settings/chat-flag-rules",
+      "ref": "crates/panel/src/features/moderation/routes.rs:354",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/settings/chat-flag-rules",
+      "ref": "crates/panel/src/features/moderation/routes.rs:361",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/settings/chat-flag-rules/reindex",
+      "ref": "crates/panel/src/features/moderation/routes.rs:385",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/settings/chat-flag-rules/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:377",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/settings/chat-flag-rules/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:369",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/setup/claim-token",
+      "ref": "crates/panel/src/features/auth/routes.rs:97",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/staff",
+      "ref": "crates/panel/src/features/roles/routes.rs:93",
+      "query": ["cursor", "limit", "server_id"],
+      "deny": false,
+      "queryRef": "crates/panel/src/features/roles/types.rs:170"
+    },
+    {
+      "method": "GET",
+      "path": "/suspects",
+      "ref": "crates/panel/src/features/moderation/routes.rs:514",
+      "query": ["cursor", "limit", "mark_type"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:1093"
+    },
+    {
+      "method": "GET",
+      "path": "/vehicle-catalog",
+      "ref": "crates/panel/src/features/matches/routes.rs:54",
+      "query": ["cursor", "limit", "unmapped"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/matches/types.rs:49"
+    },
+    {
+      "method": "PUT",
+      "path": "/vehicle-catalog/{id}",
+      "ref": "crates/panel/src/features/matches/routes.rs:59",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/weapon-catalog",
+      "ref": "crates/panel/src/features/matches/routes.rs:62",
+      "query": ["cursor", "limit", "unmapped"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/matches/types.rs:49"
+    },
+    {
+      "method": "PUT",
+      "path": "/weapon-catalog/{id}",
+      "ref": "crates/panel/src/features/matches/routes.rs:67",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/whitelist",
+      "ref": "crates/panel/src/features/moderation/routes.rs:598",
+      "query": ["cursor", "limit", "server_id", "state"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:1368"
+    },
+    {
+      "method": "POST",
+      "path": "/whitelist",
+      "ref": "crates/panel/src/features/moderation/routes.rs:589",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/whitelist/members",
+      "ref": "crates/panel/src/features/moderation/routes.rs:621",
+      "query": ["cursor", "limit", "server_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/moderation/types.rs:1417"
+    },
+    {
+      "method": "POST",
+      "path": "/whitelist/members",
+      "ref": "crates/panel/src/features/moderation/routes.rs:628",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/whitelist/members/{id}",
+      "ref": "crates/panel/src/features/moderation/routes.rs:636",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/whitelist/{id}/approve",
+      "ref": "crates/panel/src/features/moderation/routes.rs:605",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "POST",
+      "path": "/whitelist/{id}/reject",
+      "ref": "crates/panel/src/features/moderation/routes.rs:613",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/workshop/{mod_id}",
+      "ref": "crates/panel/src/features/servers/routes.rs:215",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    },
+    {
+      "method": "GET",
+      "path": "/ws",
+      "ref": "crates/panel/src/features/history/routes.rs:47",
+      "query": null,
+      "deny": false,
+      "queryRef": null
+    }
+  ]
+}

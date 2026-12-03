@@ -1,273 +1,77 @@
 'use client';
-import { memo, useCallback, useMemo, useState } from 'react';
-import { DepotUpdateModal } from '@/components/DepotUpdateModal';
-import { DiskBreakdownModal } from '@/components/DiskBreakdownModal';
-import { UpdateProgressModal } from '@/components/UpdateProgressModal';
-import {
-  Button,
-  PageContainer,
-  PageHeader,
-  RefreshIcon,
-  StatTile,
-  type StatTileTint,
-} from '@/components/ui';
-import { ApiError, apiFetch, apiSend } from '@/lib/api';
-import { computeHostHealth, type HealthLevel } from '@/lib/host-health';
-import { hasPermission, useMe } from '@/lib/me-context';
-import { useApiResource } from '@/lib/use-polled-resource';
-import { AnalyticsPanel } from './analytics-panel';
-import { buildConnectionRows, ConnectionsHealth } from './ConnectionsHealth';
-import { HostBlock } from './HostBlock';
+import { useState } from 'react';
+import { PageContainer } from '@/components/ui';
+import { FleetStatus } from './FleetStatus';
+import { buildFleetFocus } from './fleet-focus';
 import { RecentActivity } from './RecentActivity';
 import { ServerCards } from './ServerCards';
-import { type ActivityFilter, HEALTH_LABEL, pluralize } from './shared';
-import type { DiskBreakdown } from './types';
+import type { ActivityFilter } from './shared';
 import { useDashboardData } from './use-dashboard-data';
 
-const HEALTH_TILE_TINT: Record<HealthLevel, StatTileTint> = {
-  healthy: 'teal',
-  warning: 'amber',
-  critical: 'pink',
-  unknown: 'purple',
-};
-
-// Memoized so the 4 s poll does not re-render the heavy charts while their
-// `servers` prop is unchanged.
-const MemoAnalyticsPanel = memo(AnalyticsPanel);
-
+/**
+ * Fleet overview: server tiles and recent audit activity. The host block, the
+ * connection health list, the disk breakdown and the match analytics are gone:
+ * garnison-backend has no bridge status, host info, disk usage, dependency or
+ * worker health and no analytics endpoint.
+ */
 export default function DashboardPage() {
   const {
-    bridge,
-    info,
-    infoError,
-    metrics,
-    metricsError,
     servers,
     serversError,
     serversLoading,
     recent,
     auditError,
     auditLoading,
-    ready,
-    readyError,
-    workers,
-    workersError,
     refreshServers,
-    refreshAll,
   } = useDashboardData();
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
-  // Panel permissions gate controls whose API route would answer 403; hidden until `/api/v1/me` answers.
-  const { me } = useMe();
-  const canManageHost = hasPermission(me, 'host:manage');
-  const canRestartServers = hasPermission(me, 'server:restart');
-  const canViewServerAnalytics = hasPermission(me, 'server:view');
-  // Auxiliary: a transient error keeps the last breakdown.
-  const { data: diskBreakdown = null, setData: setDiskBreakdown } = useApiResource<DiskBreakdown>(
-    '/api/v1/host/disk-usage',
-    { intervalMs: 30_000 },
-  );
-  const [diskModalOpen, setDiskModalOpen] = useState(false);
-  const [depotModalOpen, setDepotModalOpen] = useState(false);
-  const [depotProgressOpen, setDepotProgressOpen] = useState(false);
-
-  const openDiskModal = useCallback(() => setDiskModalOpen(true), []);
-
-  const refreshDiskBreakdown = useCallback(async (): Promise<DiskBreakdown | null> => {
-    try {
-      const payload = await apiFetch<DiskBreakdown>('/api/v1/host/disk-usage?refresh=1');
-      setDiskBreakdown(payload);
-      return payload;
-    } catch {
-      return null;
-    }
-  }, [setDiskBreakdown]);
 
   const runningCount = servers.filter((s) => s.status === 'running').length;
-  const playersOnline = servers.reduce((acc, s) => acc + (s.player_count ?? 0), 0);
+  const playersOnline = servers.reduce((acc, s) => acc + (s.live?.players ?? 0), 0);
 
   const alerts: string[] = [];
-  if (bridge && !bridge.connected) alerts.push(`Bridge: ${bridge.error ?? 'нет соединения'}`);
   if (serversError) alerts.push('Серверы: не удалось получить список');
   for (const s of servers) {
-    if (s.status === 'failed') alerts.push(`${s.display_name}: сбой`);
-    if (s.status === 'running' && s.rcon_state && s.rcon_state !== 'connected') {
-      alerts.push(`${s.display_name}: RCON ${s.rcon_state}`);
+    if (s.status === 'failed') {
+      alerts.push(`${s.display_name}: ${s.observed_state === 'crashed' ? 'упал' : 'сбой'}`);
+    }
+    if (s.observed_state === 'running' && s.live?.stale) {
+      alerts.push(`${s.display_name}: нет связи с мостом`);
     }
   }
 
-  const health = useMemo(() => computeHostHealth(info, metrics, bridge), [info, metrics, bridge]);
-  // The 4 s poll replaces `servers` with an equal-by-content array; keying on id/name pairs keeps the
-  // panels' `servers` prop referentially stable so the memoized panels do not re-render.
-  const analyticsServersKey = servers.map((s) => `${s.id}\u0000${s.display_name}`).join('\n');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rebuilt only when an id or name changes, not on every poll
-  const analyticsServers = useMemo(
-    () => servers.map((s) => ({ id: s.id, display_name: s.display_name })),
-    [analyticsServersKey],
-  );
-  const connectionRows = useMemo(
-    () => buildConnectionRows(ready, bridge, workers, readyError, workersError),
-    [ready, bridge, workers, readyError, workersError],
-  );
-  const connectionsHealthy = connectionRows.filter((r) => r.state === 'good').length;
-
+  const focus = buildFleetFocus({
+    alerts,
+    healthLevel: 'unknown',
+    healthReasons: [],
+    playersOnline,
+    runningCount,
+    serversLoading,
+    serversError: serversError !== null,
+  });
   return (
     <PageContainer>
-      <PageHeader
-        title="Дашборд"
-        actions={
-          <>
-            <Button onClick={() => setDepotModalOpen(true)} title="Обновить Squad через SteamCMD">
-              Обновить Squad
-            </Button>
-            <Button onClick={() => void refreshAll()}>
-              <RefreshIcon />
-              Обновить
-            </Button>
-          </>
-        }
-      />
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatTile
-          label="Игроков онлайн"
-          value={serversError ? '—' : playersOnline.toString()}
-          hint={
-            serversError
-              ? 'список серверов недоступен'
-              : runningCount === 0
-                ? 'сервера не запущены'
-                : `на ${runningCount} ${pluralize(runningCount, 'сервере', 'серверах', 'серверах')}`
-          }
-          tint="emerald"
-          size="lg"
-          className="flex flex-col justify-center sm:col-span-2 lg:row-span-2 lg:p-8"
-        />
-        <StatTile
-          label="Серверы"
-          value={serversError ? '—' : servers.length.toString()}
-          hint={serversError ? 'список серверов недоступен' : `${runningCount} работает`}
-          tint="indigo"
-        />
-        <StatTile
-          label="Состояние хоста"
-          value={HEALTH_LABEL[health.level]}
-          hint={
-            health.reasons[0] ??
-            (health.level === 'unknown'
-              ? 'метрики хоста недоступны'
-              : bridge?.connected
-                ? 'все метрики в норме'
-                : 'Bridge оффлайн')
-          }
-          tint={HEALTH_TILE_TINT[health.level]}
-        />
-        <StatTile
-          label="Тревоги"
-          value={alerts.length.toString()}
-          hint={alerts[0] ?? 'тревог нет'}
-          tint={alerts.length ? 'amber' : 'sky'}
-          className="sm:col-span-2"
-        />
-      </div>
-
-      {/* `minmax(0,1fr)` on phones: an implicit track grows to its widest child (the activity
-          table), which made the whole page wider than the screen. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+      <FleetStatus focus={focus} />
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4">
+        <div className="min-w-0">
           <ServerCards
             servers={servers}
             loading={serversLoading}
             error={serversError}
-            canRestart={canRestartServers}
             onRefresh={refreshServers}
           />
         </div>
-        <div className="lg:col-span-4">
-          <HostBlock
-            bridge={bridge}
-            info={info}
-            infoError={infoError}
-            metrics={metrics}
-            metricsError={metricsError}
-            health={health}
-            diskBreakdown={diskBreakdown}
-            canManageHost={canManageHost}
-            onDiskClick={openDiskModal}
-          />
-        </div>
-      </div>
-
-      {/* `minmax(0,1fr)` on phones: an implicit track grows to its widest child (the activity
-          table), which made the whole page wider than the screen. */}
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+        <div className="min-w-0">
           <RecentActivity
             rows={recent}
+            servers={servers}
             loading={auditLoading}
             error={auditError}
             filter={activityFilter}
             onFilter={setActivityFilter}
           />
         </div>
-        <div className="lg:col-span-4">
-          <ConnectionsHealth
-            rows={connectionRows}
-            healthyCount={connectionsHealthy}
-            totalCount={connectionRows.length}
-            bridgeConnected={bridge?.connected ?? false}
-            workersError={workersError}
-          />
-        </div>
       </div>
-
-      {canViewServerAnalytics ? <MemoAnalyticsPanel servers={analyticsServers} /> : null}
-
-      <DiskBreakdownModal
-        open={diskModalOpen}
-        onOpenChange={setDiskModalOpen}
-        initialData={diskBreakdown}
-        onRefresh={refreshDiskBreakdown}
-      />
-
-      <DepotUpdateModal
-        open={depotModalOpen}
-        onOpenChange={setDepotModalOpen}
-        servers={servers.map((s) => ({
-          id: s.id,
-          display_name: s.display_name,
-          status: s.status,
-          player_count: s.player_count ?? 0,
-        }))}
-        onStart={async (serverIds) => {
-          try {
-            await apiSend('/api/v1/depot/update', {
-              method: 'POST',
-              json: { server_ids: serverIds },
-            });
-          } catch (e) {
-            if (!(e instanceof ApiError)) throw e;
-            const body = e.jsonBody<{ error?: string; server_ids?: string[] }>();
-            // The depot is one volume shared by every server, so the API refuses unless every other live server is selected too.
-            if (body?.error === 'servers_running') {
-              throw new Error(
-                `Отметьте все запущенные серверы для остановки: не выбрано ${body.server_ids?.length ?? 0}.`,
-              );
-            }
-            // The dialog shows this message, so carry the API's error code.
-            throw new Error(body?.error ?? `HTTP ${e.status}`);
-          }
-          setDepotProgressOpen(true);
-          void refreshServers();
-        }}
-      />
-
-      <UpdateProgressModal
-        open={depotProgressOpen}
-        onOpenChange={setDepotProgressOpen}
-        wsUrl="/api/v1/depot/progress/ws"
-        title="Обновление Squad"
-        onDone={() => void refreshServers()}
-      />
     </PageContainer>
   );
 }

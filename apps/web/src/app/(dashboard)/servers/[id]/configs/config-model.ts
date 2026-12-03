@@ -21,15 +21,12 @@ export function isHardFailure(error: unknown): boolean {
  * `external` — the server runs outside the panel host (409 `external_server`), so the panel has
  * no access to its files; `forbidden` — the caller lacks `config:view` (403).
  */
-export type ConfigsUnavailable = 'external' | 'forbidden';
+export type ConfigsUnavailable = 'forbidden';
 
 /** The {@link ConfigsUnavailable} reason a failed file-list request stands for, or `null`. */
 export function configsUnavailableReason(error: unknown): ConfigsUnavailable | null {
   if (!(error instanceof ApiError)) return null;
   if (error.status === 403) return 'forbidden';
-  if (error.status === 409 && error.jsonBody<{ error?: unknown }>()?.error === 'external_server') {
-    return 'external';
-  }
   return null;
 }
 
@@ -60,13 +57,7 @@ interface BlameLine {
 export interface BlameResponse {
   lines: BlameLine[];
   authors: Record<string, string>;
-  /** Older history was cut off; its lines are attributed to the oldest version shown. */
-  truncated?: boolean;
 }
-
-/** Files whose drift/reset story is owned by dedicated machinery — no
- *  reset-to-depot-default button for them. */
-export const RESET_EXCLUDED_FILES = ['License.cfg', 'Admins.cfg'];
 
 /**
  * Почему файл нельзя перезаписать целиком (откатить к версии панели, сбросить к дефолту, восстановить
@@ -360,6 +351,18 @@ export function writeBlockedReason(
 }
 
 const CONFIG_ERROR_TEXT: Record<string, string> = {
+  // garnison-backend (`features/servers/service/configs.rs`, `core/agent.rs`)
+  config_conflict: 'Файл изменился на диске с момента открытия.',
+  agent_not_found: 'Файла нет на диске.',
+  agent_unavailable: 'Агент хоста недоступен. Повторите позже.',
+  agent_timeout: 'Агент хоста не ответил вовремя. Повторите позже.',
+  config_forbidden: 'Файл хранит секреты, панель его не показывает.',
+  invalid_config_file: 'Через панель доступны только rnsquadjs.json и файлы <имя>.cfg/.txt.',
+  invalid_config: 'Конфиг должен быть текстом не больше 1 МиБ.',
+  invalid_server_cfg: 'Server.cfg не прошёл проверку: исправьте строку и сохраните снова.',
+  invalid_rnsquadjs: 'rnsquadjs.json не прошёл проверку.',
+  invalid_sha256: 'Неверная контрольная сумма открытой версии. Перечитайте файл.',
+  no_default: 'Для этого файла нет шаблона по умолчанию.',
   stale_base: 'Файл изменился на диске с момента открытия.',
   rcon_credentials_managed:
     'Password и Port в Rcon.cfg задаёт панель, менять их вручную нельзя: иначе панель потеряет доступ к RCON.',
@@ -392,11 +395,8 @@ export function describeConfigError(error: unknown): string {
   if (!(error instanceof ApiError)) {
     return error instanceof Error ? error.message : String(error);
   }
-  const body = error.jsonBody<{
-    error?: unknown;
-    required_permission?: unknown;
-  }>();
-  const code = typeof body?.error === 'string' ? body.error : null;
+  const body = error.jsonBody<{ required_permission?: unknown }>();
+  const code = error.errorCode() ?? null;
   if (code === 'forbidden' || (!code && error.status === 403)) {
     const required = body?.required_permission;
     return typeof required === 'string'

@@ -1,553 +1,212 @@
 'use client';
 
-import type { ServerListResponse } from '@squad/shared-types';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  LogSourceEmptyState,
-  type LogSourceServer,
-  scopeLogSources,
-  toLogSourceServers,
-} from '@/components/LogSourceNotice';
+import { useMemo } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import {
   Badge,
-  type BadgeTone,
-  Button,
   Card,
-  ChevronLeftIcon,
-  ChevronRightIcon,
+  DateTime,
   EmptyState,
-  FieldRow,
-  IconButton,
-  InlineBanner,
-  PageContainer,
-  PageHeader,
-  Pagination,
-  type PaginationLabels,
-  SearchField,
   Select,
   SkeletonTable,
-  SortableTh,
-  type SortDirection,
   Table,
   TableBody,
   TableHead,
   TableRow,
   Td,
   Th,
+  Toolbar,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
-import type { ServerOption } from '@/lib/list-filters';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { ApiError } from '@/lib/api';
+import { classifyLoadFailure } from '@/lib/data/access';
+import type { ServerRef } from '@/lib/data/dto';
+import { listServerRefs } from '@/lib/data/servers';
+import {
+  getLeaderboard,
+  LEADERBOARD_METRICS,
+  LEADERBOARD_PERIODS,
+  type LeaderboardDto,
+  listSeasons,
+  type SeasonDto,
+} from '@/lib/data/stats';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import {
-  buildApiQuery,
   buildQueryString,
-  type ColumnKey,
-  canNavigatePeriod,
-  currentPeriodStart,
-  defaultSeasonPeriodStart,
-  describeLeaderboardError,
-  findSeason,
-  formatCount,
-  formatMetricValue,
-  isFuturePeriod,
-  isSeasonReadOnly,
-  type LeaderboardBody,
-  type LeaderboardFilters,
-  type LeaderboardRow,
-  type Metric,
-  nextSort,
-  PERIODS,
-  type Period,
-  pageInfoLabel,
+  formatValue,
+  leaderboardQuery,
+  METRIC_LABELS,
+  PERIOD_LABELS,
   parseFilters,
-  periodRangeLabel,
-  rankBadgeTone,
-  type Season,
-  seasonOptionLabel,
-  seasonPeriodStart,
-  seasonRangeLabel,
-  shiftPeriodStart,
-  sortSeasonsForSelector,
-  visibleColumns,
+  seasonLabel,
+  VALUE_HEADINGS,
 } from './helpers';
 
-interface SeasonsResponse {
-  items: Season[];
-}
+const NO_SERVERS: readonly ServerRef[] = [];
+const NO_SEASONS: readonly SeasonDto[] = [];
 
-const SORT_DIRECTION_TEXT: Record<SortDirection, string> = {
-  asc: 'по возрастанию',
-  desc: 'по убыванию',
-};
-
+/** Top 100 of one metric: `GET /leaderboards` with the period, metric, server and season selectors. */
 export function LeaderboardsBrowser() {
   const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
+  const servers =
+    usePolledResource('leaderboards:servers', () => listServerRefs()).data ?? NO_SERVERS;
+  const seasons =
+    usePolledResource(filters.period === 'season' ? 'leaderboards:seasons' : null, () =>
+      listSeasons(),
+    ).data ?? NO_SEASONS;
 
-  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
-  const servers = useMemo<ServerOption[]>(() => {
-    const items = serversResource.data?.items;
-    if (!Array.isArray(items)) return [];
-    return items.map((entry) => ({
-      id: entry.id,
-      display_name: entry.display_name,
-      slug: entry.slug,
-    }));
-  }, [serversResource.data]);
-  // The season list drives the period selector. A viewer without
-  // panel access simply gets no seasons, which collapses the selector rather
-  // than surfacing an error — the leaderboard itself already reports auth.
-  const seasonsResource = useApiResource<SeasonsResponse>('/api/v1/seasons');
-  const seasons = useMemo<Season[]>(
-    () => (Array.isArray(seasonsResource.data?.items) ? seasonsResource.data.items : []),
-    [seasonsResource.data],
+  const query = useMemo(() => leaderboardQuery(filters), [filters]);
+  const board = usePolledResource<LeaderboardDto>(
+    `leaderboard:${JSON.stringify(query)}`,
+    (signal) => getLeaderboard(query, { signal }),
   );
-  const [data, setData] = useState<LeaderboardBody | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  /**
-   * Номер последнего запроса лидерборда: «Повторить» ходит тем же путём, что и
-   * обычная загрузка, а ответ на отменённый запрос в состояние не попадает.
-   */
-  const requestRef = useRef(0);
-
-  const load = useCallback(() => {
-    requestRef.current += 1;
-    const requestId = requestRef.current;
-    const current = () => requestRef.current === requestId;
-    setLoading(true);
-    setError(null);
-    apiFetch<LeaderboardBody>(`/api/v1/leaderboards?${buildApiQuery(filters)}`)
-      .then((body) => {
-        if (current()) setData(body);
-      })
-      .catch((err: unknown) => {
-        if (current()) {
-          setError(describeLeaderboardError(err));
-          setData(null);
-        }
-      })
-      .finally(() => {
-        if (current()) setLoading(false);
-      });
-  }, [filters]);
-
-  useEffect(() => {
-    load();
-    return () => {
-      requestRef.current += 1;
-    };
-  }, [load]);
-
-  // The API always answers `combat_available: true` today; defaulting to `true` here avoids
-  // flashing the «недоступны» banner before `data` has been set.
-  const combatAvailable = data?.combat_available ?? true;
-  const columns = useMemo(() => visibleColumns(combatAvailable), [combatAvailable]);
-  const rows = Array.isArray(data?.rows) ? data.rows : [];
-  const totalRows = data?.total_rows ?? 0;
-  const totalPages = Math.max(1, data?.total_pages ?? 1);
-  const filtersApplied = filters.search !== '' || filters.serverId !== 'all';
-  const logSourceServers = useMemo(
-    () =>
-      scopeLogSources(
-        toLogSourceServers(serversResource.data?.items),
-        filters.serverId === 'all' ? [] : [filters.serverId],
-      ),
-    [serversResource.data, filters.serverId],
-  );
-
-  const paginationLabels: PaginationLabels = {
-    previous: 'Назад',
-    next: 'Вперёд',
-    page: (page, of) => pageInfoLabel(page, of, totalRows),
-  };
+  const metric = board.data?.metric ?? filters.metric;
+  const noSeason =
+    board.error instanceof ApiError && board.error.status === 404 && filters.period === 'season';
 
   return (
-    <PageContainer>
-      <PageHeader
-        title="Лидерборды"
-        meta={<span>всего: {error && !data ? '—' : formatCount(totalRows)}</span>}
-      />
-
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <FilterRail
-          filters={filters}
-          servers={servers}
-          seasons={seasons}
-          resolvedSeasonStart={data?.period === 'season' ? data.period_start : ''}
-          onChange={navigate}
-        />
-
-        <div className="min-w-0 flex-1 space-y-3">
-          {error ? (
-            <InlineBanner
-              tone="crit"
-              title="Не удалось загрузить лидерборд"
-              description={error}
-              action={
-                <Button size="sm" onClick={load}>
-                  Повторить
-                </Button>
-              }
-            />
-          ) : null}
-
-          {!combatAvailable ? (
-            <InlineBanner
-              tone="warn"
-              title="Боевые метрики пока недоступны"
-              description="Убийства, смерти, K/D и возрождения появятся после включения импортёра статистики. Пока эти колонки скрыты."
-            />
-          ) : null}
-
-          <Card padding="none">
-            <LeaderboardTable
-              columns={columns}
-              rows={rows}
-              filters={filters}
-              filtersApplied={filtersApplied}
-              logSourceServers={logSourceServers}
-              loading={loading}
-              failed={error !== null}
-              onSort={(column) => {
-                const sort = nextSort(filters, column);
-                if (sort) navigate(sort);
-              }}
-            />
-          </Card>
-
-          <div className="flex justify-end">
-            <Pagination
-              page={filters.page}
-              pageCount={totalPages}
-              onChange={(page) => navigate({ page })}
-              labels={paginationLabels}
-              allowJump
-            />
-          </div>
-        </div>
-      </div>
-    </PageContainer>
-  );
-}
-
-function FilterRail({
-  filters,
-  servers,
-  seasons,
-  resolvedSeasonStart,
-  onChange,
-}: {
-  filters: LeaderboardFilters;
-  servers: ServerOption[];
-  seasons: Season[];
-  resolvedSeasonStart: string;
-  onChange: (partial: Partial<LeaderboardFilters>) => void;
-}) {
-  return (
-    <aside className="w-full shrink-0 lg:sticky lg:top-4 lg:w-72">
-      <Card className="space-y-4">
-        <FieldRow label="Поиск">
-          <SearchField
-            value={filters.search}
-            onCommit={(value) => onChange({ search: value.trim(), page: 1 })}
-            label="Поиск по лидерборду"
-            placeholder="Ник, SteamID64 или EOS ID…"
-            clearLabel="Очистить поиск"
-          />
-        </FieldRow>
-
-        <FieldRow label="Сервер">
-          <Select
-            value={filters.serverId}
-            onChange={(event) => onChange({ serverId: event.target.value, page: 1 })}
-          >
-            <option value="all">Все серверы</option>
-            {servers.map((server) => (
-              <option key={server.id} value={server.id}>
-                {server.display_name ?? server.slug ?? server.id.slice(0, 8)}
-              </option>
-            ))}
-          </Select>
-        </FieldRow>
-
-        <PeriodPicker
-          filters={filters}
-          seasons={seasons}
-          resolvedSeasonStart={resolvedSeasonStart}
-          onChange={onChange}
-        />
-      </Card>
-    </aside>
-  );
-}
-
-function PeriodPicker({
-  filters,
-  seasons,
-  resolvedSeasonStart,
-  onChange,
-}: {
-  filters: LeaderboardFilters;
-  seasons: Season[];
-  /** `period_start` the API resolved to the active season when the URL has no `start`. */
-  resolvedSeasonStart: string;
-  onChange: (partial: Partial<LeaderboardFilters>) => void;
-}) {
-  const navigable = canNavigatePeriod(filters.period);
-  const atLatest = isFuturePeriod(filters.period, filters.periodStart);
-  const seasonMode = filters.period === 'season';
-  const orderedSeasons = useMemo(() => sortSeasonsForSelector(seasons), [seasons]);
-  const seasonStart = filters.periodStart || resolvedSeasonStart;
-  const selectedSeason = seasonMode ? findSeason(seasons, seasonStart) : null;
-
-  function selectPeriod(period: Period) {
-    if (period === 'season') {
-      onChange({ period, periodStart: defaultSeasonPeriodStart(seasons), page: 1 });
-      return;
-    }
-    onChange({
-      period,
-      periodStart: canNavigatePeriod(period) ? currentPeriodStart(period) : '',
-      page: 1,
-    });
-  }
-
-  return (
-    <div className="space-y-2">
-      <FieldRow label="Период">
-        <Select
-          value={filters.period}
-          onChange={(event) => selectPeriod(event.target.value as Period)}
-        >
-          {PERIODS.map((period) => (
-            <option key={period.value} value={period.value}>
-              {period.label}
-            </option>
-          ))}
-        </Select>
-      </FieldRow>
-
-      {seasonMode ? (
-        orderedSeasons.length === 0 ? (
-          <p className="text-xs text-ink-3">Сезоны не заданы.</p>
-        ) : (
-          <div className="space-y-1">
+    <div className="space-y-4">
+      <Toolbar
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
             <Select
-              aria-label="Сезон"
-              value={seasonStart}
-              onChange={(event) => onChange({ periodStart: event.target.value, page: 1 })}
+              aria-label="Показатель"
+              size="sm"
+              value={filters.metric}
+              onChange={(event) =>
+                navigate({ metric: event.target.value as (typeof LEADERBOARD_METRICS)[number] })
+              }
             >
-              {orderedSeasons.map((season) => (
-                <option key={season.id} value={seasonPeriodStart(season)}>
-                  {seasonOptionLabel(season)}
+              {LEADERBOARD_METRICS.map((metric) => (
+                <option key={metric} value={metric}>
+                  {METRIC_LABELS[metric]}
                 </option>
               ))}
             </Select>
-            {selectedSeason ? (
-              <p className="text-xs text-ink-3">
-                {seasonRangeLabel(selectedSeason)}
-                {isSeasonReadOnly(selectedSeason) ? <span> · только просмотр</span> : null}
-              </p>
+            <Select
+              aria-label="Период"
+              size="sm"
+              value={filters.period}
+              onChange={(event) =>
+                navigate({
+                  period: event.target.value as (typeof LEADERBOARD_PERIODS)[number],
+                  season: '',
+                })
+              }
+            >
+              {LEADERBOARD_PERIODS.map((period) => (
+                <option key={period} value={period}>
+                  {PERIOD_LABELS[period]}
+                </option>
+              ))}
+            </Select>
+            {filters.period === 'season' ? (
+              <Select
+                aria-label="Сезон"
+                size="sm"
+                value={filters.season}
+                onChange={(event) => navigate({ season: event.target.value })}
+              >
+                <option value="">Текущий сезон</option>
+                {seasons.map((season) => (
+                  <option key={season.id} value={String(season.id)}>
+                    {seasonLabel(season)}
+                  </option>
+                ))}
+              </Select>
             ) : null}
+            <Select
+              aria-label="Сервер"
+              size="sm"
+              value={filters.server}
+              onChange={(event) => navigate({ server: event.target.value })}
+            >
+              <option value="">Все серверы</option>
+              {servers.map((server) => (
+                <option key={server.id} value={server.id}>
+                  {server.name}
+                </option>
+              ))}
+            </Select>
           </div>
-        )
-      ) : null}
+        }
+        summary={
+          board.data?.computed_at ? (
+            <span>
+              Рассчитано: <DateTime value={board.data.computed_at} />
+              {board.data.frozen ? ' · итог сезона, таблица закрыта' : ''}
+            </span>
+          ) : undefined
+        }
+      />
 
-      {navigable ? (
-        <div className="flex items-center justify-between gap-2">
-          <IconButton
-            label="Предыдущий период"
-            icon={<ChevronLeftIcon />}
-            onClick={() =>
-              onChange({
-                periodStart: shiftPeriodStart(filters.period, filters.periodStart, -1),
-                page: 1,
-              })
-            }
-          />
-          <span className="min-w-0 flex-1 truncate text-center text-xs text-ink-2">
-            {periodRangeLabel(filters.period, filters.periodStart)}
-          </span>
-          <IconButton
-            label="Следующий период"
-            icon={<ChevronRightIcon />}
-            onClick={() =>
-              onChange({
-                periodStart: shiftPeriodStart(filters.period, filters.periodStart, 1),
-                page: 1,
-              })
-            }
-            disabled={atLatest}
-          />
-        </div>
+      {board.loading ? (
+        <Card padding="none">
+          <div className="p-3">
+            <SkeletonTable rows={10} cols={3} label="Загружаем таблицу лидеров" />
+          </div>
+        </Card>
+      ) : noSeason ? (
+        <EmptyState
+          title={filters.season ? 'Сезон не найден' : 'Сейчас нет активного сезона'}
+          description={
+            filters.season
+              ? 'Такого сезона нет. Выберите другой в списке.'
+              : 'Таблица сезона появится, когда сезон начнётся. Пока доступны день, неделя, месяц и всё время.'
+          }
+        />
+      ) : board.error && !board.data ? (
+        <LoadFailureState
+          failure={classifyLoadFailure(board.error)}
+          subject="таблицу лидеров"
+          onRetry={() => void board.refresh()}
+        />
+      ) : board.data && board.data.rows.length === 0 ? (
+        <EmptyState
+          title={
+            board.data.computed_at === null ? 'Таблица ещё не рассчитана' : 'В таблице пока никого'
+          }
+          description={
+            board.data.computed_at === null
+              ? 'Для этого периода и показателя расчёт ещё не выполнялся. Загляните позже.'
+              : 'За выбранный период по этому показателю нет игроков.'
+          }
+        />
+      ) : board.data ? (
+        <Card padding="none">
+          <Table ariaLabel={`Топ по показателю «${METRIC_LABELS[board.data.metric]}»`}>
+            <TableHead>
+              <TableRow>
+                <Th>Место</Th>
+                <Th>Игрок</Th>
+                <Th>{VALUE_HEADINGS[board.data.metric]}</Th>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {board.data.rows.map((place) => (
+                <TableRow key={place.rank}>
+                  <Td className="w-16 font-mono text-xs text-ink-3">{place.rank}</Td>
+                  <Td>
+                    <Link
+                      href={`/players/${place.player_id}`}
+                      className="text-ink underline-offset-2 hover:underline"
+                    >
+                      {place.name ?? `#${place.player_id}`}
+                    </Link>
+                    {place.name === '[erased]' ? (
+                      <span className="ml-2">
+                        <Badge size="sm">данные удалены</Badge>
+                      </span>
+                    ) : null}
+                  </Td>
+                  <Td className="whitespace-nowrap">{formatValue(metric, place.value)}</Td>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       ) : null}
     </div>
   );
-}
-
-function LeaderboardTable({
-  columns,
-  rows,
-  filters,
-  filtersApplied,
-  logSourceServers,
-  loading,
-  failed,
-  onSort,
-}: {
-  columns: ReturnType<typeof visibleColumns>;
-  rows: LeaderboardRow[];
-  filters: LeaderboardFilters;
-  filtersApplied: boolean;
-  /** External servers the leaderboard covers; one whose SquadGame.log feed is down explains an empty board. */
-  logSourceServers: readonly LogSourceServer[];
-  loading: boolean;
-  /** The last request failed: an empty table then means «unknown», not «no data». */
-  failed: boolean;
-  onSort: (column: ColumnKey) => void;
-}) {
-  if (loading && rows.length === 0) {
-    return (
-      <div className="p-3">
-        <SkeletonTable rows={10} cols={columns.length} label="Загрузка лидерборда" />
-      </div>
-    );
-  }
-  if (!loading && rows.length === 0 && failed) {
-    return (
-      <p className="p-4 text-xs text-ink-3">Данные недоступны — см. сообщение об ошибке выше.</p>
-    );
-  }
-  if (!loading && rows.length === 0) {
-    const noPlayers = (
-      <EmptyState
-        variant={filtersApplied ? 'filtered' : 'initial'}
-        title={filtersApplied ? 'Нет совпадений.' : 'Нет данных за выбранный период.'}
-        description={
-          filtersApplied
-            ? 'Ни один игрок не подходит под запрос и выбранный сервер.'
-            : 'За этот период панель не записала ни одного игрока.'
-        }
-      />
-    );
-    // A name search that finds nobody says nothing about the log feed; a server filter does.
-    return filters.search === '' ? (
-      <LogSourceEmptyState servers={logSourceServers} fallback={noPlayers} />
-    ) : (
-      noPlayers
-    );
-  }
-
-  return (
-    <Table ariaLabel="Лидерборд" className="min-w-[720px]">
-      <TableHead>
-        <tr>
-          {columns.map((column) =>
-            column.metric ? (
-              <SortableTh
-                key={column.key}
-                sortKey={column.key}
-                activeKey={column.metric === filters.metric ? column.key : null}
-                direction={filters.order}
-                onSort={(key) => onSort(key as ColumnKey)}
-                label={column.label}
-                directionText={SORT_DIRECTION_TEXT}
-                align={column.align === 'left' ? 'left' : 'right'}
-                title={column.tooltip}
-              />
-            ) : (
-              <Th
-                key={column.key}
-                align={column.align === 'left' ? 'left' : 'right'}
-                title={column.tooltip}
-              >
-                {column.label}
-              </Th>
-            ),
-          )}
-        </tr>
-      </TableHead>
-      <TableBody>
-        {rows.map((row) => {
-          const rankTone = rankBadgeTone(row.rank);
-          return (
-            <TableRow key={row.player_id} interactive>
-              {columns.map((column) => (
-                <Td
-                  key={column.key}
-                  align={column.align === 'left' ? 'left' : undefined}
-                  numeric={column.align !== 'left'}
-                >
-                  <CellContent column={column.key} row={row} rankTone={rankTone} />
-                </Td>
-              ))}
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
-  );
-}
-
-function CellContent({
-  column,
-  row,
-  rankTone,
-}: {
-  column: ColumnKey;
-  row: LeaderboardRow;
-  rankTone: BadgeTone | null;
-}) {
-  if (column === 'rank') {
-    if (rankTone) {
-      return (
-        <Badge size="sm" tone={rankTone} title={`Место ${row.rank}`}>
-          #{row.rank}
-        </Badge>
-      );
-    }
-    return <span className="text-xs text-ink-3">{row.rank}</span>;
-  }
-  if (column === 'player') {
-    return (
-      <Link
-        href={`/all-players/${row.player_id}`}
-        className="font-medium text-accent no-underline hover:brightness-110"
-      >
-        {row.current_name}
-      </Link>
-    );
-  }
-  const metric = column as Metric;
-  const value = metricValue(row, metric);
-  return <span className="text-xs">{formatMetricValue(metric, value)}</span>;
-}
-
-function metricValue(row: LeaderboardRow, metric: Metric): number {
-  switch (metric) {
-    case 'online':
-      return row.secondary.online_seconds;
-    case 'seeding':
-      return row.secondary.seeding_seconds;
-    case 'kills':
-      return row.secondary.kills;
-    case 'deaths':
-      return row.secondary.deaths;
-    case 'kd':
-      return row.secondary.kd;
-    case 'revives':
-      return row.secondary.revives;
-    case 'teamkills':
-      return row.secondary.teamkills;
-    case 'boost':
-      return row.secondary.boost_seconds ?? 0;
-    default: {
-      // Exhaustive: an unhandled metric must not fall back to `row.metric_value`, the value of
-      // whichever metric the table is sorted by, shown under an unrelated column's label.
-      const exhaustive: never = metric;
-      throw new Error(`Unhandled leaderboard metric: ${String(exhaustive)}`);
-    }
-  }
 }

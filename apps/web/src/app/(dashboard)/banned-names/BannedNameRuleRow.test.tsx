@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BannedNameRule } from '@/components/BannedNameRuleModal';
 import { Table, TableBody } from '@/components/ui';
@@ -8,16 +8,14 @@ import { BannedNameRuleRow } from './BannedNameRuleRow';
 afterEach(cleanup);
 
 const RULE: BannedNameRule = {
-  id: 'rule-row-1',
+  id: 11,
   pattern: 'RowPattern',
-  match_type: 'substring',
-  reason: 'Оскорбление',
+  mode: 'substring',
+  kick_message: 'Оскорбление',
   action: 'alert',
-  is_active: false,
-  author_name: null,
+  enabled: false,
   created_at: '',
-  hit_count: 0,
-  last_hit_at: null,
+  updated_at: '',
 };
 
 function renderRow(rule: BannedNameRule, rights: { canMutate: boolean; canDelete: boolean }) {
@@ -41,19 +39,22 @@ function renderRow(rule: BannedNameRule, rights: { canMutate: boolean; canDelete
 }
 
 describe('BannedNameRuleRow', () => {
-  it('shows a dash for a missing author and creation time, and the reason when there is one', () => {
+  it('shows a dash for a missing creation time, and the kick message when there is one', () => {
     const row = renderRow(RULE, { canMutate: false, canDelete: false });
 
     expect(row.getByText('Оскорбление')).toBeTruthy();
-    expect(row.getAllByText('—')).toHaveLength(3);
+    expect(row.getAllByText('—')).toHaveLength(1);
     expect(row.getByText('отключено')).toBeTruthy();
     expect(row.queryByRole('button')).toBeNull();
   });
 
-  it('shows only the buttons the caller may use', () => {
+  it('shows only the actions the caller may use', async () => {
     const row = renderRow(RULE, { canMutate: false, canDelete: true });
 
-    expect(row.getByRole('button', { name: 'Удалить' })).toBeTruthy();
-    expect(row.queryByRole('button', { name: 'Изменить' })).toBeNull();
+    await act(async () => {
+      fireEvent.click(row.getByRole('button', { name: 'Действия: RowPattern' }));
+    });
+    expect(await screen.findByRole('menuitem', { name: 'Удалить' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Изменить' })).toBeNull();
   });
 });

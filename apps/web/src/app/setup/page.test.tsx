@@ -1,19 +1,33 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/lib/document-navigation', () => ({ navigateDocument: vi.fn() }));
+
+import { navigateDocument } from '@/lib/document-navigation';
 import SetupPage from './page';
 
 const TEST_TIMEOUT_MS = 15_000;
 
-/** Ни один сценарий здесь не доводит до `window.location`: jsdom туда не умеет. */
-function stubStatus(status: { setup_completed: boolean; first_owner_claimed: boolean }) {
-  const fetchMock = vi.fn(() =>
-    Promise.resolve(new Response(JSON.stringify(status), { status: 200 })),
-  );
+const errorBody = (code: string) =>
+  JSON.stringify({ code, message: 'm', details: null, request_id: null });
+
+function stubClaim(answer: () => Promise<Response>) {
+  const fetchMock = vi.fn((_input: RequestInfo | URL) => answer());
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
+
+async function submitToken(value: string) {
+  const input = await screen.findByLabelText(/Код настройки/);
+  await waitFor(() => expect(input).not.toBeDisabled());
+  fireEvent.change(input, { target: { value } });
+  fireEvent.click(screen.getByRole('button', { name: 'Подтвердить код' }));
+}
+
+beforeEach(() => {
+  vi.mocked(navigateDocument).mockClear();
+});
 
 afterEach(() => {
   cleanup();
@@ -22,122 +36,100 @@ afterEach(() => {
 
 describe('SetupPage', () => {
   it(
-    'shows the retry banner when the status endpoint answers with an error',
+    'keeps the submit button disabled until a token is typed',
     async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(() => Promise.resolve(new Response('{"error":"boom"}', { status: 500 }))),
-      );
+      stubClaim(async () => new Response(null, { status: 204 }));
       render(<SetupPage />);
-
-      expect(await screen.findByText('Не удалось загрузить статус.')).toBeInTheDocument();
-      expect(screen.queryByText(/Войдите через Steam/)).not.toBeInTheDocument();
+      const button = screen.getByRole('button', { name: 'Подтвердить код' });
+      expect(button).toBeDisabled();
+      const input = screen.getByLabelText(/Код настройки/);
+      await waitFor(() => expect(input).not.toBeDisabled());
+      expect(input).toHaveAttribute('type', 'password');
+      expect(input).toHaveAttribute('autocomplete', 'off');
     },
     TEST_TIMEOUT_MS,
   );
 
   it(
-    'asks for the organization name once the first owner is claimed',
+    'posts the token in the body, then goes to the Steam login on 204',
     async () => {
-      stubStatus({ setup_completed: false, first_owner_claimed: true });
+      const fetchMock = stubClaim(async () => new Response(null, { status: 204 }));
       render(<SetupPage />);
 
-      const field = await screen.findByLabelText(/Название организации/);
-      const submit = screen.getByRole('button', { name: 'Завершить настройку' });
-      expect(submit).toBeDisabled();
+      await submitToken('the-setup-token');
 
-      fireEvent.change(field, { target: { value: 'Мой Squad-сервер' } });
-      expect(submit).toBeEnabled();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'asks for the setup code before offering the Steam sign-in while nobody has claimed ownership',
-    async () => {
-      const fetchMock = stubStatus({ setup_completed: false, first_owner_claimed: false });
-      render(<SetupPage />);
-
-      const field = await screen.findByLabelText(/Код настройки/);
-      // Без кода входа через Steam нет: первый вошедший больше не становится Owner сам.
-      expect(screen.queryByRole('link', { name: 'Войти через Steam' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Завершить настройку' })).toBeNull();
-      const submit = screen.getByRole('button', { name: 'Подтвердить код' });
-      expect(submit).toBeDisabled();
-
-      fetchMock.mockImplementationOnce(() =>
-        Promise.resolve(new Response('{"ok":true}', { status: 200 })),
+      expect(await screen.findByText('Код принят')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(navigateDocument).toHaveBeenCalledWith('/api/v1/auth/steam/login'),
       );
-      fireEvent.change(field, { target: { value: 'secret-setup-token' } });
-      fireEvent.click(submit);
-
-      const link = await screen.findByRole('link', { name: 'Войти через Steam' });
-      // Полная навигация документа, а не маршрутизатор: это начало OpenID-обмена.
-      expect(link).toHaveAttribute('href', '/api/v1/auth/steam/login');
-      expect(fetchMock).toHaveBeenLastCalledWith(
-        '/api/v1/setup/claim-token',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ token: 'secret-setup-token' }),
-        }),
+      const request = fetchMock.mock.calls[0]?.[0];
+      expect(request).toBeInstanceOf(Request);
+      const sent = request as Request;
+      expect(sent.method).toBe('POST');
+      expect(sent.url).toMatch(/\/api\/v1\/setup\/claim-token$/);
+      expect(sent.url).not.toContain('the-setup-token');
+      expect(await sent.json()).toEqual({ token: 'the-setup-token' });
+      expect(screen.getByRole('link', { name: 'Войти через Steam' })).toHaveAttribute(
+        'href',
+        '/api/v1/auth/steam/login',
       );
     },
     TEST_TIMEOUT_MS,
   );
 
   it(
-    'keeps the Steam sign-in hidden and explains a wrong setup code',
+    'explains a 404: wrong token or the owner is already assigned',
     async () => {
-      const fetchMock = stubStatus({ setup_completed: false, first_owner_claimed: false });
+      stubClaim(async () => new Response(errorBody('route_not_found'), { status: 404 }));
       render(<SetupPage />);
-      const field = await screen.findByLabelText(/Код настройки/);
 
-      fetchMock.mockImplementationOnce(() =>
-        Promise.resolve(new Response('{"error":"invalid_setup_token"}', { status: 403 })),
-      );
-      fireEvent.change(field, { target: { value: 'wrong' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Подтвердить код' }));
+      await submitToken('wrong');
 
-      expect(await screen.findByText('Неверный код настройки.')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Войти через Steam' })).toBeNull();
+      expect(
+        await screen.findByText('Код не подошёл, или владелец уже назначен'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Код не подошёл')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Ко входу' })).toHaveAttribute('href', '/login');
+      expect(navigateDocument).not.toHaveBeenCalled();
     },
     TEST_TIMEOUT_MS,
   );
 
   it(
-    'tells the operator when the server has no PANEL_SETUP_TOKEN',
+    'shows a retryable warning when the network fails',
     async () => {
-      const fetchMock = stubStatus({ setup_completed: false, first_owner_claimed: false });
+      stubClaim(async () => {
+        throw new TypeError('fetch failed');
+      });
       render(<SetupPage />);
-      const field = await screen.findByLabelText(/Код настройки/);
 
-      fetchMock.mockImplementationOnce(() =>
-        Promise.resolve(new Response('{"error":"setup_token_not_configured"}', { status: 503 })),
-      );
-      fireEvent.change(field, { target: { value: 'anything' } });
-      fireEvent.click(screen.getByRole('button', { name: 'Подтвердить код' }));
+      await submitToken('token');
 
-      expect(await screen.findByText(/не задан PANEL_SETUP_TOKEN/)).toBeInTheDocument();
+      expect(await screen.findByText('Сервер панели не ответил')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Подтвердить код' })).not.toBeDisabled();
     },
     TEST_TIMEOUT_MS,
   );
 
   it(
-    'reports a failed status request and retries it on demand',
+    'shows the rate limit',
     async () => {
-      const fetchMock = vi.fn(() => Promise.reject(new Error('offline')));
-      vi.stubGlobal('fetch', fetchMock);
+      stubClaim(async () => new Response(errorBody('rate_limited'), { status: 429 }));
       render(<SetupPage />);
+      await submitToken('token');
+      expect(await screen.findByText('Слишком много попыток')).toBeInTheDocument();
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-      expect(await screen.findByText('Не удалось загрузить статус.')).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
-
-      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-      expect(fetchMock).toHaveBeenLastCalledWith(
-        '/api/v1/setup/status',
-        expect.objectContaining({ cache: 'no-store' }),
-      );
+  it(
+    'shows an unexpected status',
+    async () => {
+      stubClaim(async () => new Response(errorBody('internal'), { status: 500 }));
+      render(<SetupPage />);
+      await submitToken('token');
+      expect(await screen.findByText('Не удалось проверить код')).toBeInTheDocument();
+      expect(screen.getByText(/500/)).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

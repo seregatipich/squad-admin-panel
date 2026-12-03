@@ -16,56 +16,66 @@ vi.mock('@/lib/dal', () => ({
   }),
 }));
 
-let capturedOnStart: ((serverIds: string[]) => Promise<void>) | undefined;
-vi.mock('@/components/DepotUpdateModal', () => ({
-  DepotUpdateModal: (props: { onStart: (serverIds: string[]) => Promise<void> }) => {
-    capturedOnStart = props.onStart;
-    return null;
-  },
-}));
-vi.mock('@/components/UpdateProgressModal', () => ({ UpdateProgressModal: () => null }));
-vi.mock('@/components/DiskBreakdownModal', () => ({ DiskBreakdownModal: () => null }));
-vi.mock('@/components/DockerPruneButton', () => ({
-  DockerPruneButton: () => <span>кнопка очистки Docker</span>,
-}));
-vi.mock('@/components/MetricHistoryModal', () => ({ MetricHistoryModal: () => null }));
-vi.mock('@/components/RestartBridgeButton', () => ({
-  RestartBridgeButton: () => <span>кнопка перезапуска моста</span>,
-}));
-vi.mock('@/lib/format', () => ({
-  formatBytes: vi.fn((v: number) => `${v}B`),
-  formatBytesPerSec: vi.fn((v: number) => `${v}B/s`),
-  formatPercent: vi.fn((v: number) => `${v}%`),
-  formatUptime: vi.fn(() => '1d'),
-  ratio: vi.fn(() => 0),
-}));
-vi.mock('@/lib/host-health', () => ({
-  computeHostHealth: vi.fn(() => ({ level: 'healthy', reasons: [] })),
-  thresholdTone: vi.fn(() => 'emerald'),
-}));
+let refreshAllFromPage: (() => Promise<void>) | undefined;
+vi.mock('./use-dashboard-data', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./use-dashboard-data')>();
+  return {
+    ...actual,
+    useDashboardData: () => {
+      const value = actual.useDashboardData();
+      refreshAllFromPage = value.refreshAll;
+      return value;
+    },
+  };
+});
 
 import DashboardPage from './page';
 
+function backendServer(id: string, name: string, state: string) {
+  return {
+    id,
+    name,
+    slot: id === 's1' ? 1 : 2,
+    custom_ports: null,
+    desired_state: state === 'running' ? 'running' : 'stopped',
+    observed_state: state,
+    build_id: null,
+    allowed_cpus: null,
+    memory_max_mb: 8192,
+    seed_live_at: 60,
+    seed_hysteresis: 5,
+    rns_id: 1,
+    has_license: true,
+    created_by_player_id: null,
+    removed_at: null,
+    ports: { game: 7788, query: 27166, beacon: 15001, rcon: 21115 },
+  };
+}
+
 const SERVERS = [
-  {
-    id: 's1',
-    display_name: 'Первый',
-    slug: 'first',
-    status: 'running',
-    player_count: 42,
-    rcon_state: 'connected',
-    last_poll_at: '2026-08-22T10:00:00.000Z',
-  },
-  {
-    id: 's2',
-    display_name: 'Второй',
-    slug: 'second',
-    status: 'stopped',
-    player_count: null,
-    rcon_state: null,
-    last_poll_at: null,
-  },
+  backendServer('s1', 'Первый', 'running'),
+  backendServer('s2', 'Второй', 'stopped'),
 ];
+
+const STATE = {
+  server_id: 's1',
+  at: null,
+  stale: false,
+  last_event_id: 1,
+  match_id: null,
+  info: {
+    name: 'Первый',
+    layer: 'Narva_RAAS_v1',
+    players: 42,
+    max_players: 80,
+    public_queue: 0,
+    reserved_queue: 0,
+    play_time_s: 10,
+  },
+  teams: [],
+  squads: [],
+  players: [],
+};
 
 const AUDIT = [
   {
@@ -95,17 +105,9 @@ function stubFetch(routes: Record<string, RouteBody>): FetchCall[] {
   const calls: FetchCall[] = [];
   const defaults: Record<string, RouteBody> = {
     '/api/v1/me': { body: { permissions: ALL_PERMISSIONS } },
-    '/api/v1/host/bridge-status': { body: { connected: true, version: '1.0', round_trip_ms: 3 } },
-    '/api/v1/host/info': { body: null, status: 500 },
-    '/api/v1/host/metrics': { body: null, status: 500 },
+    '/api/v1/servers/s1/state': { body: STATE },
     '/api/v1/servers': { body: { items: SERVERS } },
     '/api/v1/audit': { body: { items: AUDIT } },
-    '/api/v1/health/dependencies': {
-      body: { status: 'ok', checks: { postgres: 'ok', redis: 'ok' } },
-    },
-    '/api/v1/health/workers': { body: { items: [] } },
-    '/api/v1/host/disk-usage': { body: null, status: 500 },
-    '/api/v1/analytics/': { body: null, status: 500 },
   };
   const table = { ...defaults, ...routes };
 
@@ -140,7 +142,7 @@ async function renderDashboard() {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  capturedOnStart = undefined;
+  refreshAllFromPage = undefined;
 });
 
 describe('DashboardPage', () => {
@@ -149,144 +151,14 @@ describe('DashboardPage', () => {
     expect(typeof DashboardPage).toBe('function');
   });
 
-  it('posts server_ids (not stop_server_ids) to /api/v1/depot/update on start', async () => {
-    let capturedBody: unknown;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === '/api/v1/health/dependencies') {
-          return {
-            ok: true,
-            json: async () => ({ status: 'ok', checks: {} }),
-          } as Response;
-        }
-        if (url === '/api/v1/depot/update') {
-          capturedBody = init?.body ? JSON.parse(init.body as string) : null;
-          return { ok: true, json: async () => ({ status: 'started' }) } as Response;
-        }
-        throw new Error(`unexpected fetch: ${url}`);
-      }),
-    );
-
-    render(<DashboardPage />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(capturedOnStart).toBeDefined();
-    await act(async () => {
-      await capturedOnStart?.(['server-1', 'server-2']);
-    });
-
-    expect(capturedBody).toEqual({ server_ids: ['server-1', 'server-2'] });
-  });
-
-  it('rejects onStart with the API error code when the update is refused', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url === '/api/v1/health/dependencies') {
-          return { ok: true, json: async () => ({ status: 'ok', checks: {} }) } as Response;
-        }
-        if (url === '/api/v1/depot/update') {
-          return {
-            ok: false,
-            status: 409,
-            text: async () => JSON.stringify({ error: 'update_in_progress' }),
-          } as Response;
-        }
-        throw new Error(`unexpected fetch: ${url}`);
-      }),
-    );
-
-    render(<DashboardPage />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    await expect(capturedOnStart?.(['server-1'])).rejects.toThrow('update_in_progress');
-  });
-
-  it('maps servers_running from depot/update to a Russian hint with the missing count', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url === '/api/v1/health/dependencies') {
-          return { ok: true, json: async () => ({ status: 'ok', checks: {} }) } as Response;
-        }
-        if (url === '/api/v1/depot/update') {
-          return {
-            ok: false,
-            status: 409,
-            text: async () => JSON.stringify({ error: 'servers_running', server_ids: ['a', 'b'] }),
-          } as Response;
-        }
-        throw new Error(`unexpected fetch: ${url}`);
-      }),
-    );
-
-    render(<DashboardPage />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    await expect(capturedOnStart?.(['s1'])).rejects.toThrow(
-      'Отметьте все запущенные серверы для остановки: не выбрано 2.',
-    );
-  });
-
-  it('falls back to the HTTP status for other depot/update failures', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        if (url === '/api/v1/health/dependencies') {
-          return { ok: true, json: async () => ({ status: 'ok', checks: {} }) } as Response;
-        }
-        if (url === '/api/v1/depot/update') {
-          return { ok: false, status: 500, json: async () => ({}) } as Response;
-        }
-        throw new Error(`unexpected fetch: ${url}`);
-      }),
-    );
-
-    render(<DashboardPage />);
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    await expect(capturedOnStart?.(['s1'])).rejects.toThrow('HTTP 500');
-  });
-
-  it('does not flag a worker crit before its heartbeat TTL, only before 2x the interval (#548)', async () => {
-    // 20s: behind the 2x HEARTBEAT_INTERVAL_MS "warn" threshold but well under HEARTBEAT_TTL_SECONDS=30s.
-    stubFetch({
-      '/api/v1/health/workers': {
-        body: { items: [{ name: 'rcon', age_ms: 20_000, pid: 1, status: 'жив' }] },
-      },
-    });
-    await renderDashboard();
-
-    const row = await screen.findByText('worker-rcon');
-    const dot = row.closest('li')?.querySelector('[aria-hidden="true"]');
-    expect(dot?.className).toContain('bg-warn');
-    expect(dot?.className).not.toContain('bg-crit');
-  });
-
-  it('reads PostgreSQL and Redis state from the authenticated API, not the public /ready path', async () => {
-    const calls = stubFetch({});
-    await renderDashboard();
-    const urls = calls.map((call) => call.url);
-    expect(urls).toContain('/api/v1/health/dependencies');
-    expect(urls).not.toContain('/ready');
-  });
-
-  it('carries exactly one first-level heading', async () => {
+  it('does not repeat the page title that the shell breadcrumb already shows', async () => {
     stubFetch({});
     await renderDashboard();
 
-    const headings = screen.getAllByRole('heading', { level: 1 });
-    expect(headings).toHaveLength(1);
-    expect(headings[0]).toHaveTextContent('Дашборд');
+    expect(screen.queryByRole('heading', { level: 1, name: 'Панель' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Всё в норме')).not.toBeInTheDocument();
+    expect(screen.queryByText('42 игрока на 1 сервере. Тревог нет.')).not.toBeInTheDocument();
+    expect(screen.getAllByText('42').length).toBeGreaterThan(0);
   });
 
   it('announces the server list as loading before the first response arrives', async () => {
@@ -336,10 +208,11 @@ describe('DashboardPage', () => {
     expect(within(grid).queryByText('Карта / слой')).not.toBeInTheDocument();
     expect(within(grid).queryByText('CPU / RAM')).not.toBeInTheDocument();
 
-    expect(within(grid).getByRole('link', { name: 'Первый' })).toHaveAttribute(
-      'href',
-      '/servers/s1',
-    );
+    const rows = within(grid).getAllByRole('link');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAttribute('href', '/servers/s1');
+    expect(rows[0]).toHaveAccessibleName(/Первый/);
+    expect(within(grid).queryByRole('button', { name: 'Перезапуск' })).not.toBeInTheDocument();
   });
 
   it('lists servers in the API order — no client-side sorting', async () => {
@@ -364,70 +237,15 @@ describe('DashboardPage', () => {
     const grid = screen.getByRole('list', { name: 'Серверы' });
     const link = within(grid).getAllByRole('link', { name: /^Сервер / })[0] as HTMLElement;
     expect(link).not.toHaveAttribute('aria-label');
-    expect(link).toHaveAccessibleName(/Карта не выбрана/);
+    expect(link).toHaveAccessibleName(/Narva/);
     expect(link).toHaveAccessibleName(/Работает/);
-  });
-
-  it('confirms a restart in a dialog instead of window.confirm', async () => {
-    const confirmSpy = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirmSpy);
-    const calls = stubFetch({ '/api/v1/servers/s1/restart': { body: { ok: true } } });
-    const { container } = await renderDashboard();
-
-    const dialog = container.querySelector('dialog');
-    if (!dialog) throw new Error('строка сервера не отрисовала диалог подтверждения');
-    expect(dialog).not.toHaveAttribute('open');
-
-    await act(async () => {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Перезапуск' })[0]!);
-    });
-
-    expect(dialog).toHaveAttribute('open');
-    expect(calls.some((c) => c.url === '/api/v1/servers/s1/restart')).toBe(false);
-
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Перезапустить' }));
-    });
-
-    const restart = calls.find((c) => c.url === '/api/v1/servers/s1/restart');
-    expect(restart?.init?.method).toBe('POST');
-    expect(confirmSpy).not.toHaveBeenCalled();
-  });
-
-  it('cancelling the restart dialog sends nothing', async () => {
-    const calls = stubFetch({});
-    const { container } = await renderDashboard();
-
-    const dialog = container.querySelector('dialog');
-    if (!dialog) throw new Error('строка сервера не отрисовала диалог подтверждения');
-
-    await act(async () => {
-      fireEvent.click(screen.getAllByRole('button', { name: 'Перезапуск' })[0]!);
-    });
-    const cancel = within(dialog).getAllByRole('button', { name: 'Отмена' }).at(-1);
-    if (!cancel) throw new Error('в подвале диалога нет кнопки отмены');
-    await act(async () => {
-      fireEvent.click(cancel);
-    });
-
-    expect(dialog).not.toHaveAttribute('open');
-    expect(calls.some((c) => c.url.includes('/restart'))).toBe(false);
-  });
-
-  it('a stopped server cannot be restarted', async () => {
-    stubFetch({});
-    await renderDashboard();
-
-    const buttons = screen.getAllByRole('button', { name: 'Перезапуск' });
-    expect(buttons[0]).toBeEnabled();
-    expect(buttons[1]).toBeDisabled();
   });
 
   it('separates an empty activity feed from one emptied by the filter', async () => {
     stubFetch({});
     await renderDashboard();
 
-    expect(screen.getByText('server.restart')).toBeInTheDocument();
+    expect(screen.getByText(/перезапустила сервер/)).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Ошибки' }));
@@ -439,13 +257,14 @@ describe('DashboardPage', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтр' }));
     });
-    expect(screen.getByText('server.restart')).toBeInTheDocument();
+    expect(screen.getByText(/перезапустила сервер/)).toBeInTheDocument();
   });
 
   /*
-   * Цель записи резалась до восьми символов: для UUID это годилось, а `host · localhost` превращалось в `host · localhos`.
+   * Строка журнала читается фразой. Код действия и «инфо» не заменяют её,
+   * UUID режется, а `localhost` и `days:30` не обрываются на полуслове.
    */
-  it('shortens only UUID targets in the activity feed', async () => {
+  it('tells who did what, and where, in words', async () => {
     stubFetch({
       '/api/v1/audit': {
         body: {
@@ -454,10 +273,23 @@ describe('DashboardPage', () => {
               id: 'a-host',
               created_at: '2026-08-22T10:00:00.000Z',
               actor_kind: 'system',
+              actor_system_label: 'auto-prune',
               action_type: 'host.docker_prune',
               target_type: 'host',
               target_id: 'localhost',
               status_code: 502,
+              context: { reclaimed_human: '1.2 GB', error: 'диск не ответил' },
+            },
+            {
+              id: 'a-named',
+              created_at: '2026-08-22T09:30:00.000Z',
+              actor_kind: 'steam',
+              actor_name: 'Kot_31',
+              actor_player_id: '11111111-1111-4111-8111-111111111111',
+              action_type: 'server.restart',
+              target_type: 'server',
+              target_id: 's1',
+              status_code: 200,
             },
             {
               id: 'a-uuid',
@@ -483,94 +315,56 @@ describe('DashboardPage', () => {
     });
     await renderDashboard();
 
-    expect(screen.getByText('host · localhost')).toBeInTheDocument();
-    expect(screen.getByText('server · c674f105')).toBeInTheDocument();
-    expect(screen.getByText('chat_flags · days:30')).toBeInTheDocument();
+    const feed = screen.getByRole('list', { name: 'Последние действия' });
+    expect(feed).toHaveTextContent('Панель убрала неиспользуемые образы Docker на этом компьютере');
+    expect(feed).not.toHaveTextContent(/автоочистка диска/);
+    expect(feed).not.toHaveTextContent(/без человека/);
+    expect(feed).not.toHaveTextContent(/человек/);
+    expect(screen.getByRole('tab', { name: 'Пользователь' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Система' })).toBeInTheDocument();
+    expect(screen.getByText('Не удалось')).toHaveAttribute(
+      'title',
+      'Панель не смогла это сделать (ответ 502)',
+    );
+    expect(screen.queryByText('инфо')).not.toBeInTheDocument();
+    expect(screen.queryByText('host · localhost')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /убрала неиспользуемые образы Docker/ }));
+    const detail = screen.getByRole('dialog');
+    expect(detail).toHaveTextContent('автоочистка диска');
+    expect(detail).toHaveTextContent('1.2 GB');
+    expect(detail).toHaveTextContent('диск не ответил');
+    expect(detail).toHaveTextContent('host.docker_prune');
+    expect(detail).toHaveTextContent('502');
+    expect(detail).not.toHaveTextContent(/без человека/);
     expect(screen.queryByText('host · localhos')).not.toBeInTheDocument();
+
+    const person = screen.getByRole('link', { name: 'Kot_31' });
+    expect(person).toHaveAttribute('href', '/players/11111111-1111-4111-8111-111111111111');
+    expect(screen.getByRole('link', { name: 'Первый' })).toHaveAttribute('href', '/servers/s1');
+
+    expect(feed).toHaveTextContent('перезапустила сервер c674f105');
+    expect(screen.getByRole('link', { name: 'c674f105' })).toHaveAttribute(
+      'href',
+      '/servers/c674f105-0824-42df-ac5e-8d043125766f',
+    );
+    expect(screen.queryByText(/c674f105-0824/)).not.toBeInTheDocument();
+    expect(screen.getByText(/на 30 дней/)).toBeInTheDocument();
+    expect(screen.queryByText('chat_flags · days:30')).not.toBeInTheDocument();
   });
 
   /*
    * Карточка серверов стояла на `h-full` и вытягивалась под карточку хоста: пустота под тремя строками.
+   * Журнал стоит в той же колонке сразу под серверами, а не в следующей строке сетки.
    */
-  it('does not stretch the servers card to the height of its neighbour', async () => {
-    stubFetch({});
-    await renderDashboard();
-
-    const card = screen.getByRole('heading', { name: /^Серверы/ }).closest('section');
-    expect(card).not.toBeNull();
-    expect(card?.classList.contains('h-full')).toBe(false);
-  });
 
   /*
    * Регрессия: карточка хоста вечно крутила скелетоны, когда агент лежал и данные не придут.
    */
-  it('tells a downed bridge apart from metrics that are still loading', async () => {
-    stubFetch({ '/api/v1/host/bridge-status': { body: { connected: false } } });
-    await renderDashboard();
-
-    expect(screen.getByText('Метрики хоста недоступны')).toBeInTheDocument();
-    expect(screen.queryByText('Загружаем метрики хоста')).not.toBeInTheDocument();
-    expect(screen.getByText('Имя, ОС и аптайм читает агент — он не отвечает.')).toBeInTheDocument();
-    expect(screen.queryByText('Загружаем сведения о хосте…')).not.toBeInTheDocument();
-  });
-
-  it('keeps the loading skeletons while the bridge is up but metrics have not arrived', async () => {
-    // Never resolves: the first response has not landed yet, not a repeated failure.
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string) => {
-        if (url.startsWith('/api/v1/host/info') || url.startsWith('/api/v1/host/metrics')) {
-          return new Promise<Response>(() => {});
-        }
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: async () => {
-            if (url.startsWith('/api/v1/host/bridge-status')) {
-              return { connected: true, version: '1.0', round_trip_ms: 3 };
-            }
-            if (url.startsWith('/api/v1/servers')) return { items: SERVERS };
-            if (url.startsWith('/api/v1/audit')) return { items: AUDIT };
-            if (url.startsWith('/api/v1/health/dependencies')) return { status: 'ok', checks: {} };
-            if (url.startsWith('/api/v1/health/workers')) return { items: [] };
-            return null;
-          },
-        } as Response);
-      }),
-    );
-    await renderDashboard();
-
-    expect(screen.getByText('Загружаем метрики хоста')).toBeInTheDocument();
-    expect(screen.queryByText('Метрики хоста недоступны')).not.toBeInTheDocument();
-    expect(screen.getByText('Загружаем сведения о хосте…')).toBeInTheDocument();
-  });
 
   /*
    * Регрессия: ошибки info/metrics/audit/ready/workers молча проглатывались, и панель вечно крутила «Загружаем метрики хоста».
    */
-  it('shows an error instead of spinning forever when host metrics repeatedly fail', async () => {
-    stubFetch({
-      '/api/v1/host/info': { status: 500 },
-      '/api/v1/host/metrics': { status: 500 },
-    });
-    await renderDashboard();
-
-    expect(screen.getByText('Не удалось загрузить метрики хоста')).toBeInTheDocument();
-    expect(screen.queryByText('Загружаем метрики хоста')).not.toBeInTheDocument();
-    expect(screen.getByText(/Не удалось загрузить сведения о хосте/)).toBeInTheDocument();
-  });
-
-  it('names the missing permission instead of spinning forever on a 403', async () => {
-    stubFetch({
-      '/api/v1/host/metrics': { status: 403 },
-      '/api/v1/audit': { status: 403 },
-    });
-    await renderDashboard();
-
-    expect(screen.getByText('Нет прав на просмотр метрик хоста')).toBeInTheDocument();
-    expect(screen.getByText('Нет прав на просмотр журнала')).toBeInTheDocument();
-    expect(screen.queryByText('Действий пока нет')).not.toBeInTheDocument();
-  });
 
   it('shows the initial empty state when the audit feed itself is empty', async () => {
     stubFetch({ '/api/v1/audit': { body: { items: [] } } });
@@ -583,26 +377,6 @@ describe('DashboardPage', () => {
   describe('polling (DASH-546 / DASH-1334 / DASH-544)', () => {
     afterEach(() => {
       vi.useRealTimers();
-    });
-
-    it('fetches host/info once, not on every 4s poll tick', async () => {
-      const calls = stubFetch({});
-      vi.useFakeTimers();
-      render(<DashboardPage />);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
-
-      const infoCallsAfterMount = calls.filter((c) => c.url.startsWith('/api/v1/host/info')).length;
-      expect(infoCallsAfterMount).toBe(1);
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(4000 * 4);
-      });
-
-      // Several poll ticks passed; host/info must be fetched once (it forks `docker --version` on the bridge).
-      expect(calls.filter((c) => c.url.startsWith('/api/v1/host/info')).length).toBe(1);
-      expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBeGreaterThan(1);
     });
 
     it('does not poll while the tab is hidden', async () => {
@@ -692,30 +466,12 @@ describe('DashboardPage', () => {
       expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBeGreaterThan(1);
     });
   });
-
-  it('shows every worker with a heartbeat, not only the hardcoded four', async () => {
-    stubFetch({
-      '/api/v1/health/workers': {
-        body: {
-          items: [
-            { name: 'rcon', age_ms: 1000, pid: 1, status: 'ok' },
-            { name: 'scheduler', age_ms: 1000, pid: 2, status: 'ok' },
-          ],
-        },
-      },
-    });
-    await renderDashboard();
-
-    expect(screen.getByText('worker-rcon')).toBeInTheDocument();
-    expect(screen.getByText('worker-scheduler')).toBeInTheDocument();
-    expect(screen.getByText('worker-log-ingest')).toBeInTheDocument();
-  });
 });
 
 describe('DashboardPage — failed polls never keep stale data (DASH-545)', () => {
   async function refresh() {
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Обновить' }));
+      await refreshAllFromPage?.();
     });
   }
 
@@ -728,51 +484,20 @@ describe('DashboardPage — failed polls never keep stale data (DASH-545)', () =
     await refresh();
 
     expect(screen.queryAllByText('42')).toHaveLength(0);
+    expect(screen.getByText('Нужно вмешательство')).toBeInTheDocument();
     expect(screen.getByText('Серверы: не удалось получить список')).toBeInTheDocument();
-    expect(screen.getAllByText('список серверов недоступен').length).toBe(2);
-  });
-
-  it('does not report every expected worker as down when the workers list failed', async () => {
-    stubFetch({ '/api/v1/health/workers': { status: 500 } });
-    await renderDashboard();
-
-    expect(screen.getByText('Не удалось получить список воркеров')).toBeInTheDocument();
-    expect(screen.queryByText('нет heartbeat')).not.toBeInTheDocument();
-    expect(screen.getByText('3 из 3 здоровы')).toBeInTheDocument();
+    expect(screen.queryByText('Игроков онлайн')).not.toBeInTheDocument();
   });
 
   it('marks the activity feed as stale when a refresh fails but old rows remain', async () => {
     stubFetch({});
     await renderDashboard();
-    expect(screen.getByText('server.restart')).toBeInTheDocument();
+    expect(screen.getByText(/перезапустила сервер/)).toBeInTheDocument();
 
     stubFetch({ '/api/v1/audit': { status: 500 } });
     await refresh();
 
-    expect(screen.getByText('server.restart')).toBeInTheDocument();
+    expect(screen.getByText(/перезапустила сервер/)).toBeInTheDocument();
     expect(screen.getByText('Журнал не обновился')).toBeInTheDocument();
-  });
-});
-
-describe('DashboardPage — controls follow the viewer permissions', () => {
-  it('hides host actions, restart and the analytics panels without the permissions', async () => {
-    stubFetch({ '/api/v1/me': { body: { permissions: [] } } });
-    await renderDashboard();
-
-    await screen.findByText('Первый');
-    expect(screen.queryByText('кнопка очистки Docker')).not.toBeInTheDocument();
-    expect(screen.queryByText('кнопка перезапуска моста')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Перезапуск' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Аналитика')).not.toBeInTheDocument();
-    expect(screen.queryByText('Голосования')).not.toBeInTheDocument();
-  });
-
-  it('shows host actions and restart to a holder of host:manage and server:restart', async () => {
-    stubFetch({});
-    await renderDashboard();
-
-    expect(screen.getByText('кнопка очистки Docker')).toBeInTheDocument();
-    expect(screen.getByText('кнопка перезапуска моста')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Перезапуск' }).length).toBeGreaterThan(0);
   });
 });

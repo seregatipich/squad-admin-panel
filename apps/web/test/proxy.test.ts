@@ -25,6 +25,7 @@ function makeRequest(pathname: string, hasCookie: boolean) {
     cookies: { has: (name: string) => hasCookie && name === '__Host-sid' },
     nextUrl: {
       pathname,
+      search: '',
       clone() {
         let _pathname = pathname;
         const _searchParams = new URLSearchParams();
@@ -55,14 +56,14 @@ describe('proxy', () => {
     expect((res as { status: number }).status).toBe(307);
   });
 
-  it('redirects unauthenticated user from /servers/abc to /login without a ?next= parameter', () => {
+  it('redirects unauthenticated user from /servers/abc to /login carrying the page in ?next=', () => {
     const res = proxy(makeRequest('/servers/abc', false));
     expect((res as { status: number }).status).toBe(307);
     const location = (res as { headers: { get(k: string): string | null } }).headers.get(
       'location',
     );
     expect(location).toContain('/login');
-    expect(location).not.toContain('next=');
+    expect(location).toContain(`next=${encodeURIComponent('/servers/abc')}`);
   });
 
   it('sets redirect destination to /login', () => {
@@ -107,7 +108,7 @@ describe('proxy', () => {
         .map((entry) => entry.name),
     );
 
-    expect(segments.length).toBeGreaterThan(20);
+    expect(segments.length).toBeGreaterThan(10);
     for (const segment of segments) {
       const res = proxy(makeRequest(`/${segment}`, false));
       expect({ segment, status: (res as { status: number }).status }).toEqual({
@@ -128,7 +129,7 @@ describe('Content-Security-Policy (#60, finding 424)', () => {
     const res = proxy(makeRequest('/dashboard', true)) as unknown as PassThrough;
 
     const policy = res.headers.get('content-security-policy') ?? '';
-    expect(policy).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+';/);
+    expect(policy).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic';/);
     expect(policy).not.toMatch(/script-src [^;]*'unsafe-inline'/);
   });
 

@@ -3,28 +3,19 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { AlertDialog, Button, InlineBanner, Modal, TextInput } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { type MessageTemplate, pickableTemplates, toSingleLine } from '@/lib/messageTemplates';
-import { useApiResource } from '@/lib/use-polled-resource';
-import { TemplatePicker } from './TemplatePicker';
 
-// Mirrors the zod body schema on
-// POST /api/v1/servers/:serverId/squads/:squadId/message.
+// `POST /servers/{id}/squads/{teamId}/{squadId}/message` (`MessageRequest`).
 const MESSAGE_MIN = 2;
 const MESSAGE_MAX = 300;
 
-/** Russian texts for the machine error codes of `POST /api/v1/servers/:id/squads/:id/message`. */
+/** Russian texts for the error codes of the squad message command. */
 const SEND_ERROR_MESSAGES: Record<string, string> = {
   unauthenticated: 'Сессия истекла: войдите в панель заново',
   forbidden: 'Недостаточно прав для отправки сообщений',
-  squad_message_failed: 'Сообщение не доставлено ни одному игроку отряда',
-  roster_stale: 'Данные ростера устарели — подождите пару секунд и повторите.',
+  not_found: 'Отряда уже нет на сервере',
+  command_failed: 'Игра не приняла сообщение',
+  timeout: 'Игровой сервер не ответил вовремя',
 };
-
-/** Per-member delivery outcome in the `recipients` array of the API answer. */
-interface SquadRecipient {
-  name: string;
-  ok: boolean;
-}
 
 interface Feedback {
   tone: 'good' | 'warn' | 'crit';
@@ -32,38 +23,14 @@ interface Feedback {
   description?: string;
 }
 
-/**
- * Turns the per-member outcomes into the operator-facing result. A `200`
- * answer is not proof of delivery: an empty squad yields `recipients: []` and
- * a partial RCON failure leaves some members unwarned.
- */
-function describeDelivery(recipients: SquadRecipient[]): Feedback {
-  if (recipients.length === 0) {
-    return {
-      tone: 'warn',
-      title: 'Сообщение никому не доставлено',
-      description: 'В отряде сейчас нет игроков.',
-    };
-  }
-  const failed = recipients.filter((recipient) => !recipient.ok);
-  if (failed.length === 0) {
-    return { tone: 'good', title: 'Сообщение отправлено' };
-  }
-  return {
-    tone: 'warn',
-    title: `Доставлено ${recipients.length - failed.length} из ${recipients.length}`,
-    description: `Не доставлено: ${failed.map((recipient) => recipient.name).join(', ')}`,
-  };
-}
-
 export interface SquadMessageTarget {
   serverId: string;
-  /** Display name of the server, substituted for `{server}` in templates; null when unknown. */
+  /** Display name of the server, for the dialog caption; null when unknown. */
   serverName: string | null;
   teamId: number;
   squadId: number;
   label: string;
-  /** Squad leader's in-game name, substituted for `{player}` in templates. */
+  /** Squad leader's in-game name, shown in the dialog; null when unknown. */
   leaderName: string | null;
 }
 
@@ -79,9 +46,6 @@ export function SquadMessageModal({
   target: SquadMessageTarget | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  // Best-effort: without the template list the free-text input still works.
-  const templates =
-    useApiResource<MessageTemplate[]>(target ? '/api/v1/message-templates' : null).data ?? [];
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -98,10 +62,6 @@ export function SquadMessageModal({
 
   if (!target) return null;
 
-  const tokenContext = {
-    ...(target.leaderName ? { player: target.leaderName } : {}),
-    ...(target.serverName ? { server: target.serverName } : {}),
-  };
   const trimmed = message.trim();
   const tooShort = trimmed.length < MESSAGE_MIN;
 
@@ -116,16 +76,13 @@ export function SquadMessageModal({
     setBusy(true);
     setFeedback(null);
     try {
-      const body = await apiFetch<{ recipients?: SquadRecipient[] }>(
-        `/api/v1/servers/${target.serverId}/squads/${target.squadId}/message?team_id=${target.teamId}`,
+      // Ответ — строка журнала (`action_id`), без поимённой доставки: бэкенд её не сообщает.
+      await apiFetch<unknown>(
+        `/api/v1/servers/${target.serverId}/squads/${target.teamId}/${target.squadId}/message`,
         { method: 'POST', json: { message: trimmed } },
       );
-      // Ответ без `recipients` (старый API) считается доставкой всем.
-      const result: Feedback = body.recipients
-        ? describeDelivery(body.recipients)
-        : { tone: 'good', title: 'Сообщение отправлено' };
-      setFeedback(result);
-      if (result.tone === 'good') setMessage('');
+      setFeedback({ tone: 'good', title: 'Сообщение отправлено' });
+      setMessage('');
     } catch (err) {
       const text =
         err instanceof ApiError
@@ -164,17 +121,6 @@ export function SquadMessageModal({
         }
       >
         <div className="space-y-3">
-          {pickableTemplates(templates).length > 0 ? (
-            <TemplatePicker
-              templates={templates}
-              context={tokenContext}
-              onSelect={(text) => {
-                setMessage(toSingleLine(text).slice(0, MESSAGE_MAX));
-                inputRef.current?.focus();
-              }}
-            />
-          ) : null}
-
           <div>
             <label htmlFor={inputId} className="sr-only">
               Текст сообщения

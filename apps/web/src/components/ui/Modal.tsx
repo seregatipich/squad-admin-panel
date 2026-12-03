@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { IconButton } from './Button';
+import { CloseIcon } from './icons';
 
 /** Ширина окна: `sm` — 420px, `md` — 560px, `lg` — 860px, `xl` — 1040px, `2xl` — 1280px (дизайн-система, §7). */
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
@@ -17,18 +18,6 @@ const SIZE: Record<ModalSize, string> = {
   xl: 'max-w-[1040px]',
   '2xl': 'max-w-[1280px]',
 };
-
-/**
- * Крестик закрытия. Скрыт от скринридера: имя контролу даёт `aria-label`
- * кнопки, и второй источник имени только мешал бы.
- */
-function CloseIcon() {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" className="size-3.5" fill="none">
-      <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 export type ModalProps = {
   /** Окно открыто. Состояние живёт снаружи: примитив полностью управляемый. */
@@ -48,6 +37,8 @@ export type ModalProps = {
   closeLabel: string;
   /** См. JSDoc {@link Modal}: закрытие по Escape и клику по подложке. */
   dismissible?: boolean;
+  /** На узком экране (`max-sm`) окно на весь вьюпорт; только при `position="center"`. */
+  mobileFullscreen?: boolean | 'fill';
 };
 
 /**
@@ -69,6 +60,9 @@ export type ModalProps = {
  *   данных или необратимой операции; крестик и кнопки подвала остаются.
  * @param position `end` превращает окно в drawer (прижат к правому краю на всю высоту, на телефоне — весь
  *   экран, `size` задаёт потолок ширины); меняются геометрия и анимация (`data-position` читают keyframes).
+ * @param mobileFullscreen На телефоне центрированное окно занимает весь экран. `true` — тело
+ *   прокручивается, подвал прилипает к низу (формы); `'fill'` — тело без своей прокрутки, его
+ *   колонку заполняет и прокручивает содержимое (командная панель со списком).
  * @param footer Ряд кнопок под содержимым; подтверждающая кнопка идёт
  *   последней, потому что HIG ставит её справа.
  * @param closeLabel Подпись крестика; текст приходит пропсами.
@@ -84,6 +78,7 @@ export function Modal({
   children,
   closeLabel,
   dismissible = true,
+  mobileFullscreen = false,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -177,13 +172,20 @@ export function Modal({
       // `w-[calc(100%-1rem)]`, а не `w-full`: в верхнем слое 100% равен вьюпорту, и на телефоне
       // панель упиралась бы в края; на десктопе ширину ограничивает max-w-* из SIZE.
       // `data-position` — точка входа анимации появления в globals.css.
+      // `text-left`: окно из ячейки таблицы (`<Td align="right">`, «Восстановить» в «Бэкапах») иначе
+      // наследует `text-right`, и текст окна прижимается вправо. Портал не нужен: окно и так в
+      // верхнем слое (`showModal()`), а перенос в body разорвал бы окна внутри `<form>`.
       // У панели `m-0 ml-auto h-dvh`: поля слева auto прижимают её к правому
       // краю, а фиксированная высота убирает вертикальное центрирование.
       data-position={position}
-      className={`overflow-hidden open:flex open:flex-col ${SIZE[size]} bg-surface p-0 text-ink shadow-xl backdrop:bg-black/60 ${
+      className={`overflow-hidden open:flex open:flex-col ${SIZE[size]} bg-surface p-0 text-left text-ink shadow-xl backdrop:bg-black/60 ${
         position === 'end'
           ? 'm-0 ml-auto h-dvh max-h-dvh w-full rounded-none border-0 border-l border-line-2'
-          : 'm-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] rounded-card border border-line-2'
+          : `m-auto h-fit max-h-[calc(100dvh-2rem)] w-[calc(100%-1rem)] rounded-card border border-line-2${
+              mobileFullscreen
+                ? ' max-sm:m-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:rounded-none max-sm:border-0'
+                : ''
+            }`
       }`}
     >
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
@@ -198,7 +200,7 @@ export function Modal({
           )}
         </div>
         <IconButton
-          icon={<CloseIcon />}
+          icon={<CloseIcon className="size-3.5" />}
           label={closeLabel}
           onClick={onClose}
           className="-mr-1 shrink-0"
@@ -210,7 +212,17 @@ export function Modal({
           оказывались две полосы прокрутки: сначала внешняя у диалога, потом
           внутренняя у тела. Теперь высоту ограничивает сам диалог, а тело
           забирает остаток колонки и прокручивается одно. */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+      <div
+        className={`min-h-0 flex-1 overflow-y-auto px-4 py-4${
+          // Формы прокручиваются телом (ревью П5 B1): с `overflow-hidden` поля ниже экрана были
+          // недостижимы. Без прокрутки тела — только `'fill'`, где прокручивает само содержимое.
+          mobileFullscreen === 'fill' && position === 'center'
+            ? ' max-sm:flex max-sm:flex-col max-sm:overflow-hidden'
+            : ''
+        }`}
+      >
+        {children}
+      </div>
 
       {footer && (
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 py-3">

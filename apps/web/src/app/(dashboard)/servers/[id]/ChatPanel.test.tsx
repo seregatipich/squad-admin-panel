@@ -1,75 +1,106 @@
 // @vitest-environment happy-dom
+
+import type { WsServerFrame, WsSubscription } from '@squad/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatMessage, LiveEvent } from '@/lib/live-bus';
+import type { ChatMessage } from '@/lib/live-bus';
 import { json } from '@/test-support';
 
 const busState = vi.fn(() => 'open');
-type ChatHandler = (event: Extract<LiveEvent, { type: 'chat.message' }>) => void;
-let chatHandler: ChatHandler | null = null;
+type FrameHandler = (frame: WsServerFrame) => void;
+let frameHandler: FrameHandler | null = null;
+let subscribedTarget: WsSubscription | null = null;
 vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: (type: string, handler: ChatHandler) => {
-    if (type === 'chat.message') chatHandler = handler;
-  },
   useLiveBusState: () => busState(),
+  useLiveChannel: (target: WsSubscription, handler: FrameHandler) => {
+    subscribedTarget = target;
+    frameHandler = handler;
+  },
 }));
 
+import { clearPlayerNames } from '@/lib/data/players';
 import { ChatPanel } from './ChatPanel';
 
-function archiveItem(id: number, scope: string, nickname: string, message: string, sentAt: string) {
+/** A `GET /chat` row (`ChatDto`): no sender name, only `player_id`. */
+function archiveItem(id: number, channel: string, message: string, at: string) {
   return {
-    id,
-    serverId: 'srv-1',
-    scope,
+    at,
+    server_id: 'srv-1',
+    event_id: id,
+    player_id: id,
+    channel,
+    team_id: null,
+    squad_id: null,
     message,
-    source: 'log',
-    isFlagged: false,
-    teamId: null,
-    squadId: null,
-    sentAt,
-    player: { id: `p-${id}`, nickname },
+    is_flagged: false,
+    flag_rule_ids: [],
   };
 }
+
+const NAMES: Record<string, string> = { '2': 'Второй', '3': 'Третий', '9': 'Девятый' };
 
 /** The archive answers newest first, as the API does. */
 const ARCHIVE_ALL = [
-  archiveItem(3, 'team', 'Третий', 'вторая реплика', '2026-07-01T10:02:00.000Z'),
-  archiveItem(2, 'all', 'Второй', 'первая реплика', '2026-07-01T10:01:00.000Z'),
+  archiveItem(3, 'team', 'вторая реплика', '2026-07-01T10:02:00.000Z'),
+  archiveItem(2, 'all', 'первая реплика', '2026-07-01T10:01:00.000Z'),
 ];
 
-function liveMessage(channel: ChatMessage['channel'], id: string, text: string): ChatMessage {
+function wsChannel(channel: ChatMessage['channel']): 'all' | 'team' | 'squad' | 'admin' {
+  if (channel === 'ChatAll') return 'all';
+  if (channel === 'ChatTeam') return 'team';
+  if (channel === 'ChatSquad') return 'squad';
+  return 'admin';
+}
+
+function liveFrame(
+  channel: ChatMessage['channel'],
+  eventId: number,
+  text: string,
+  ts = '2026-07-01T10:05:00.000Z',
+  name = 'Живой',
+): WsServerFrame {
   return {
-    id,
-    server_id: 'srv-1',
-    channel,
-    player_name: 'Живой',
-    player_id: null,
-    steam_id64: null,
-    eos_id: null,
-    source: 'log',
-    message: text,
-    ts: '2026-07-01T10:05:00.000Z',
+    type: 'event',
+    event: {
+      server_id: 'srv-1',
+      id: eventId,
+      event_at: ts,
+      event_type: 'CHAT_MESSAGE',
+      match_id: null,
+      payload: { data: { channel: wsChannel(channel), name, message: text }, ctx: {} },
+    },
   };
 }
 
-function pushLive(message: ChatMessage) {
+function pushLive(channel: ChatMessage['channel'], eventId: number, text: string, ts?: string) {
   act(() => {
-    chatHandler?.({ type: 'chat.message', ts: message.ts, data: message });
+    frameHandler?.(liveFrame(channel, eventId, text, ts));
   });
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
+/** `GET /chat` answers `items`; `GET /players/{id}` gives the sender name. */
 function stubArchive(items: unknown[] = ARCHIVE_ALL) {
-  fetchMock = vi.fn(() => Promise.resolve(json({ items, next_cursor: null })));
+  fetchMock = vi.fn((input: unknown) => {
+    const url = new URL(String(input), 'http://panel.test');
+    const player = /^\/api\/v1\/players\/(\d+)$/.exec(url.pathname);
+    if (player) {
+      const id = player[1] ?? '';
+      return Promise.resolve(
+        json({ id: Number(id), last_name: NAMES[id] ?? null, steam_id: null, eos_id: null }),
+      );
+    }
+    return Promise.resolve(json({ items, next_cursor: null }));
+  });
   vi.stubGlobal('fetch', fetchMock);
 }
 
-/** Query of the last archive request, parsed so the test does not depend on parameter order. */
-function lastArchiveQuery(): URLSearchParams {
-  const url = String(fetchMock.mock.calls.at(-1)?.[0]);
-  expect(url.startsWith('/api/v1/chat/messages?')).toBe(true);
-  return new URL(url, 'http://panel.test').searchParams;
+function archiveCalls(): URLSearchParams[] {
+  return fetchMock.mock.calls
+    .map((call) => new URL(String(call[0]), 'http://panel.test'))
+    .filter((url) => url.pathname === '/api/v1/chat')
+    .map((url) => url.searchParams);
 }
 
 beforeEach(() => stubArchive());
@@ -77,8 +108,12 @@ beforeEach(() => stubArchive());
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  chatHandler = null;
+  frameHandler = null;
+  subscribedTarget = null;
+  clearPlayerNames();
   busState.mockReturnValue('open');
+  localStorage.removeItem('sq-chat-show-time');
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
 
 describe('ChatPanel', () => {
@@ -107,80 +142,67 @@ describe('ChatPanel', () => {
 });
 
 describe('ChatPanel — канал', () => {
-  it('loads the server history for the four live channels, oldest line first', async () => {
+  it('loads the last 24 h of GET /chat for the server, oldest line first, with sender names', async () => {
     render(<ChatPanel serverId="srv-1" />);
 
     expect(await screen.findByText('первая реплика')).toBeInTheDocument();
-    const query = lastArchiveQuery();
-    expect(query.get('serverId')).toBe('srv-1');
-    expect(query.getAll('scope').sort()).toEqual(['admin', 'all', 'squad', 'team']);
-    expect(query.get('limit')).toBe('100');
+    const [query] = archiveCalls();
+    expect(query?.get('server_id')).toBe('srv-1');
+    expect(query?.get('limit')).toBe('100');
+    expect(query?.has('scope')).toBe(false);
 
     const lines = screen.getAllByRole('listitem').map((row) => row.textContent ?? '');
     expect(lines[0]).toContain('первая реплика');
     expect(lines[1]).toContain('вторая реплика');
+    await waitFor(() => expect(screen.getByText('Второй')).toBeInTheDocument());
   });
 
   it('offers the channels as a named group with «Все каналы» selected first', async () => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
 
-    const group = screen.getByRole('tablist', { name: 'Канал чата' });
+    const group = screen.getByRole('group', { name: 'Канал чата' });
     const names = within(group)
-      .getAllByRole('tab')
+      .getAllByRole('button')
       .map((tab) => tab.textContent);
     expect(names).toEqual(['Все каналы', 'Общий', 'Команда', 'Отряд', 'Админ']);
-    expect(screen.getByRole('tab', { name: 'Все каналы' })).toHaveAttribute(
-      'aria-selected',
+    expect(screen.getByRole('button', { name: 'Все каналы' })).toHaveAttribute(
+      'aria-pressed',
       'true',
     );
   });
 
   it.each([
-    ['Общий', 'all'],
-    ['Команда', 'team'],
-    ['Отряд', 'squad'],
-    ['Админ', 'admin'],
-  ])('«%s» asks the server for scope=%s only', async (label, scope) => {
+    ['Общий', 'первая реплика', 'вторая реплика'],
+    ['Команда', 'вторая реплика', 'первая реплика'],
+  ])('«%s» narrows the loaded page without a new request', async (label, shown, hidden) => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
 
-    fireEvent.click(screen.getByRole('tab', { name: label }));
+    fireEvent.click(screen.getByRole('button', { name: label }));
 
-    await waitFor(() => expect(lastArchiveQuery().getAll('scope')).toEqual([scope]));
-    expect(lastArchiveQuery().get('serverId')).toBe('srv-1');
-    expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(hidden)).not.toBeInTheDocument();
+    expect(archiveCalls()).toHaveLength(1);
   });
 
-  it('shows what the server returned for the channel and does not filter the page itself', async () => {
+  it('returning to «Все каналы» shows every channel again', async () => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
-
-    stubArchive([archiveItem(9, 'all', 'Чужой', 'пришло от сервера', '2026-07-01T10:03:00.000Z')]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Команда' }));
-
-    expect(await screen.findByText('пришло от сервера')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Отряд' }));
     expect(screen.queryByText('первая реплика')).not.toBeInTheDocument();
-  });
 
-  it('returning to «Все каналы» asks for all four live channels again', async () => {
-    render(<ChatPanel serverId="srv-1" />);
-    await screen.findByText('первая реплика');
-    fireEvent.click(screen.getByRole('tab', { name: 'Отряд' }));
-    await waitFor(() => expect(lastArchiveQuery().getAll('scope')).toEqual(['squad']));
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Все каналы' }));
-    await waitFor(() =>
-      expect(lastArchiveQuery().getAll('scope').sort()).toEqual(['admin', 'all', 'squad', 'team']),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Все каналы' }));
+    expect(screen.getByText('первая реплика')).toBeInTheDocument();
+    expect(screen.getByText('вторая реплика')).toBeInTheDocument();
   });
 
   it('says the channel is empty instead of the generic empty text', async () => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
 
-    stubArchive([]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Админ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Админ' }));
 
     expect(await screen.findByText(/в этом канале пока нет сообщений/i)).toBeInTheDocument();
   });
@@ -188,11 +210,10 @@ describe('ChatPanel — канал', () => {
   it('appends a live line only when it belongs to the chosen channel', async () => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
-    fireEvent.click(screen.getByRole('tab', { name: 'Команда' }));
-    await waitFor(() => expect(lastArchiveQuery().getAll('scope')).toEqual(['team']));
+    fireEvent.click(screen.getByRole('button', { name: 'Команда' }));
 
-    pushLive(liveMessage('ChatAll', 'live-1', 'общий чат'));
-    pushLive(liveMessage('ChatTeam', 'live-2', 'командный чат'));
+    pushLive('ChatAll', 101, 'общий чат');
+    pushLive('ChatTeam', 102, 'командный чат');
 
     expect(screen.queryByText('общий чат')).not.toBeInTheDocument();
     expect(screen.getByText('командный чат')).toBeInTheDocument();
@@ -202,34 +223,31 @@ describe('ChatPanel — канал', () => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
 
-    pushLive(liveMessage('ChatAdmin', 'live-1', 'админский чат'));
-    pushLive(liveMessage('ChatSquad', 'live-2', 'чат отряда'));
+    pushLive('ChatAdmin', 101, 'админский чат');
+    pushLive('ChatSquad', 102, 'чат отряда');
 
     expect(screen.getByText('админский чат')).toBeInTheDocument();
     expect(screen.getByText('чат отряда')).toBeInTheDocument();
   });
 
-  it('drops the live lines of the previous channel when the channel changes', async () => {
+  it('keeps live lines across a channel switch and shows only the chosen channel', async () => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
-    pushLive(liveMessage('ChatAll', 'live-1', 'общий чат'));
+    pushLive('ChatAll', 101, 'общий чат');
     expect(screen.getByText('общий чат')).toBeInTheDocument();
 
-    stubArchive([]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Команда' }));
-
-    await screen.findByText(/в этом канале пока нет сообщений/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Команда' }));
     expect(screen.queryByText('общий чат')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Общий' }));
+    expect(screen.getByText('общий чат')).toBeInTheDocument();
   });
 
   it('does not repeat a live line the history already holds', async () => {
     render(<ChatPanel serverId="srv-1" />);
     await screen.findByText('первая реплика');
 
-    pushLive({
-      ...liveMessage('ChatTeam', 'live-old', 'вторая реплика'),
-      ts: '2026-07-01T10:02:00.000Z',
-    });
+    pushLive('ChatTeam', 3, 'вторая реплика', '2026-07-01T10:02:00.000Z');
 
     expect(screen.getAllByText('вторая реплика')).toHaveLength(1);
   });
@@ -240,12 +258,113 @@ describe('ChatPanel — канал', () => {
     render(<ChatPanel serverId="srv-1" />);
 
     expect(await screen.findByText('Не удалось загрузить историю чата')).toBeInTheDocument();
-    pushLive(liveMessage('ChatAll', 'live-1', 'пока историю не загрузить'));
+    pushLive('ChatAll', 101, 'пока историю не загрузить');
     expect(screen.getByText('пока историю не загрузить')).toBeInTheDocument();
 
     stubArchive();
     fireEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     expect(await screen.findByText('первая реплика')).toBeInTheDocument();
     expect(screen.queryByText('Не удалось загрузить историю чата')).not.toBeInTheDocument();
+  });
+
+  it('на узкой ленте открывает сообщение тапом и сообщает о живой строке', async () => {
+    const onSelect = vi.fn();
+    const onLive = vi.fn();
+    render(
+      <ChatPanel
+        serverId="srv-1"
+        variant="stream"
+        onSelectMessage={onSelect}
+        onLiveMessage={onLive}
+      />,
+    );
+    const row = await screen.findByRole('button', { name: /первая реплика/ });
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ message: 'первая реплика' }));
+    pushLive('ChatAll', 109, 'свежая строка');
+    expect(onLive).toHaveBeenCalledOnce();
+  });
+
+  it('hides the clock from the menu', async () => {
+    stubArchive([archiveItem(8, 'all', 'рестарт через пять минут', '2026-07-01T10:04:00.000Z')]);
+    render(<ChatPanel serverId="srv-1" />);
+    expect(await screen.findByText('рестарт через пять минут')).toBeInTheDocument();
+    const row = screen.getByRole('listitem');
+    expect(row.textContent ?? '').toMatch(/\d{2}:\d{2}:\d{2}/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Меню чата' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Показывать время' }));
+    expect(row.textContent ?? '').not.toMatch(/\d{2}:\d{2}:\d{2}/);
+  });
+
+  it('subscribes to the garnison-backend chat channel of this server', async () => {
+    render(<ChatPanel serverId="srv-1" />);
+    await screen.findByText('первая реплика');
+    expect(subscribedTarget).toEqual({ channel: 'chat', server_id: 'srv-1' });
+  });
+
+  it('ignores a non-chat event and a line from another server', async () => {
+    render(<ChatPanel serverId="srv-1" />);
+    await screen.findByText('первая реплика');
+    act(() => {
+      frameHandler?.({
+        type: 'event',
+        event: {
+          server_id: 'srv-1',
+          id: 200,
+          event_at: '2026-07-01T10:06:00.000Z',
+          event_type: 'PLAYER_DIED',
+          match_id: null,
+          payload: { data: {}, ctx: {} },
+        },
+      });
+      frameHandler?.({
+        type: 'event',
+        event: {
+          server_id: 'srv-other',
+          id: 201,
+          event_at: '2026-07-01T10:06:00.000Z',
+          event_type: 'CHAT_MESSAGE',
+          match_id: null,
+          payload: { data: { channel: 'all', name: 'X', message: 'чужой сервер' }, ctx: {} },
+        },
+      });
+    });
+    expect(screen.queryByText('чужой сервер')).not.toBeInTheDocument();
+    expect(screen.queryByText('PLAYER_DIED')).not.toBeInTheDocument();
+  });
+
+  it('does not append the same live event twice', async () => {
+    render(<ChatPanel serverId="srv-1" />);
+    await screen.findByText('первая реплика');
+    pushLive('ChatAll', 110, 'один раз');
+    pushLive('ChatAll', 110, 'один раз');
+    expect(screen.getAllByText('один раз')).toHaveLength(1);
+  });
+
+  it('re-reads GET /chat when the socket asks to resync this server', async () => {
+    render(<ChatPanel serverId="srv-1" />);
+    await screen.findByText('первая реплика');
+    expect(archiveCalls()).toHaveLength(1);
+    act(() => {
+      frameHandler?.({ type: 'resync_required', server_id: 'srv-other' });
+    });
+    expect(archiveCalls()).toHaveLength(1);
+    act(() => {
+      frameHandler?.({ type: 'resync_required', server_id: 'srv-1' });
+    });
+    await waitFor(() => expect(archiveCalls()).toHaveLength(2));
+  });
+
+  it('re-reads GET /chat when the tab becomes visible again', async () => {
+    render(<ChatPanel serverId="srv-1" />);
+    await screen.findByText('первая реплика');
+    expect(archiveCalls()).toHaveLength(1);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(archiveCalls()).toHaveLength(1);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(archiveCalls()).toHaveLength(2));
   });
 });

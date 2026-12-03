@@ -1,231 +1,203 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Button,
   Card,
   CardBody,
-  EmptyState,
   FieldRow,
   InlineBanner,
   PageContainer,
   PageHeader,
   Skeleton,
   Textarea,
-  TextInput,
 } from '@/components/ui';
-import { apiFetch, apiResult, nullOnHttpError } from '@/lib/api';
+import { ApiError } from '@/lib/api';
+import { applyForWhitelist, WHITELIST_MESSAGE_MAX } from '@/lib/data/whitelist';
+import { navigateDocument } from '@/lib/document-navigation';
+import { describeLoadError } from '@/lib/load-error';
+import { loadMe } from '@/lib/load-me';
+import { rememberReturnTo } from '@/lib/return-to';
+import type { Me } from '@/lib/session-model';
+import { usePolledResource } from '@/lib/use-polled-resource';
+import { type ApplyFailure, classifyApplyFailure } from './apply-model';
 
-type PortalState = 'loading' | 'open' | 'closed' | 'error';
+const STEAM_LOGIN_PATH = '/api/v1/auth/steam/login';
+const PAGE_PATH = '/public/whitelist';
+
+/** The session's player, `null` without a session (`401`/`403`); other failures throw. */
+async function loadPlayer(signal: AbortSignal): Promise<Me | null> {
+  try {
+    return await loadMe({ signal });
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) return null;
+    throw error;
+  }
+}
+
+function signInWithSteam(): void {
+  rememberReturnTo(PAGE_PATH);
+  navigateDocument(STEAM_LOGIN_PATH);
+}
 
 /**
- * Ссылка входа — обычный `<a>`: `/api/v1/auth/steam/login` начинает
- * OpenID-обмен и требует полной навигации документа.
- */
-const STEAM_LINK_CLASS =
-  'inline-flex h-8 items-center justify-center rounded-ctl bg-accent px-3 text-xs font-medium text-bg no-underline transition-colors duration-150 hover:brightness-110';
-
-/**
- * Public whitelist/VIP application portal. Reads the open/closed switch from `/api/v1/public/whitelist/settings` and, when open,
- * lets a Steam-signed-in player submit one pending application via `POST /api/v1/public/whitelist/applications`.
- * The SteamID64 comes from the Steam session (`/api/v1/me`), never typed in, so nobody can apply in someone else's name.
+ * `/public/whitelist` — a player's own whitelist application, `POST /whitelist`. The backend takes
+ * the player from the Steam session, so there is nothing to type but an optional message; the
+ * request is global (there is no public server list to pick from). Staff decide it in
+ * `/settings/whitelist`. garnison-backend keeps no open/closed switch and no contact field.
  */
 export default function PublicWhitelistPage() {
-  const [state, setState] = useState<PortalState>('loading');
-  /** The signed-in player's SteamID64; `null` when there is no Steam session. */
-  const [steamId64, setSteamId64] = useState<string | null>(null);
-  const [body, setBody] = useState('');
-  const [contact, setContact] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [submitted, setSubmitted] = useState(false);
-
-  const refresh = useCallback(async () => {
-    setState('loading');
-    try {
-      const data = await apiFetch<{ enabled?: unknown } | null>(
-        '/api/v1/public/whitelist/settings',
-      );
-      if (typeof data?.enabled !== 'boolean') {
-        setState('error');
-        return;
-      }
-      if (data.enabled) {
-        const me = await apiFetch<{ steam_id64: string | null } | null>('/api/v1/me').catch(
-          nullOnHttpError,
-        );
-        setSteamId64(me?.steam_id64 ?? null);
-      }
-      setState(data.enabled ? 'open' : 'closed');
-    } catch {
-      setState('error');
-    }
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError(null);
-    if (!body.trim()) {
-      setError('Опишите заявку.');
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const res = await apiResult<void>('/api/v1/public/whitelist/applications', {
-        method: 'POST',
-        json: {
-          body: body.trim(),
-          contact: contact.trim() || undefined,
-        },
-        discardBody: true,
-      });
-      if (res.ok) {
-        setSubmitted(true);
-        setBody('');
-        setContact('');
-        return;
-      }
-      const status = res.error.status;
-      if (status === 404) {
-        setState('closed');
-        return;
-      }
-      if (status === 401) {
-        setSteamId64(null);
-        setError('Сессия истекла — войдите через Steam ещё раз.');
-        return;
-      }
-      if (status === 409) {
-        setError(
-          'Заявка с этим SteamID64 уже на рассмотрении. Если вы её не подавали, войдите через Steam и отправьте заявку снова.',
-        );
-        return;
-      }
-      if (status === 403) {
-        setError('SteamID64 не совпадает с аккаунтом Steam, под которым вы вошли.');
-        return;
-      }
-      if (status === 429) {
-        setError('Слишком много заявок с этого адреса. Попробуйте позже.');
-        return;
-      }
-      if (status === 400) {
-        setError('Проверьте правильность заполнения полей.');
-        return;
-      }
-      setError(`Не удалось отправить заявку: ${res.error.codeOrStatus()}`);
-    } catch (err) {
-      setError(`Ошибка сети: ${(err as Error).message}`);
-    } finally {
-      setSubmitting(false);
-    }
-  }
+  const me = usePolledResource('public-whitelist:me', loadPlayer);
+  const [expired, setExpired] = useState(false);
 
   return (
     <PageContainer width="reading">
       <PageHeader
-        title="Заявка на whitelist / VIP"
-        subtitle="Оставьте заявку на добавление в whitelist. Заявку рассмотрят администраторы."
+        title="Заявка в whitelist"
+        subtitle="Whitelist даёт доступ на серверы, где он включён. Заявку рассматривают администраторы."
       />
-
-      {state === 'loading' ? <Skeleton variant="card" label="Проверяем, открыт ли приём" /> : null}
-
-      {state === 'error' ? (
+      {me.loading ? (
+        <Skeleton variant="card" label="Проверяем вход через Steam" />
+      ) : me.data === undefined ? (
         <InlineBanner
           tone="crit"
-          title="Не удалось загрузить портал заявок."
-          description="Попробуйте позже."
+          title="Не удалось проверить вход."
+          description={describeLoadError(me.error)}
           action={
-            <Button size="sm" onClick={() => void refresh()}>
+            <Button size="sm" onClick={() => void me.refresh()}>
               Повторить
             </Button>
           }
         />
-      ) : null}
-
-      {state === 'closed' ? (
-        <Card padding="none">
-          <EmptyState
-            title="Приём заявок сейчас закрыт."
-            description="Администрация закрыла набор. Загляните позже — форма появится здесь сама."
-          />
-        </Card>
-      ) : null}
-
-      {state === 'open' && submitted ? (
-        <InlineBanner
-          tone="good"
-          title="Заявка отправлена."
-          description="Спасибо! Мы свяжемся с вами после рассмотрения."
+      ) : me.data === null ? (
+        <SignInCard expired={expired} />
+      ) : (
+        <ApplyForm
+          player={me.data}
+          onSignedOut={() => {
+            setExpired(true);
+            me.setData(null);
+          }}
         />
-      ) : null}
-
-      {state === 'open' && !submitted && steamId64 === null ? (
-        <Card padding="none">
-          <CardBody>
-            <div className="space-y-3">
-              {error ? <InlineBanner tone="crit" title={error} /> : null}
-              <p className="text-sm">
-                Заявку можно подать только от своего Steam-аккаунта: войдите через Steam, чтобы
-                подтвердить SteamID64. После входа вернитесь на эту страницу.
-              </p>
-              <a href="/api/v1/auth/steam/login" className={STEAM_LINK_CLASS}>
-                Войти через Steam
-              </a>
-            </div>
-          </CardBody>
-        </Card>
-      ) : null}
-
-      {state === 'open' && !submitted && steamId64 !== null ? (
-        <Card padding="none">
-          <CardBody>
-            <form onSubmit={submit} className="space-y-4">
-              {error ? <InlineBanner tone="crit" title={error} /> : null}
-
-              <FieldRow label="SteamID64 (из входа через Steam)">
-                <TextInput value={steamId64} readOnly className="font-mono" />
-              </FieldRow>
-
-              <FieldRow label="Сообщение" required>
-                <Textarea
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  rows={5}
-                  maxLength={2000}
-                  placeholder="Расскажите о себе: сколько играете, за что хотите whitelist…"
-                />
-              </FieldRow>
-
-              <FieldRow label="Контакт (необязательно)">
-                <TextInput
-                  value={contact}
-                  onChange={(e) => setContact(e.target.value)}
-                  maxLength={128}
-                  placeholder="Discord, Steam-профиль…"
-                />
-              </FieldRow>
-
-              <p className="text-xs text-ink-3">
-                После входа через Steam заявка будет подтверждённой: подать её от вашего имени никто
-                не сможет. Войдя, вернитесь на эту страницу.{' '}
-                {/* A plain <a>: the login is a full-page redirect to Steam, not a client route. */}
-                <a href="/api/v1/auth/steam/login" className="text-accent-ink underline">
-                  Войти через Steam
-                </a>
-              </p>
-
-              <Button type="submit" variant="primary" loading={submitting}>
-                Отправить заявку
-              </Button>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
+      )}
     </PageContainer>
+  );
+}
+
+function SignInCard({ expired }: { expired: boolean }) {
+  return (
+    <Card padding="none">
+      <CardBody>
+        <div className="space-y-3">
+          {expired ? <InlineBanner tone="warn" title="Сессия истекла — войдите ещё раз." /> : null}
+          <p className="text-sm">
+            Заявку подают от своего Steam-аккаунта: войдите через Steam, и панель сама узнает ваш
+            SteamID. Подать заявку от чужого имени нельзя.
+          </p>
+          <Button variant="primary" onClick={signInWithSteam}>
+            Войти через Steam
+          </Button>
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+type FormStatus =
+  | { readonly kind: 'editing'; readonly failure: ApplyFailure | null }
+  | { readonly kind: 'submitting' }
+  | { readonly kind: 'sent' };
+
+function ApplyForm({ player, onSignedOut }: { player: Me; onSignedOut: () => void }) {
+  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState<FormStatus>({ kind: 'editing', failure: null });
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setStatus({ kind: 'submitting' });
+    try {
+      await applyForWhitelist({ message: message.trim() || null });
+      setStatus({ kind: 'sent' });
+    } catch (thrown) {
+      const failure = classifyApplyFailure(thrown);
+      if (failure.kind === 'signed-out') {
+        onSignedOut();
+        return;
+      }
+      setStatus({ kind: 'editing', failure });
+    }
+  }
+
+  if (status.kind === 'sent') {
+    return (
+      <InlineBanner
+        tone="good"
+        title="Заявка отправлена."
+        description="Администраторы рассмотрят её в панели. Когда заявку одобрят, whitelist заработает на серверах сам — повторно подавать не нужно."
+      />
+    );
+  }
+  const failure = status.kind === 'editing' ? status.failure : null;
+  if (failure?.kind === 'settled') {
+    return (
+      <InlineBanner
+        tone="info"
+        title={
+          failure.code === 'already_whitelisted'
+            ? 'Вы уже в whitelist.'
+            : 'Ваша заявка уже ждёт решения.'
+        }
+        description={
+          failure.code === 'already_whitelisted'
+            ? 'Новая заявка не нужна.'
+            : 'Новую заявку можно подать, когда по этой примут решение.'
+        }
+      />
+    );
+  }
+  const submitting = status.kind === 'submitting';
+
+  return (
+    <Card padding="none">
+      <CardBody>
+        <form onSubmit={submit} className="space-y-4">
+          {failure?.kind === 'rate-limited' ? (
+            <InlineBanner
+              tone="warn"
+              title="Слишком много попыток."
+              description="Заявку можно отправлять не чаще 5 раз в час. Попробуйте позже — текст сообщения сохранён."
+            />
+          ) : failure?.kind === 'error' ? (
+            <InlineBanner tone="crit" title={failure.message} />
+          ) : null}
+          <p className="text-sm">
+            Вы вошли как <span className="font-medium">{player.canonical_name}</span>
+            {player.steam_id64 ? (
+              <>
+                {' '}
+                (SteamID <span className="font-mono">{player.steam_id64}</span>)
+              </>
+            ) : null}
+            . Заявка общая — на все серверы.
+          </p>
+          <FieldRow
+            label="Сообщение (необязательно)"
+            hint={`${message.length}/${WHITELIST_MESSAGE_MAX}`}
+          >
+            <Textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              rows={5}
+              maxLength={WHITELIST_MESSAGE_MAX}
+              disabled={submitting}
+              placeholder="Расскажите о себе: сколько играете, в каком клане, кто может поручиться…"
+            />
+          </FieldRow>
+          <Button type="submit" variant="primary" loading={submitting}>
+            Отправить заявку
+          </Button>
+        </form>
+      </CardBody>
+    </Card>
   );
 }

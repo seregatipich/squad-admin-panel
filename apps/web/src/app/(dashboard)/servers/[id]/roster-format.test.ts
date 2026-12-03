@@ -13,6 +13,7 @@ import {
   type RosterSquadMeta,
   sortRoster,
   squadLabel,
+  stateToRoster,
   teamLabel,
 } from './roster-format';
 
@@ -77,6 +78,12 @@ describe('kitLabel', () => {
     expect(kitLabel('USA_Rifleman_01')).toBe('Rifleman');
     expect(kitLabel('CAF_SL_01')).toBe('SL');
     expect(kitLabel('INS_Raider_02')).toBe('Raider');
+  });
+
+  it('renders every squad-leader role id as SL, including the spaced game name', () => {
+    expect(kitLabel('USA_SquadLeader_01')).toBe('SL');
+    expect(kitLabel('US_Squad_Leader_01')).toBe('SL');
+    expect(kitLabel('Squad Leader')).toBe('SL');
   });
 
   it('keeps a role without a variant or without a faction readable', () => {
@@ -423,5 +430,42 @@ describe('crownTooltipLines', () => {
 
   it('formats wall-clock time as HH:MM by default', () => {
     expect(formatClock('2026-09-27T21:04:00.000Z')).toMatch(/^\d{2}:\d{2}$/);
+  });
+});
+
+describe('stateToRoster names and self row', () => {
+  const row = (over: object) => ({
+    player_id: 5,
+    steam_id: null,
+    eos_id: null,
+    name: null,
+    team_id: null,
+    squad_id: null,
+    is_squad_leader: false,
+    kit: null,
+    ...over,
+  });
+  const state = (rows: object[]) =>
+    ({ players: rows, teams: [], squads: [] }) as unknown as Parameters<typeof stateToRoster>[0];
+
+  it('falls back to the labelled Steam or EOS ID when the nickname is not known yet', () => {
+    const roster = stateToRoster(
+      state([
+        row({ steam_id: '76561198174742861' }),
+        row({ player_id: 6, eos_id: '00022c739dd6' }),
+        row({ player_id: 7 }),
+      ]),
+    );
+    expect(roster.players.map((p) => p.name)).toEqual([
+      'Steam 76561198174742861',
+      'EOS 00022c739dd6',
+      '—',
+    ]);
+  });
+
+  it('marks only the operator own row', () => {
+    const roster = stateToRoster(state([row({}), row({ player_id: 6 })]), '5');
+    expect(roster.players.map((p) => p.is_self ?? false)).toEqual([true, false]);
+    expect(stateToRoster(state([row({})])).players[0]?.is_self).toBeUndefined();
   });
 });

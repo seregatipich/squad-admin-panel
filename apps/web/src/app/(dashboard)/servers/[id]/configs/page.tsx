@@ -11,12 +11,21 @@ import {
   PageContainer,
   SegmentedControl,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiSend } from '@/lib/api';
+import { ApiError, apiSend } from '@/lib/api';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { BlameView } from './ConfigBlameView';
 import { EditorView } from './ConfigEditorView';
 import { HistoryView } from './ConfigHistoryView';
 import { ConfigsUnavailableNotice } from './ConfigsUnavailableNotice';
+import {
+  CONFIG_CONFLICT,
+  FILE_NOT_FOUND,
+  fetchConfigFile,
+  RESET_DEFAULT_FILES,
+  resetConfig,
+  restoreConfig,
+  writeConfig,
+} from './config-api';
 import {
   type Confirmation,
   confirmationText,
@@ -28,27 +37,26 @@ import {
   gameWrittenBlockedReason,
   PANEL_MANAGED_FILE,
   PLAIN_FORMAT,
-  RESET_EXCLUDED_FILES,
   TABS,
   type Tab,
   UNSAVED_EDITS_WARNING,
   type WriteResult,
   writeBlockedReason,
 } from './config-model';
-import { type DriftItem, DriftPanel } from './DriftPanel';
+import { DriftPanel } from './DriftPanel';
 import { BEHAVIOR_BADGE, FileList } from './FileList';
 import { ManagedFileBanners } from './ManagedFileBanners';
 import { managedSegmentLineRange } from './managed-segment';
-import { NoSnapshotNotice, SnapshotBanner } from './SnapshotNotice';
 import { useConfigDrift } from './useConfigDrift';
 import { useConfigFiles } from './useConfigFiles';
 import { useConfigHistory } from './useConfigHistory';
 import { useExternalChangeWatch } from './useExternalChangeWatch';
 import { useManagedSegmentGuard } from './useManagedSegmentGuard';
 
-/** Drift markers of a read-only server: there is no disk to drift from. */
-const NO_DRIFT: DriftItem[] = [];
-
+/** Ширина, на которой список файлов и редактор стоят друг под другом (ниже `lg`). */
+const STACKED_LAYOUT = '(max-width: 1023px)';
+/** Действия пользователя, после которых автодокрутка к редактору прекращается. */
+const USER_SCROLL_EVENTS = ['wheel', 'touchstart', 'keydown'] as const;
 export default function ConfigsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [selected, setSelected] = useState<string | null>(null);
@@ -77,7 +85,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   // A config file opens read-only: these files run a live game server. Editing is armed
   // explicitly, per file, and disarms again on save or discard.
   const [editing, setEditing] = useState(false);
-  const [commitMessage, setCommitMessage] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -170,14 +177,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   const [restarting, setRestarting] = useState(false);
   const [resetting, setResetting] = useState(false);
 
-  const { files, source, unavailable, refreshFiles } = useConfigFiles(id, setErr);
-  // An external server's files are a read-only copy pushed by its game host (issue #212): no
-  // edit, restore, reset, restart or drift action is offered, and the API refuses them anyway.
-  const readOnly = source.readOnly;
-  const readOnlyRef = useRef(readOnly);
-  useEffect(() => {
-    readOnlyRef.current = readOnly;
-  }, [readOnly]);
+  const { files, unavailable, refreshFiles } = useConfigFiles(id, setErr);
   const history = useConfigHistory(id, selected, tab, setErr);
   const { reset: resetHistory } = history;
 
@@ -215,11 +215,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         return;
       }
       adoptDiskVersion(change);
-      setMsg(
-        readOnlyRef.current
-          ? 'Файл обновлён: с игрового хоста пришла новая копия'
-          : 'Файл обновлён: на диске появилась новая версия',
-      );
+      setMsg('Файл обновлён: на диске появилась новая версия');
     },
     [adoptDiskVersion],
   );
@@ -240,7 +236,6 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         setServerSha(null);
         setFormat(PLAIN_FORMAT);
         setDirty(false);
-        setCommitMessage('');
         setFileStatus('loading');
       }
       setSelected(name);
@@ -255,9 +250,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       setSaveRejected(false);
       setMixedEolAcknowledged(false);
       try {
-        const j = await apiFetch<{ content: string; sha256: string | null }>(
-          `/api/v1/servers/${id}/configs/${name}`,
-        );
+        const j = await fetchConfigFile(id, name);
         // The operator may have clicked another file while this request was in flight; an
         // out-of-order response must not land under the wrong file's editor.
         if (selectedRef.current !== name) return;
@@ -267,18 +260,13 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         setFormat(loaded.format);
         setServerSha(j.sha256);
         setDirty(false);
-        setCommitMessage('');
         setMissing(false);
         setFileStatus('ready');
       } catch (e) {
         if (selectedRef.current !== name) return;
         // A file that is not on disk opens empty, and Save creates it. Only a 404 from a read
         // means that: any other failure (bridge down) must not pass for an absent file.
-        if (
-          e instanceof ApiError &&
-          e.status === 404 &&
-          e.jsonBody<{ error?: string }>()?.error === 'file_not_found'
-        ) {
+        if (e instanceof ApiError && e.status === 404 && e.errorCode() === FILE_NOT_FOUND) {
           setContent('');
           setServerContent('');
           setFormat(PLAIN_FORMAT);
@@ -343,9 +331,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
   async function surfaceDiskVersion(target: string) {
     setSaveRejected(true);
     try {
-      const j = await apiFetch<{ content: string; sha256: string | null }>(
-        `/api/v1/servers/${id}/configs/${target}`,
-      );
+      const j = await fetchConfigFile(id, target);
       if (selectedRef.current !== target) return;
       if (j.sha256 && j.sha256 !== serverShaRef.current) {
         setExternalChange({ sha: j.sha256, content: j.content });
@@ -370,16 +356,14 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     setMsg(null);
     setWarning(null);
     try {
-      const j = await apiFetch<WriteResult>(`/api/v1/servers/${id}/configs/${target}`, {
-        method: 'PUT',
-        // base_sha256 lets the API refuse the write with 409 if the file changed on disk since this
-        // content was loaded, so a concurrent edit or worker write is not silently clobbered.
-        json: {
-          content: encodeFile(savedContent, format),
-          message: commitMessage || undefined,
-          base_sha256: serverShaRef.current ?? undefined,
-        },
-      });
+      // base_sha256 lets the API refuse the write with 409 if the file changed on disk since this
+      // content was loaded, so a concurrent edit is not silently clobbered; null creates the file.
+      const j = await writeConfig(
+        id,
+        target,
+        encodeFile(savedContent, format),
+        serverShaRef.current,
+      );
       if (selectedRef.current !== target) return;
       // Text typed while the request was in flight is not part of what was
       // saved: it stays an unsaved edit instead of being marked as stored.
@@ -391,12 +375,11 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       setEditing(typedWhileSaving);
       setExternalChange(null);
       setSaveRejected(false);
-      setCommitMessage('');
       setMissing(false);
       reportWrite(j, 'Сохранено');
       void refreshFiles();
     } catch (e) {
-      if (e instanceof ApiError && e.jsonBody<{ error?: string }>()?.error === 'stale_base') {
+      if (e instanceof ApiError && e.errorCode() === CONFIG_CONFLICT) {
         if (selectedRef.current === target) await surfaceDiskVersion(target);
         return;
       }
@@ -421,10 +404,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     const target = selected;
     setRestoring(vid);
     try {
-      const result = await apiFetch<WriteResult>(
-        `/api/v1/servers/${id}/configs/${target}/restore/${vid}`,
-        { method: 'POST', json: {} },
-      );
+      const result = await restoreConfig(id, target, vid);
       // The operator may have opened another file while the request ran: the
       // restore still happened, but it must not reopen `target` over their view.
       if (selectedRef.current !== target) {
@@ -468,8 +448,40 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     void load(requestedFile);
   }, [files, requestedFile, load]);
 
+  // На телефоне и планшете редактор стоит под списком файлов: после выбора файла прокручиваем к
+  // нему, иначе тап выглядит так, будто ничего не произошло (ревью П5 W19).
+  const listTopRef = useRef<HTMLDivElement>(null);
+  const editorTopRef = useRef<HTMLDivElement>(null);
+  const scrollToEditorRef = useRef(false);
+  useEffect(() => {
+    if (!selected || !scrollToEditorRef.current) return;
+    scrollToEditorRef.current = false;
+    if (typeof window.matchMedia !== 'function') return;
+    if (!window.matchMedia(STACKED_LAYOUT).matches) return;
+    const target = editorTopRef.current;
+    if (!target) return;
+    const scroll = () => target.scrollIntoView?.({ block: 'start' });
+    scroll();
+    // Редактор дорастает до полной высоты уже после первого кадра (Monaco монтируется позже),
+    // и у низа страницы прокрутка не доходила до него: докручиваем при каждом росте блока
+    // редактора, пока пользователь сам не тронул страницу, но не дольше 2 с (Recheck П5 W19).
+    const container = target.parentElement;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(scroll);
+    observer.observe(container);
+    const stop = () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+      for (const name of USER_SCROLL_EVENTS) window.removeEventListener(name, stop);
+    };
+    const timer = window.setTimeout(stop, 2000);
+    for (const name of USER_SCROLL_EVENTS) window.addEventListener(name, stop, { passive: true });
+    return stop;
+  }, [selected]);
+
   const selectFile = useCallback(
     (name: string) => {
+      scrollToEditorRef.current = true;
       if (dirty) {
         setConfirmation({ kind: 'switch-file', name });
         return;
@@ -491,10 +503,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
     setMsg(null);
     setWarning(null);
     try {
-      const result = await apiFetch<WriteResult>(
-        `/api/v1/servers/${id}/configs/${name}/reset-default`,
-        { method: 'POST', json: {} },
-      );
+      const result = await resetConfig(id, name);
       await refreshDrift();
       if (selectedRef.current === name) await load(name);
       reportWrite(result, `${name}: сброшен к депо-дефолту`);
@@ -560,13 +569,12 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
 
   const selectedFile = files.find((f) => f.name === selected) ?? null;
   const isManagedAdmins = selected === 'Admins.cfg' && managedSegmentLineRange(content) !== null;
-  const showRestart = !readOnly && selectedFile?.behavior === 'requires_restart' && canRestart;
+  const showRestart = selectedFile?.behavior === 'requires_restart' && canRestart;
   // After a write whose live reload failed, a restart is the way to apply it, whatever the file.
   const offerRestartAfterWarning = canRestart && warning !== null;
   const showReset =
-    !readOnly &&
     selected !== null &&
-    !RESET_EXCLUDED_FILES.includes(selected) &&
+    RESET_DEFAULT_FILES.includes(selected) &&
     gameWrittenBlockedReason(selected) === null;
   const { handleEditorMount, segmentNotice } = useManagedSegmentGuard(content, isManagedAdmins);
   const editBlockedReason = selected ? writeBlockedReason(permissions, selected, 'edit') : null;
@@ -587,20 +595,8 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
       <PageContainer>
         <h2 className="text-[17px] font-semibold text-ink">Конфигурация сервера</h2>
         <Card as="section">
-          <ConfigsUnavailableNotice reason={unavailable} />
+          <ConfigsUnavailableNotice />
         </Card>
-      </PageContainer>
-    );
-  }
-
-  if (source.readOnly && source.snapshotAt === null) {
-    return (
-      <PageContainer>
-        <h2 className="text-[17px] font-semibold text-ink">Конфигурация сервера</h2>
-        {err ? (
-          <InlineBanner tone="crit" title="Запрос к серверу не прошёл" description={err} />
-        ) : null}
-        <NoSnapshotNotice serverId={id} />
       </PageContainer>
     );
   }
@@ -700,32 +696,32 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
         </div>
       ) : null}
 
-      {source.readOnly && source.snapshotAt ? (
-        <SnapshotBanner serverId={id} snapshotAt={source.snapshotAt} />
-      ) : null}
+      <DriftPanel
+        items={drift.driftItems}
+        diff={drift.driftDiff}
+        busy={drift.driftBusy !== null}
+        onOpenDiff={drift.openDriftDiff}
+        onCloseDiff={drift.closeDriftDiff}
+        onResolve={requestDriftResolution}
+        blockedReason={driftBlockedReason}
+      />
 
-      {readOnly ? null : (
-        <DriftPanel
-          items={drift.driftItems}
-          diff={drift.driftDiff}
-          busy={drift.driftBusy !== null}
-          onOpenDiff={drift.openDriftDiff}
-          onCloseDiff={drift.closeDriftDiff}
-          onResolve={requestDriftResolution}
-          blockedReason={driftBlockedReason}
-        />
-      )}
-
+      <div ref={listTopRef} className="scroll-mt-16" />
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
         <FileList
           files={files}
           selected={selected}
-          driftItems={readOnly ? NO_DRIFT : drift.driftItems}
+          driftItems={drift.driftItems}
           onSelect={selectFile}
-          readOnly={readOnly}
         />
 
-        <Card padding="none" as="section">
+        {/* Пока файл не выбран, на телефоне пустой карточки нет, а на desktop она не тянется
+            на высоту списка (§2.B). */}
+        <Card
+          padding="none"
+          as="section"
+          className={selected ? undefined : 'hidden lg:block lg:self-start'}
+        >
           {!selected ? (
             <EmptyState
               title="Файл не выбран"
@@ -733,6 +729,15 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
             />
           ) : (
             <>
+              <div ref={editorTopRef} className="scroll-mt-16 lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => listTopRef.current?.scrollIntoView?.({ block: 'start' })}
+                  className="flex min-h-10 w-full items-center gap-1 border-b border-line px-4 text-left text-xs text-accent"
+                >
+                  <span aria-hidden="true">←</span> К списку файлов
+                </button>
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-[13px] font-semibold text-ink">{selected}</span>
@@ -793,29 +798,19 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
 
               {tab === 'editor' && fileStatus === 'ready' ? (
                 <>
-                  {readOnly ? null : (
-                    <ManagedFileBanners
-                      serverId={id}
-                      selected={selected}
-                      isManagedAdmins={isManagedAdmins}
-                      segmentNotice={segmentNotice}
-                    />
-                  )}
+                  <ManagedFileBanners
+                    serverId={id}
+                    selected={selected}
+                    isManagedAdmins={isManagedAdmins}
+                    segmentNotice={segmentNotice}
+                  />
                   {missing ? (
                     <div data-testid="missing-file-notice" className="border-b border-line p-3">
-                      {readOnly ? (
-                        <InlineBanner
-                          tone="info"
-                          title="Файла нет в последней копии с игрового хоста"
-                          description="Хост не прислал этот файл: его нет в каталоге ServerConfig или он не читается. Прошлые копии остались на вкладке «История»."
-                        />
-                      ) : (
-                        <InlineBanner
-                          tone="info"
-                          title="Файла нет на диске"
-                          description="Редактор открыт пустым: сохранение создаст файл с этим содержимым."
-                        />
-                      )}
+                      <InlineBanner
+                        tone="info"
+                        title="Файла нет на диске"
+                        description="Редактор открыт пустым: сохранение создаст файл с этим содержимым."
+                      />
                     </div>
                   ) : null}
                   <EditorView
@@ -829,22 +824,20 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                       setContent(v);
                       setDirty(v !== serverContentRef.current);
                     }}
-                    commitMessage={commitMessage}
-                    setCommitMessage={setCommitMessage}
                     dirty={dirty}
                     saving={saving}
                     onSave={save}
                     onDiscard={discard}
                     editing={editing}
                     onStartEditing={() => setEditing(true)}
-                    locked={readOnly || selected === PANEL_MANAGED_FILE}
+                    locked={selected === PANEL_MANAGED_FILE}
                     editBlockedReason={editBlockedReason}
                     onMount={handleEditorMount}
                   />
                 </>
               ) : null}
 
-              {tab === 'history' && !readOnly && rollbackBlockedReason ? (
+              {tab === 'history' && rollbackBlockedReason ? (
                 <p className="border-b border-line px-4 py-2 text-xs text-ink-2">
                   Восстановление версий недоступно. {rollbackBlockedReason}
                 </p>
@@ -864,9 +857,7 @@ export default function ConfigsPage({ params }: { params: Promise<{ id: string }
                     setConfirmation({ kind: 'restore', versionId: vid, name: selected })
                   }
                   restoring={restoring}
-                  canRestore={
-                    !readOnly && selected !== PANEL_MANAGED_FILE && rollbackBlockedReason === null
-                  }
+                  canRestore={selected !== PANEL_MANAGED_FILE && rollbackBlockedReason === null}
                 />
               ) : null}
 

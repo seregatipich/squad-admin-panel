@@ -1,0 +1,187 @@
+'use client';
+
+import 'flag-icons/css/flag-icons.min.css';
+import type { ServerListResponse } from '@squad/shared-types';
+import { use } from 'react';
+import { RoleBadge } from '@/components/RoleBadge';
+import {
+  Button,
+  InlineBanner,
+  PageContainer,
+  PageHeader,
+  Skeleton,
+  StatusBadge,
+} from '@/components/ui';
+import type { Dossier, Page, PlayerIp } from '@/lib/data/dto';
+import type { ActionView } from '@/lib/data/moderation';
+import { playerDossierPath, playerIpsPath, playerLabel } from '@/lib/data/players';
+import { parsePlayerId } from '@/lib/ids';
+import { describeLoadError } from '@/lib/load-error';
+import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
+import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
+import { OnlineCard } from './OnlineCard';
+import { ProfileFeed } from './ProfileFeed';
+import { ProfileHeader } from './ProfileHeader';
+import { activeBanLine, fmtHours, fmtShortDate } from './profile-format';
+import { IdentityCard, NowPlayingCard } from './SideCards';
+import { CoplayCard, RolesCard } from './SideLists';
+
+/** Якорь ленты: ссылки `/players/:id#notes` из ленты заметок ведут к ней. */
+const NOTES_ANCHOR = 'notes';
+
+const BACK_TO_LIST = { backHref: '/players', backLabel: 'К списку игроков' } as const;
+
+/** Moderation journal rows the profile reads: the activity card and the active-ban line. */
+const ACTIONS_LIMIT = 50;
+
+/**
+ * Player profile (`/players/<players.id>`): one `GET /players/{id}/dossier` feeds the header,
+ * the in-game strip, roles and identification; the journal, chat, online and notes
+ * cards load their own routes. One feed in the wide main column (decisions, chat and notes together) and a 360px side column.
+ */
+export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) {
+  const { id: rawId } = use(params);
+  // The route segment arrives URL-decoded and every section builds API paths from it: anything
+  // but a positive `players.id` is refused before a single request.
+  const id = parsePlayerId(rawId);
+  const playerId = id === null ? '' : String(id);
+  const dossier = useApiResource<Dossier>(id === null ? null : playerDossierPath(id));
+  const { me, refresh: refreshMe } = useMe({ enabled: id !== null });
+  const canViewIps = hasPermission(me, 'player:view_ips');
+  const ips = useApiResource<PlayerIp[]>(id !== null && canViewIps ? playerIpsPath(id) : null);
+  const servers = useCachedResource<ServerListResponse>(id === null ? null : '/api/v1/servers');
+  const actions = useApiResource<Page<ActionView>>(
+    id === null ? null : `/api/v1/players/${id}/moderation-actions?limit=${ACTIONS_LIMIT}`,
+  );
+
+  const err = dossier.error ? describeLoadError(dossier.error) : null;
+  const load = () => {
+    void dossier.refresh();
+    void refreshMe();
+  };
+
+  if (id === null) {
+    return (
+      <PageContainer width="wide">
+        <PageHeader {...BACK_TO_LIST} title="Карточка игрока" />
+        <InlineBanner
+          tone="crit"
+          title="Некорректный идентификатор игрока"
+          description="Ссылка повреждена: откройте игрока из списка."
+        />
+      </PageContainer>
+    );
+  }
+
+  if (err) {
+    return (
+      <PageContainer width="wide">
+        <PageHeader {...BACK_TO_LIST} title="Карточка игрока" />
+        <InlineBanner
+          tone="crit"
+          title="Не удалось загрузить карточку игрока"
+          description={err}
+          action={
+            <Button size="sm" onClick={load}>
+              Повторить
+            </Button>
+          }
+        />
+      </PageContainer>
+    );
+  }
+
+  if (!dossier.data) {
+    return (
+      <PageContainer width="wide">
+        <PageHeader {...BACK_TO_LIST} title="Карточка игрока" />
+        <Skeleton variant="card" count={3} label="Загрузка карточки игрока" />
+      </PageContainer>
+    );
+  }
+
+  const { profile, steam, combat, presence, live, roles, bans: profileBans } = dossier.data;
+  const name = playerLabel(profile);
+  const serverNames = new Map(
+    (servers.data?.items ?? []).map((server) => [server.id, server.display_name] as const),
+  );
+  const serverName = (serverId: string) => serverNames.get(serverId) ?? null;
+  const activeBanIds = new Set((profileBans ?? []).map((ban) => ban.id));
+  const liveEntry = live[0] ?? null;
+  const actionRows = actions.data?.items;
+  const roleNames = roles?.map((role) => role.role) ?? [];
+
+  return (
+    <PageContainer width="wide">
+      <ProfileHeader
+        back={{ href: BACK_TO_LIST.backHref, label: BACK_TO_LIST.backLabel }}
+        playerId={playerId}
+        name={name}
+        steamId64={profile.steam_id}
+        onlineServerId={profile.online_servers[0] ?? null}
+        avatarUrl={steam?.avatar_url ?? null}
+        stats={{
+          firstSeenLabel: fmtShortDate(profile.first_seen_at),
+          matches: combat.matches,
+          serverHoursLabel: fmtHours(presence.play_minutes * 60),
+          kd: combat.kd,
+        }}
+        banLine={activeBanLine(profileBans)}
+        permissions={me?.permissions ?? []}
+        canBanNick={canBanNick(me)}
+        canUnban={hasPermission(me, 'mod:unban')}
+        selfPlayerId={me?.player_id ?? null}
+        canMessage={
+          (me?.squad_permissions?.includes('chat') ?? false) && hasPermission(me, 'server:message')
+        }
+        onModerationChanged={() => {
+          void actions.refresh();
+          void dossier.refresh();
+        }}
+        badges={
+          roleNames.length > 0 || liveEntry ? (
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {roleNames.map((role) => (
+                <RoleBadge key={role} name={role} color="neutral" />
+              ))}
+              {liveEntry ? <StatusBadge state="good" size="sm" pulse label="в игре" /> : null}
+            </span>
+          ) : null
+        }
+      />
+      {/* §2.C: «Сейчас в игре» — одной строкой сразу под шапкой, на любой ширине. */}
+      <NowPlayingCard
+        live={liveEntry}
+        serverName={liveEntry ? serverName(liveEntry.server_id) : null}
+        steamId64={profile.steam_id}
+        name={name}
+      />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {/* `#notes` из ленты заметок ведёт сюда: заметки теперь часть общей ленты. */}
+        <div id={NOTES_ANCHOR} className="min-w-0 scroll-mt-[calc(var(--chrome-h,48px)+1rem)]">
+          <ProfileFeed
+            playerId={playerId}
+            actions={actionRows}
+            actionsError={actions.errorMessage}
+            activeBanIds={activeBanIds}
+            serverNames={serverNames}
+            canViewEvents={hasPermission(me, 'events:view')}
+          />
+        </div>
+        <aside className="min-w-0 space-y-4">
+          <IdentityCard
+            steamId64={profile.steam_id}
+            eosId={profile.eos_id}
+            currentName={name}
+            steam={steam}
+            names={profile.names}
+            ips={ips.data ?? null}
+          />
+          <RolesCard roles={roles} />
+          <CoplayCard playerId={playerId} />
+          <OnlineCard playerId={playerId} />
+        </aside>
+      </div>
+    </PageContainer>
+  );
+}

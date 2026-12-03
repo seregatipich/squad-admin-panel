@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { PageHeaderSubtitle } from './PageHeaderSubtitle';
 
 type Breadcrumb = {
   label: string;
@@ -15,19 +16,25 @@ type BackLink =
   | { backHref: string; backLabel: string }
   | { backHref?: undefined; backLabel?: undefined };
 
-export type PageHeaderProps = BackLink & {
-  title: ReactNode;
-  subtitle?: ReactNode;
-  breadcrumbs?: Breadcrumb[];
-  /** Доступное имя ориентира с крошками; без него landmark безымянен. */
-  breadcrumbsLabel?: string;
-  /** Индикатор живости или бейдж состояния — справа от заголовка. */
-  status?: ReactNode;
-  /** Действия страницы — правый край ряда с заголовком. */
-  actions?: ReactNode;
-  /** Мелкие метаданные под заголовком: идентификатор, аптайм и подобное. */
-  meta?: ReactNode;
-};
+type PageHeaderTitle =
+  | { title: ReactNode; hideTitle?: false }
+  | { title?: ReactNode; hideTitle: true };
+
+export type PageHeaderProps = BackLink &
+  PageHeaderTitle & {
+    subtitle?: ReactNode;
+    /** Пояснение к подзаголовку: подзаголовок остаётся в одну строку, это — под ⓘ (§1.2). */
+    subtitleDetails?: ReactNode;
+    breadcrumbs?: Breadcrumb[];
+    /** Доступное имя ориентира с крошками; без него landmark безымянен. */
+    breadcrumbsLabel?: string;
+    /** Индикатор живости или бейдж состояния — справа от заголовка. */
+    status?: ReactNode;
+    /** Действия страницы — правый край ряда с заголовком. */
+    actions?: ReactNode;
+    /** Мелкие метаданные под заголовком: идентификатор, аптайм и подобное. */
+    meta?: ReactNode;
+  };
 
 /**
  * Шапка страницы: крошки, заголовок, состояние, действия и метаданные.
@@ -37,7 +44,9 @@ export type PageHeaderProps = BackLink & {
  */
 export function PageHeader({
   title,
+  hideTitle,
   subtitle,
+  subtitleDetails,
   backHref,
   backLabel,
   breadcrumbs,
@@ -46,6 +55,10 @@ export function PageHeader({
   actions,
   meta,
 }: PageHeaderProps) {
+  const showTitle = !hideTitle && title !== undefined && title !== null && title !== '';
+  const hasLead =
+    showTitle || Boolean(backHref) || Boolean(status) || Boolean(subtitle) || Boolean(meta);
+
   return (
     <header className="space-y-2">
       {breadcrumbs && breadcrumbs.length > 0 && (
@@ -78,33 +91,47 @@ export function PageHeader({
         </nav>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {backHref && (
-              <Link
-                href={backHref}
-                aria-label={backLabel}
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-ctl text-ink-2 no-underline transition-colors hover:bg-raised hover:text-ink"
-              >
-                <span aria-hidden>←</span>
-              </Link>
+      <div
+        className={
+          hasLead
+            ? 'flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4'
+            : 'flex flex-wrap items-center justify-end gap-2'
+        }
+      >
+        {hasLead ? (
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {backHref && (
+                <Link
+                  href={backHref}
+                  aria-label={backLabel}
+                  className="grid h-7 w-7 shrink-0 place-items-center rounded-ctl text-ink-2 no-underline transition-colors hover:bg-raised hover:text-ink pointer-coarse:size-10"
+                >
+                  <span aria-hidden>←</span>
+                </Link>
+              )}
+              {showTitle ? (
+                <h1 className="min-w-0 break-words text-[18px] font-medium tracking-[-0.01em] text-ink">
+                  {title}
+                </h1>
+              ) : null}
+              {status}
+            </div>
+            {subtitle && subtitleDetails ? (
+              <PageHeaderSubtitle subtitle={subtitle} details={subtitleDetails} />
+            ) : subtitle ? (
+              <p className="text-xs text-ink-3">{subtitle}</p>
+            ) : null}
+            {meta && (
+              <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-3">{meta}</div>
             )}
-            <h1 className="min-w-0 break-words text-[18px] font-medium tracking-[-0.01em] text-ink">
-              {title}
-            </h1>
-            {status}
           </div>
-          {subtitle && <p className="text-xs text-ink-3">{subtitle}</p>}
-          {meta && (
-            <div className="flex flex-wrap items-center gap-2 text-2xs text-ink-3">{meta}</div>
-          )}
-        </div>
-        {actions && (
+        ) : null}
+        {actions ? (
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
             {actions}
           </div>
-        )}
+        ) : null}
       </div>
     </header>
   );

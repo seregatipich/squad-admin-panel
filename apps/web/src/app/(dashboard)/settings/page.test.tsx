@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import SettingsIndexPage from './page';
@@ -12,6 +12,10 @@ const ALL_PERMISSIONS = [
   'player:view_ips',
   'whitelist:view',
   'integration:manage',
+  'matches:read',
+  'roles:read',
+  'bans:rules_manage',
+  'alts:read',
 ];
 
 function stubMe(permissions: string[]) {
@@ -32,7 +36,11 @@ describe('SettingsIndexPage', () => {
     stubMe(ALL_PERMISSIONS);
     render(<SettingsIndexPage />);
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Панель' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Настройки' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Панель, модерация, игра, автоматика и интеграции.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Панель' })).toBeInTheDocument();
     for (const column of ['Модерация', 'Игра', 'Автоматика']) {
       expect(screen.getByRole('heading', { level: 2, name: column })).toBeInTheDocument();
     }
@@ -50,9 +58,9 @@ describe('SettingsIndexPage', () => {
       'href',
       '/settings/groups',
     );
-    expect(screen.getByRole('link', { name: /Discord/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /GeoIP/ })).toHaveAttribute(
       'href',
-      '/settings/integrations/discord',
+      '/settings/integrations/geoip',
     );
   });
 
@@ -60,9 +68,8 @@ describe('SettingsIndexPage', () => {
     stubMe([]);
     render(<SettingsIndexPage />);
 
-    // Аккаунт и API-токены ничем не закрыты, «Бэкапы» требуют host:manage.
+    // Аккаунт и API-токены ничем не закрыты.
     await screen.findByRole('link', { name: /Аккаунт/ });
-    expect(screen.queryByRole('link', { name: /Бэкапы/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Группы/ })).not.toBeInTheDocument();
   });
 
@@ -74,5 +81,24 @@ describe('SettingsIndexPage', () => {
     // «Игра» держит только страницы без гейта, а вот «Модерация» без прав
     // теряет не все пункты — проверяем колонку, гейт которой снимает всё.
     expect(screen.queryByRole('link', { name: /GeoIP/ })).not.toBeInTheDocument();
+  });
+
+  it('filters pages by name and hint, and «/» focuses the search', async () => {
+    stubMe(ALL_PERMISSIONS);
+    render(<SettingsIndexPage />);
+    await screen.findByRole('link', { name: /Аккаунт/ });
+
+    const search = screen.getByRole('searchbox', { name: 'Найти настройку' });
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(search).toHaveFocus();
+
+    fireEvent.change(search, { target: { value: 'geoip' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(await screen.findByRole('link', { name: /GeoIP/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Аккаунт/ })).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'нет такой настройки' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(await screen.findByText('Ничего не нашлось')).toBeInTheDocument();
   });
 });

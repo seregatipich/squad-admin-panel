@@ -1,4 +1,6 @@
 'use client';
+import { useState } from 'react';
+import { BannedNameRuleModal } from '@/components/BannedNameRuleModal';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import {
   BanIcon,
@@ -10,10 +12,12 @@ import {
   WarningIcon,
 } from '@/components/ui';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
+import { SELF_ACTION_HINT } from './quick-abilities';
 import type { RosterPlayer } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
 
-const ACTION_BUTTON = 'h-11 justify-start gap-2.5 px-3 text-sm';
+const ACTION_BUTTON =
+  'h-auto min-h-11 min-w-0 justify-start gap-2.5 whitespace-normal! px-3 py-2 text-left text-sm';
 
 /** Действия модерации — крупными кнопками сразу под шапкой. */
 export function PlayerActions({
@@ -53,7 +57,7 @@ export function PlayerActions({
   if (!target || !hasActions) return <NoActionsBanner hasTarget={target !== null} />;
 
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-2 min-[480px]:grid-cols-2">
       <ModerationButtons
         player={player}
         target={target}
@@ -113,12 +117,20 @@ function ModerationButtons({
   onQuickAction: (request: QuickRequest) => void;
   onMessage: (player: RosterPlayer) => void;
 }) {
+  // Бан ника — правило `POST /banned-names` (точное совпадение), а не бан игрока: в
+  // `POST /moderation/bulk` банов по нику нет.
+  const [nickBanOpen, setNickBanOpen] = useState(false);
+  // Kick, warn, ban and a nick ban are not offered against the operator's own row (as in the roster
+  // menu); a message to yourself stays available.
+  const selfProps =
+    player.is_self === true ? ({ disabled: true, title: SELF_ACTION_HINT } as const) : {};
   return (
     <>
       {abilities.warn ? (
         <Button
           fullWidth
           className={ACTION_BUTTON}
+          {...selfProps}
           onClick={() => onQuickAction({ action: 'warn', target })}
         >
           <WarningIcon className="size-4 shrink-0" />
@@ -129,6 +141,7 @@ function ModerationButtons({
         <Button
           fullWidth
           className={ACTION_BUTTON}
+          {...selfProps}
           onClick={() => onQuickAction({ action: 'kick', target })}
         >
           <LogoutIcon className="size-4 shrink-0" />
@@ -146,6 +159,7 @@ function ModerationButtons({
           variant="destructive"
           fullWidth
           className={ACTION_BUTTON}
+          {...selfProps}
           onClick={() => onQuickAction({ action: 'ban', target })}
         >
           <BanIcon className="size-4 shrink-0" />
@@ -157,11 +171,20 @@ function ModerationButtons({
           variant="destructive"
           fullWidth
           className={ACTION_BUTTON}
-          onClick={() => onQuickAction({ action: 'ban', target, banSubject: 'nick' })}
+          {...selfProps}
+          onClick={() => setNickBanOpen(true)}
         >
           <BanIcon className="size-4 shrink-0" />
           Забанить по нику
         </Button>
+      ) : null}
+      {canBanNick ? (
+        <BannedNameRuleModal
+          open={nickBanOpen}
+          initial={{ pattern: player.name, match_type: 'exact' }}
+          onClose={() => setNickBanOpen(false)}
+          onSaved={() => setNickBanOpen(false)}
+        />
       ) : null}
     </>
   );

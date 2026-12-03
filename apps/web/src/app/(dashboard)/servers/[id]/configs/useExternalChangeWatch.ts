@@ -1,6 +1,7 @@
 'use client';
 import { type RefObject, useEffect } from 'react';
-import { API_TIMEOUT_MS, apiFetch } from '@/lib/api';
+import { API_TIMEOUT_MS } from '@/lib/api';
+import { fetchConfigFile } from './config-api';
 import { isHardFailure, POLL_MS } from './config-model';
 
 /**
@@ -37,10 +38,10 @@ export function useExternalChangeWatch(
       if (!target || document.visibilityState !== 'visible') return;
       inFlight = true;
       try {
-        const j = await apiFetch<{ content: string; sha256: string | null }>(
-          `/api/v1/servers/${serverId}/configs/${target}`,
-          { signal: lifetime.signal, timeoutMs: API_TIMEOUT_MS },
-        );
+        const j = await fetchConfigFile(serverId, target, {
+          signal: lifetime.signal,
+          timeoutMs: API_TIMEOUT_MS,
+        });
         if (selectedRef.current !== target) return;
         if (j.sha256 && serverShaRef.current && j.sha256 !== serverShaRef.current) {
           onExternalChange({ sha: j.sha256, content: j.content });

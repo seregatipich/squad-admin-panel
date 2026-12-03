@@ -10,6 +10,7 @@ vi.mock('@/lib/api', () => ({
   apiFetch: vi.fn(() => Promise.resolve({ items: [] })),
 }));
 
+import { apiFetch } from '@/lib/api';
 import { PALETTE_OPEN_EVENT } from '@/lib/commandPalette';
 import { CommandPalette } from './CommandPalette';
 
@@ -43,6 +44,7 @@ describe('CommandPalette', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Командная панель' });
     expect(dialog).toBeInTheDocument();
+    expect(dialog.className).toContain('max-sm:h-dvh');
 
     const field = screen.getByRole('combobox', { name: 'Командная панель: поиск' });
     await waitFor(() => expect(field).toHaveFocus());
@@ -95,6 +97,39 @@ describe('CommandPalette', () => {
     await open();
     fireEvent.click(screen.getByRole('dialog'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('searches players on GET /players?q= (there is no /players/search) and lists the hits', async () => {
+    vi.mocked(apiFetch).mockImplementation(((path: string) =>
+      Promise.resolve(
+        path.startsWith('/api/v1/players?')
+          ? {
+              items: [
+                {
+                  id: 42,
+                  steam_id: '76561198000000042',
+                  eos_id: null,
+                  last_name: 'Bobby',
+                  steam_eos_conflict: false,
+                  first_seen_at: '2026-01-01T00:00:00Z',
+                  last_seen_at: '2026-01-02T00:00:00Z',
+                },
+              ],
+              next_cursor: null,
+            }
+          : { items: [] },
+      )) as typeof apiFetch);
+    renderPalette();
+    await open();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Командная панель: поиск' }), {
+      target: { value: 'Bobby' },
+    });
+
+    expect(await screen.findByText('Bobby')).toBeInTheDocument();
+    const paths = vi.mocked(apiFetch).mock.calls.map(([path]) => String(path));
+    expect(paths).toContain('/api/v1/players?q=Bobby&limit=8');
+    expect(paths.some((path) => path.includes('/players/search'))).toBe(false);
   });
 
   it('reports an empty search instead of showing a blank list', async () => {

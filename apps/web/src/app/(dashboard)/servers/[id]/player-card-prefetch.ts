@@ -1,3 +1,5 @@
+import { playerActiveBansPath } from '@/lib/data/bans';
+import { presenceDailyPath } from '@/lib/presence-daily';
 import { cachedApiGet } from '@/lib/read-cache';
 
 /*
@@ -7,11 +9,17 @@ import { cachedApiGet } from '@/lib/read-cache';
  */
 
 export const PRESENCE_DEFAULT_RANGE = '30';
-export const presenceDailyPath = (playerId: string, range: string) =>
-  `/api/v1/players/${playerId}/presence/daily?range=${range}`;
+/** График карточки за `range` дней; путь стабилен в пределах московских суток. */
+export const presenceRangePath = (playerId: string, range: string) =>
+  presenceDailyPath(playerId, Number(range), Date.now());
+/** `GET /players/{id}/chat` (last 24 h): one path for the card and the prefetch. */
+export const playerChatPath = (playerId: string) =>
+  `/api/v1/players/${encodeURIComponent(playerId)}/chat?limit=50`;
+/** `GET /players/{id}/sessions` — вкладка «Заходы» и префетч. */
+export const sessionsPath = (playerId: string) =>
+  `/api/v1/players/${encodeURIComponent(playerId)}/sessions?limit=50`;
 /** Один путь для карточки и префетча — иначе прогретый ответ не попадёт в кэш. */
-export const activeBansPath = (playerId: string) =>
-  `/api/v1/players/${playerId}/moderation-actions?active_bans=true&limit=50`;
+export const activeBansPath = (playerId: string) => playerActiveBansPath(playerId);
 
 const PREFETCH_DEBOUNCE_MS = 150;
 const PREFETCH_RETRY_AFTER_MS = 60_000;
@@ -25,17 +33,15 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
     paths.push(
       `/api/v1/players/${playerId}/dossier`,
       `/api/v1/players/${playerId}`,
-      `/api/v1/players/${playerId}/discord`,
-      `/api/v1/players/${playerId}/primetime`,
       activeBansPath(playerId),
       `/api/v1/players/${playerId}/moderation-actions?limit=50`,
-      `/api/v1/players/${playerId}/marks?include_cleared=true`,
-      presenceDailyPath(playerId, PRESENCE_DEFAULT_RANGE),
-      `/api/v1/players/${playerId}/presence`,
+      `/api/v1/players/${playerId}/marks?all=true`,
+      presenceRangePath(playerId, PRESENCE_DEFAULT_RANGE),
+      sessionsPath(playerId),
     );
   }
   if (permissions.includes('events:view')) {
-    paths.push(`/api/v1/chat/messages?playerId=${playerId}&limit=50`);
+    paths.push(playerChatPath(playerId));
   }
   // Боевые вкладки не прогреваем: это три запроса на каждое наведение, а
   // открываются они реже остальных; карточка грузит их сама при открытии.

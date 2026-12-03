@@ -2,24 +2,30 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Подписка на шину — основной путь обновления списка, поэтому тест забирает
- * обработчик и вызывает его сам вместо ожидания таймера.
- */
-let rosterEventHandler: ((event: { data: { server_id: string } }) => void) | null = null;
 let busState: 'connecting' | 'open' | 'closed' = 'open';
 vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: vi.fn(
-    (kind: string, handler: (event: { data: { server_id: string } }) => void) => {
-      if (kind === 'rcon.roster') rosterEventHandler = handler;
-    },
-  ),
   useLiveBusState: vi.fn(() => busState),
 }));
 
-import { LivePlayers } from './live-players';
+import { LivePlayers, ROSTER_POLL_INTERVAL_MS } from './live-players';
+
+/** Lets the roster's poll interval fire once (the suite runs on fake timers that also advance). */
+async function nextPoll() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ROSTER_POLL_INTERVAL_MS);
+  });
+}
 
 const TEST_TIMEOUT_MS = 15_000;
+
+function openPlayerRowMenu(playerName: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Действия: ${playerName}` }));
+}
+
+function choosePlayerRowAction(playerName: string, itemName: string) {
+  openPlayerRowMenu(playerName);
+  fireEvent.click(screen.getByRole('menuitem', { name: itemName }));
+}
 
 /**
  * Команда 1: отряд 2 (Leader — командир, Mate) и командирский отряд 1 (Cmd).
@@ -126,12 +132,49 @@ const ROSTER = {
   ],
 };
 
+/** The roster fixture as `GET /servers/{id}/state` (`ServerStateResponse`) returns it. */
+// biome-ignore lint/suspicious/noExplicitAny: test fixtures of several roster shapes
+function asState(roster: any) {
+  return {
+    server_id: 'srv-1',
+    at: null,
+    stale: false,
+    last_event_id: null,
+    match_id: null,
+    info: null,
+    // biome-ignore lint/suspicious/noExplicitAny: fixture rows
+    teams: (roster.teams ?? []).map((team: any) => ({ team_id: team.team_id, faction: team.name })),
+    // biome-ignore lint/suspicious/noExplicitAny: fixture rows
+    squads: (roster.squads ?? []).map((squad: any) => ({
+      team_id: squad.team_id,
+      squad_id: squad.squad_id,
+      name: squad.name,
+      size: squad.size,
+      locked: squad.locked,
+    })),
+    // biome-ignore lint/suspicious/noExplicitAny: fixture rows
+    players: (roster.players ?? []).map((player: any) => ({
+      player_id: player.player_id,
+      steam_id: player.steam_id64,
+      eos_id: player.eos_id,
+      name: player.name,
+      team_id: player.team_id,
+      squad_id: player.squad_id,
+      kit: player.role,
+      is_squad_leader: player.is_leader,
+      live: null,
+    })),
+  };
+}
+
 /** Ростер на GET, отчёт «применено» на POST массового действия. */
 function stubRosterFetch(
-  bulkResult: { applied: number; failed: number; results: unknown[] } = {
-    applied: 1,
+  bulkResult: { succeeded: number; failed: number; items: unknown[] } = {
+    succeeded: 1,
     failed: 0,
-    results: [{ player_id: 'x', status: 'applied' }],
+    items: [
+      { index: 0, ok: true, status: 200, code: null, message: null, action_id: 1, ban_id: null },
+    ],
   },
   roster: unknown = ROSTER,
 ) {
@@ -139,7 +182,7 @@ function stubRosterFetch(
     if (init?.method === 'POST') {
       return Promise.resolve(new Response(JSON.stringify(bulkResult), { status: 200 }));
     }
-    return Promise.resolve(new Response(JSON.stringify(roster), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify(asState(roster)), { status: 200 }));
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -147,14 +190,26 @@ function stubRosterFetch(
 
 function bulkPosts(fetchMock: ReturnType<typeof stubRosterFetch>) {
   return fetchMock.mock.calls.filter(
-    (call) => call[0] === '/api/v1/moderation-actions/bulk' && call[1]?.method === 'POST',
+    (call) => call[0] === '/api/v1/moderation/bulk' && call[1]?.method === 'POST',
+  );
+}
+
+/** Desktop by default: the card list is a separate case. `matches` stays stable for `useSyncExternalStore`. */
+function stubRosterViewport(wide: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({
+      matches: wide,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    })),
   );
 }
 
 beforeEach(() => {
-  rosterEventHandler = null;
   busState = 'open';
   stubRosterFetch();
+  stubRosterViewport(true);
 });
 
 afterEach(() => {
@@ -180,7 +235,7 @@ describe('LivePlayers', () => {
         expect(table.className).toContain('[&_td]:py-1');
       }
       expect(screen.getByRole('button', { name: 'Leader' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Сообщение игроку: Leader' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Действия: Leader' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -215,7 +270,7 @@ describe('LivePlayers', () => {
     async () => {
       render(<LivePlayers serverId="srv-1" canChat={false} />);
       await screen.findByText('Leader');
-      expect(screen.queryByRole('button', { name: /сообщение игроку/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Действия: / })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -225,11 +280,11 @@ describe('LivePlayers', () => {
     async () => {
       render(<LivePlayers serverId="srv-1" canChat={true} />);
       await screen.findByText('Leader');
-      const buttons = screen.getAllByRole('button', { name: /сообщение игроку/i });
+      const buttons = screen.getAllByRole('button', { name: /^Действия: / });
       expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
-        'Сообщение игроку: Cmd',
-        'Сообщение игроку: Leader',
-        'Сообщение игроку: Yankee',
+        'Действия: Cmd',
+        'Действия: Leader',
+        'Действия: Yankee',
       ]);
     },
     TEST_TIMEOUT_MS,
@@ -248,108 +303,13 @@ describe('LivePlayers', () => {
   );
 
   it(
-    'hides the bulk selection column without any mod:* catalog key',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={[]} />);
-      await screen.findByText('Leader');
-      expect(screen.queryByLabelText('Выбрать игрока: Leader')).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'offers a checkbox only for roster rows with a resolved player id',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      expect(screen.getByLabelText('Выбрать игрока: Leader')).toBeEnabled();
-      expect(screen.getByLabelText('Выбрать игрока: Mate')).toBeDisabled();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'reveals the bulk action bar once a player is selected and clears it again',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument();
-
-      fireEvent.click(screen.getByLabelText('Выбрать игрока: Leader'));
-      expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Массовое действие' })).toBeInTheDocument();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Снять выделение' }));
-      expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'selects a whole squad from its header',
+    'does not show roster bulk-selection checkboxes even with mod:* permissions',
     async () => {
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick', 'mod:ban_perm']} />);
       await screen.findByText('Leader');
-      expect(screen.queryByLabelText('Выделить всех')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByLabelText(/Выделить отряд: Команда 1 · Отряд 2/));
-      expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'opens the bulk moderation modal with the selected targets',
-    async () => {
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      fireEvent.click(screen.getByLabelText('Выбрать игрока: Leader'));
-      fireEvent.click(screen.getByRole('button', { name: 'Массовое действие' }));
-      expect(await screen.findByText('Выбрано игроков: 1')).toBeInTheDocument();
-      expect(screen.getByLabelText('Действие')).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'does not silently re-select a player who left and rejoined the server',
-    async () => {
-      // First reload after the selection: Leader has left the server.
-      // Second reload: Leader has reconnected under the same player_id.
-      const rosterWithoutLeader = {
-        ...ROSTER,
-        players: ROSTER.players.filter((player) => player.name !== 'Leader'),
-      };
-      let rosterToServe: unknown = ROSTER;
-      const fetchMock = vi.fn((_url: string) =>
-        Promise.resolve(new Response(JSON.stringify(rosterToServe), { status: 200 })),
-      );
-      vi.stubGlobal('fetch', fetchMock);
-
-      render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
-      await screen.findByText('Leader');
-      fireEvent.click(screen.getByLabelText('Выбрать игрока: Leader'));
-      expect(screen.getByText('Выбрано: 1')).toBeInTheDocument();
-
-      // Leader disconnects: the bulk bar must disappear (bulkTargets already
-      // excludes anyone outside the current roster).
-      rosterToServe = rosterWithoutLeader;
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-      });
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument(),
-      );
-
-      // Leader reconnects with the same player_id. A stale `selected` entry
-      // would silently re-include them in the bulk target set without the
-      // moderator re-checking the box.
-      rosterToServe = ROSTER;
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-      });
-      await screen.findByText('Leader');
+      expect(screen.queryByLabelText('Выбрать игрока: Leader')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Выделить отряд:/)).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Массовое действие' })).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Выбрать игрока: Leader')).not.toBeChecked();
     },
     TEST_TIMEOUT_MS,
   );
@@ -358,11 +318,7 @@ describe('LivePlayers', () => {
 describe('LivePlayers — колонки команд и порядок в отряде', () => {
   function namesIn(region: HTMLElement): string[] {
     return Array.from(region.querySelectorAll('tbody tr'))
-      .map(
-        (row) =>
-          row.querySelector('td button.truncate, td > span > span.truncate')?.textContent?.trim() ??
-          '',
-      )
+      .map((row) => row.querySelector('td button')?.textContent?.trim() ?? '')
       .filter((name) => name.length > 0);
   }
 
@@ -382,6 +338,12 @@ describe('LivePlayers — колонки команд и порядок в от�
         'title',
         expect.stringContaining('SteamID64: 76561198000000001'),
       );
+      expect(screen.getByRole('button', { name: 'Leader' })).not.toHaveClass('truncate');
+      expect(screen.getByRole('button', { name: 'Leader' })).not.toHaveClass(
+        '[overflow-wrap:anywhere]',
+      );
+      expect(screen.getByRole('button', { name: 'Leader' })).toHaveClass('min-w-[10rem]');
+      expect(screen.queryByText('Обозначения')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -394,6 +356,55 @@ describe('LivePlayers — колонки команд и порядок в от�
       const grid = screen.getByRole('region', { name: 'United States Army' }).parentElement;
       // `items-start`: колонка команды с меньшим числом игроков не растягивается до высоты соседней.
       expect(grid).toHaveClass('items-start');
+      // Two columns follow this block's width, not the viewport: a 1300px
+      // window with the sidebar is too narrow for `xl:grid-cols-2`.
+      expect(grid).toHaveClass('@container');
+      expect(grid?.className).toContain('@min-[72rem]:grid-cols-2');
+      expect(grid).not.toHaveClass('xl:grid-cols-2');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'stacks the team card header on narrow widths so the title is not squeezed beside stats',
+    async () => {
+      render(<LivePlayers serverId="srv-1" />);
+      await screen.findByText('Leader');
+      const usa = screen.getByRole('region', { name: 'United States Army' });
+      const header = usa.querySelector('[data-slot="card-header"]');
+      expect(header).toHaveClass('grid-cols-1');
+      expect(header?.className).toContain('min-[501px]:grid-cols-[minmax(0,1fr)_auto]');
+      const title = usa.querySelector('[data-slot="card-title"]');
+      expect(title).toHaveClass('break-words');
+      expect(title).not.toHaveClass('[overflow-wrap:anywhere]');
+      const description = usa.querySelector('[data-slot="card-description"]');
+      expect(description).toHaveTextContent('Команда 1');
+      expect(description).not.toHaveClass('shrink-0');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'renders cards instead of the table on a narrow viewport, with the full nickname',
+    async () => {
+      const longName = 'VeryLongSteamNameWithoutAnySpacesAtAll';
+      stubRosterViewport(false);
+      stubRosterFetch(
+        { succeeded: 0, failed: 0, items: [] },
+        {
+          ...ROSTER,
+          players: ROSTER.players.map((player) =>
+            player.name === 'Leader' ? { ...player, name: longName } : player,
+          ),
+        },
+      );
+      render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn']} />);
+      const nick = await screen.findByRole('button', { name: longName });
+      expect(nick).not.toHaveClass('truncate');
+      expect(nick).toHaveTextContent(longName);
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      expect(screen.queryByText('Обозначения')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Предупредить: ${longName}` })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -432,23 +443,20 @@ describe('LivePlayers — колонки команд и порядок в от�
   );
 
   it(
-    'shows the match faction next to the unit name, and the faction alone when the unit is unnamed',
+    'shows an SL badge instead of the English Squad Leader kit name',
     async () => {
       stubRosterFetch(undefined, {
         ...ROSTER,
-        teams: [{ team_id: 1, name: '58th Motorized Brigade' }],
-        team_factions: [
-          { team_id: 1, faction: 'Russian Ground Forces' },
-          { team_id: 2, faction: 'United States Army' },
-        ],
+        players: ROSTER.players.map((player, index) =>
+          index === 0 ? { ...player, role: 'Squad Leader' } : player,
+        ),
       });
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
-      const named = screen.getByRole('region', { name: '58th Motorized Brigade' });
-      expect(named).toHaveTextContent('Команда 1 · Russian Ground Forces');
-      const unnamed = screen.getByRole('region', { name: 'Команда 2' });
-      expect(unnamed).toHaveTextContent('United States Army');
-      expect(unnamed).not.toHaveTextContent('Команда 2 ·');
+      const row = screen.getByRole('button', { name: 'Leader' }).closest('tr');
+      expect(row).not.toBeNull();
+      expect(within(row as HTMLElement).getByText('SL')).toBeInTheDocument();
+      expect(within(row as HTMLElement).queryByText('Squad Leader')).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -472,7 +480,7 @@ describe('LivePlayers — колонки команд и порядок в от�
   );
 
   it(
-    'never polls on a timer — the list is driven by the bus alone',
+    'polls /state once per interval, not faster',
     async () => {
       vi.useFakeTimers();
       try {
@@ -481,12 +489,12 @@ describe('LivePlayers — колонки команд и порядок в от�
         // Первая загрузка — не таймер, а монтирование. Помимо ростера монтируется
         // ещё запрос сводки меток, поэтому считаем только вызовы самого ростера.
         const rosterCalls = () =>
-          fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/roster'));
+          fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/state'));
         await vi.waitFor(() => expect(rosterCalls()).toHaveLength(1));
         await act(async () => {
-          await vi.advanceTimersByTimeAsync(120_000);
+          await vi.advanceTimersByTimeAsync(ROSTER_POLL_INTERVAL_MS * 4);
         });
-        expect(rosterCalls()).toHaveLength(1);
+        expect(rosterCalls()).toHaveLength(5);
       } finally {
         vi.useRealTimers();
       }
@@ -516,22 +524,17 @@ describe('LivePlayers — колонки команд и порядок в от�
   );
 
   it(
-    'reloads the roster the moment a live event arrives, without waiting for the timer',
+    're-reads /state on the poll interval',
     async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       const fetchMock = stubRosterFetch();
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       const callsAfterLoad = fetchMock.mock.calls.length;
 
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-other' } });
-      });
-      expect(fetchMock.mock.calls.length).toBe(callsAfterLoad);
-
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-      });
+      await nextPoll();
       await waitFor(() => expect(fetchMock.mock.calls.length).toBe(callsAfterLoad + 1));
+      vi.useRealTimers();
     },
     TEST_TIMEOUT_MS,
   );
@@ -586,11 +589,7 @@ describe('LivePlayers — быстрые действия над игроком'
     async () => {
       render(<LivePlayers serverId="srv-1" modPermissions={[]} />);
       await screen.findByText('Leader');
-      expect(
-        screen.queryByRole('button', { name: 'Предупредить: Leader' }),
-      ).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Кик: Leader' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Бан: Leader' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Действия: Leader' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -600,10 +599,11 @@ describe('LivePlayers — быстрые действия над игроком'
     async () => {
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn', 'mod:kick']} />);
       await screen.findByText('Leader');
-      expect(screen.getByRole('button', { name: 'Предупредить: Leader' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Кик: Leader' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Бан: Leader' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Кик: Mate' })).not.toBeInTheDocument();
+      openPlayerRowMenu('Leader');
+      expect(screen.getByRole('menuitem', { name: 'Предупредить' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: 'Кикнуть' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Забанить' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Действия: Mate' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );
@@ -614,11 +614,10 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
       const card = await screen.findByRole('dialog');
       expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
         'href',
-        '/all-players/019e2000-0000-7000-8000-0000000000aa',
+        '/players/019e2000-0000-7000-8000-0000000000aa',
       );
       expect(screen.queryByRole('link', { name: /досье/i })).not.toBeInTheDocument();
     },
@@ -649,7 +648,7 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:kick']} />);
       await screen.findByText('Leader');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Кик: Leader' }));
+      choosePlayerRowAction('Leader', 'Кикнуть');
       expect(await screen.findByRole('heading', { name: 'Кикнуть игрока' })).toBeInTheDocument();
 
       await act(async () => {
@@ -665,12 +664,11 @@ describe('LivePlayers — быстрые действия над игроком'
 
       await waitFor(() => expect(bulkPosts(fetchMock)).toHaveLength(1));
       const body = JSON.parse(String(bulkPosts(fetchMock)[0]?.[1]?.body));
-      expect(body).toMatchObject({
-        server_id: 'srv-1',
-        action_type: 'kick',
-        player_ids: ['019e2000-0000-7000-8000-0000000000aa'],
-        reason: 'тимкил',
+      expect(body).toEqual({
         confirm_bulk: true,
+        action: 'kick',
+        text: 'тимкил',
+        items: [{ server_id: 'srv-1', player: '019e2000-0000-7000-8000-0000000000aa' }],
       });
       await waitFor(() =>
         expect(screen.queryByRole('heading', { name: 'Кикнуть игрока' })).not.toBeInTheDocument(),
@@ -686,7 +684,7 @@ describe('LivePlayers — быстрые действия над игроком'
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:ban_temp']} />);
       await screen.findByText('Leader');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Бан: Leader' }));
+      choosePlayerRowAction('Leader', 'Забанить');
       await screen.findByRole('heading', { name: 'Забанить игрока' });
 
       expect(screen.getByLabelText(/Срок бана/)).toBeInTheDocument();
@@ -700,7 +698,7 @@ describe('LivePlayers — быстрые действия над игроком'
 
       await waitFor(() => expect(bulkPosts(fetchMock)).toHaveLength(1));
       const body = JSON.parse(String(bulkPosts(fetchMock)[0]?.[1]?.body));
-      expect(body).toMatchObject({ action_type: 'ban', ban_length: '1h' });
+      expect(body).toMatchObject({ action: 'ban', duration_minutes: 60 });
     },
     TEST_TIMEOUT_MS,
   );
@@ -709,26 +707,30 @@ describe('LivePlayers — быстрые действия над игроком'
     'keeps the dialog open and explains why a target was not affected',
     async () => {
       stubRosterFetch({
-        applied: 0,
+        succeeded: 0,
         failed: 1,
-        results: [
+        items: [
           {
-            player_id: '019e2000-0000-7000-8000-0000000000aa',
-            status: 'failed',
-            error: 'target_offline',
+            index: 0,
+            ok: false,
+            status: 504,
+            code: 'timeout',
+            message: 'timeout',
+            action_id: null,
+            ban_id: null,
           },
         ],
       });
       render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn']} />);
       await screen.findByText('Leader');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Предупредить: Leader' }));
+      choosePlayerRowAction('Leader', 'Предупредить');
       fireEvent.change(await screen.findByLabelText(/Причина/), { target: { value: 'мат' } });
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Предупредить' }));
       });
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Игрок не в сети');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Сервер не ответил вовремя');
       expect(screen.getByRole('heading', { name: 'Предупредить игрока' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -736,6 +738,12 @@ describe('LivePlayers — быстрые действия над игроком'
 });
 
 describe('LivePlayers — карточка игрока следует за ростером', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const LEADER_ID = '019e2000-0000-7000-8000-0000000000aa';
 
   function movedRoster(leaderPatch: Partial<(typeof ROSTER.players)[number]>) {
@@ -753,7 +761,9 @@ describe('LivePlayers — карточка игрока следует за ро
       vi.fn((url: string) =>
         Promise.resolve(
           new Response(
-            JSON.stringify(String(url).endsWith('/roster') ? roster() : { items: [], actions: [] }),
+            JSON.stringify(
+              String(url).endsWith('/state') ? asState(roster()) : { items: [], actions: [] },
+            ),
             { status: 200 },
           ),
         ),
@@ -762,14 +772,11 @@ describe('LivePlayers — карточка игрока следует за ро
     render(<LivePlayers serverId="srv-1" />);
     await screen.findByText('Leader');
     fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Открыть карточку' }));
     return screen.findByRole('dialog');
   }
 
   async function refreshRoster() {
-    await act(async () => {
-      rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-    });
+    await nextPoll();
   }
 
   it(
@@ -802,138 +809,34 @@ describe('LivePlayers — карточка игрока следует за ро
       };
       await refreshRoster();
       await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Предупредить: Leader' })).toBeNull(),
+        expect(screen.queryByRole('button', { name: 'Действия: Leader' })).toBeNull(),
       );
 
       expect(within(card).getByText(/Команда 1 · Отряд 2/)).toBeInTheDocument();
       expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
         'href',
-        `/all-players/${LEADER_ID}`,
+        `/players/${LEADER_ID}`,
       );
     },
     TEST_TIMEOUT_MS,
   );
 });
 
-describe('LivePlayers — шаблоны в окне модерации', () => {
-  it(
-    'substitutes the server display name for {server} in a picked template',
-    async () => {
-      const template = {
-        id: 't-1',
-        title: 'Правила',
-        body: '{player}, правила сервера {server}',
-        category: 'warn',
-        locale: 'ru',
-        sort_order: 0,
-        is_enabled: true,
-        created_by: null,
-        created_at: '2026-01-01T00:00:00Z',
-        updated_at: '2026-01-01T00:00:00Z',
-      };
-      vi.stubGlobal(
-        'fetch',
-        vi.fn((url: string) =>
-          Promise.resolve(
-            new Response(
-              JSON.stringify(String(url).includes('message-templates') ? [template] : ROSTER),
-            ),
-          ),
-        ),
-      );
-      render(
-        <LivePlayers
-          serverId="srv-1"
-          serverName="Deadline Training"
-          modPermissions={['mod:warn']}
-        />,
-      );
-      await screen.findByText('Leader');
-
-      fireEvent.click(screen.getByRole('button', { name: 'Предупредить: Leader' }));
-      fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
-
-      expect(screen.getByLabelText(/Причина/)).toHaveValue(
-        'Leader, правила сервера Deadline Training',
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
-});
-
-describe('LivePlayers — шаблоны в личном и отрядном сообщении', () => {
-  const template = {
-    id: 't-1',
-    title: 'Правила',
-    body: '{player}, правила сервера {server}',
-    category: 'warn',
-    locale: 'ru',
-    sort_order: 0,
-    is_enabled: true,
-    created_by: null,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
-  };
-
-  beforeEach(() => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string) =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify(String(url).includes('message-templates') ? [template] : ROSTER),
-          ),
-        ),
-      ),
-    );
-  });
-
-  it(
-    'names the server in a direct message built from a {server} template',
-    async () => {
-      render(<LivePlayers serverId="srv-1" serverName="Deadline Training" canChat />);
-      await screen.findByText('Leader');
-
-      fireEvent.click(screen.getByRole('button', { name: 'Сообщение игроку: Leader' }));
-      fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
-
-      expect(screen.getByPlaceholderText(/текст сообщения/i)).toHaveValue(
-        'Leader, правила сервера Deadline Training',
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'names the server in a squad message built from a {server} template',
-    async () => {
-      render(<LivePlayers serverId="srv-1" serverName="Deadline Training" canChat />);
-      await screen.findByText('Leader');
-
-      fireEvent.click(
-        screen.getAllByRole('button', { name: /Сообщение отряду/ })[0] as HTMLElement,
-      );
-      fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
-
-      expect(screen.getByPlaceholderText(/текст сообщения/i)).toHaveValue(
-        'Cmd, правила сервера Deadline Training',
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
-});
+describe('LivePlayers — шаблоны в окне модерации', () => {});
 
 describe('LivePlayers — устойчивость к ответам API', () => {
   async function submitWarn(reply: Response) {
     vi.stubGlobal(
       'fetch',
       vi.fn((_url: string, init?: RequestInit) =>
-        Promise.resolve(init?.method === 'POST' ? reply : new Response(JSON.stringify(ROSTER))),
+        Promise.resolve(
+          init?.method === 'POST' ? reply : new Response(JSON.stringify(asState(ROSTER))),
+        ),
       ),
     );
     render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn']} />);
     await screen.findByText('Leader');
-    fireEvent.click(screen.getByRole('button', { name: 'Предупредить: Leader' }));
+    choosePlayerRowAction('Leader', 'Предупредить');
     fireEvent.change(await screen.findByLabelText(/Причина/), { target: { value: 'мат' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Предупредить' }));
@@ -943,7 +846,9 @@ describe('LivePlayers — устойчивость к ответам API', () =>
   it(
     'shows a Russian message for a request-level 403 instead of the machine code',
     async () => {
-      await submitWarn(new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 }));
+      await submitWarn(
+        new Response(JSON.stringify({ code: 'forbidden', message: 'forbidden' }), { status: 403 }),
+      );
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('Недостаточно прав');
       expect(alert).not.toHaveTextContent('forbidden');
@@ -963,8 +868,9 @@ describe('LivePlayers — устойчивость к ответам API', () =>
   );
 
   it(
-    'does not abort a roster request that is still in flight when another roster event arrives',
+    'does not abort a roster request that is still in flight when the next poll comes due',
     async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       // Только ответы ростера откладываем — параллельная сводка меток
       // отвечает сразу и в гонке не участвует.
       const rosterCalls: Array<{ signal: AbortSignal | undefined; reply: (r: Response) => void }> =
@@ -972,7 +878,7 @@ describe('LivePlayers — устойчивость к ответам API', () =>
       vi.stubGlobal(
         'fetch',
         vi.fn((url: string, init?: RequestInit) => {
-          if (!String(url).endsWith('/roster')) {
+          if (!String(url).endsWith('/state')) {
             return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
           }
           return new Promise<Response>((resolve) => {
@@ -982,13 +888,13 @@ describe('LivePlayers — устойчивость к ответам API', () =>
       );
       render(<LivePlayers serverId="srv-1" />);
       await waitFor(() => expect(rosterCalls).toHaveLength(1));
-      act(() => rosterEventHandler?.({ data: { server_id: 'srv-1' } }));
-      act(() => rosterEventHandler?.({ data: { server_id: 'srv-1' } }));
+      await nextPoll();
+      await nextPoll();
 
       expect(rosterCalls).toHaveLength(1);
       expect(rosterCalls[0]?.signal?.aborted).toBe(false);
       await act(async () => {
-        rosterCalls[0]?.reply(new Response(JSON.stringify(ROSTER)));
+        rosterCalls[0]?.reply(new Response(JSON.stringify(asState(ROSTER))));
       });
 
       expect(await screen.findByText('Leader')).toBeInTheDocument();
@@ -998,45 +904,6 @@ describe('LivePlayers — устойчивость к ответам API', () =>
 });
 
 describe('LivePlayers — корона создателя отряда', () => {
-  it(
-    'shows the creator crown next to the name only for a player who has one',
-    async () => {
-      // Красная корона — у не-командира: у командира `is_leader` уже рисует
-      // серую, поэтому фикстура вешает создательскую корону на Mate.
-      stubRosterFetch(undefined, {
-        ...ROSTER,
-        players: ROSTER.players.map((player) => ({
-          ...player,
-          squad_crown:
-            player.name === 'Mate'
-              ? {
-                  color: 'red',
-                  squads: [
-                    {
-                      squad_name: 'INF',
-                      team_id: 1,
-                      squad_id: 2,
-                      created_at: '2026-07-09T09:55:00.000Z',
-                      handoffs: [
-                        { to_name: 'Leader', reason: 'passed', at: '2026-07-09T09:58:00.000Z' },
-                      ],
-                      disbanded_at: null,
-                      abandoned_at: null,
-                    },
-                  ],
-                }
-              : null,
-        })),
-      });
-      render(<LivePlayers serverId="srv-1" />);
-      await screen.findByText('Leader');
-      const crowns = screen.getAllByRole('img', { name: /Создал отряд/ });
-      expect(crowns).toHaveLength(1);
-      expect(crowns[0]).toHaveAccessibleName(/передал командование: Leader/);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   it(
     'shows no crown when the roster carries none',
     async () => {
@@ -1061,29 +928,6 @@ describe('LivePlayers — нагрузка на API и таймеры', () => {
         String(url).startsWith('/api/v1/players'),
       );
       expect(playerListCalls).toHaveLength(0);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'помечает New по played_seconds из ростера, без отдельных запросов',
-    async () => {
-      const veteran = 200 * 3600;
-      const roster = {
-        ...ROSTER,
-        players: ROSTER.players.map((player) => ({
-          ...player,
-          played_seconds: player.name === 'Leader' || player.name === 'Yankee' ? veteran : 3600,
-        })),
-      };
-      stubRosterFetch(undefined, roster);
-      render(<LivePlayers serverId="srv-1" />);
-      await screen.findByText('Leader');
-
-      const rowOf = (name: string) => screen.getByText(name).closest('tr');
-      expect(rowOf('Leader')).not.toHaveTextContent('New');
-      expect(rowOf('Yankee')).not.toHaveTextContent('New');
-      expect(rowOf('Cmd')).toHaveTextContent('New');
     },
     TEST_TIMEOUT_MS,
   );
@@ -1146,7 +990,7 @@ describe('LivePlayers — роспуск отряда', () => {
   });
 
   it(
-    'после подтверждения шлёт имя и создателя отряда и перечитывает ростер',
+    'после подтверждения шлёт роспуск без тела (NoArgs) и перечитывает ростер',
     async () => {
       const fetchMock = stubRosterFetch();
       render(<LivePlayers serverId="srv-1" canSquadActions />);
@@ -1161,10 +1005,7 @@ describe('LivePlayers — роспуск отряда', () => {
       await waitFor(() => expect(rosterReads()).toBeGreaterThan(before));
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
       expect(post?.[0]).toBe('/api/v1/servers/srv-1/squads/1/2/disband');
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({
-        expected_name: 'INF',
-        expected_creator_eos_id: 'eos-leader',
-      });
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({});
     },
     TEST_TIMEOUT_MS,
   );

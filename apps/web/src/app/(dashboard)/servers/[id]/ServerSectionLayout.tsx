@@ -1,27 +1,33 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
-import { use } from 'react';
+import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { use, useState } from 'react';
 import {
-  Badge,
+  BottomSheet,
+  Button,
   PageContainer,
   PageHeader,
   SegmentedNav,
   type SegmentedNavItem,
+  Skeleton,
 } from '@/components/ui';
+import { isSegmentActive } from '@/components/ui/SegmentedNav';
+import { isRouteHidden } from '@/lib/features';
+import { overviewTabLabel } from '@/lib/shell-trail';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 /**
- * Подразделы сервера слева направо: сначала то, на что оператор смотрит во
- * время матча, затем настройки и служебные журналы. `path` дописывается к
+ * Подразделы сервера слева направо: сначала «живое» (обзор, события, боевой лог), затем
+ * конфигурация (спека редизайна §3.4). `path` дописывается к
  * `/servers/<id>`, поэтому у обзора он пустой.
  */
 const SECTIONS: ReadonlyArray<{ path: string; label: string }> = [
   { path: '', label: 'Обзор' },
-  { path: '/configs', label: 'Конфиги' },
-  { path: '/schedule', label: 'Планировщик' },
   { path: '/events', label: 'События' },
   { path: '/combat-log', label: 'Боевой лог' },
+  { path: '/configs', label: 'Конфиги' },
+  { path: '/schedule', label: 'Планировщик' },
   { path: '/monitoring', label: 'Мониторинг' },
   { path: '/settings', label: 'Настройки' },
 ];
@@ -36,8 +42,9 @@ const CONTAINER_ONLY_PATHS = new Set(['/monitoring']);
 
 const FALLBACK_TITLE = 'Сервер';
 
+/** `GET /servers/{id}` as the header reads it (`display_name` is aliased from `name`). */
 interface ServerNameResponse {
-  server: { display_name: string; runtime?: string };
+  display_name: string;
 }
 
 /**
@@ -62,49 +69,78 @@ export default function ServerSectionLayout({
 }) {
   const { id } = use(params);
   const pathname = usePathname();
+  const search = useSearchParams()?.toString() ?? '';
+  const [sectionsOpen, setSectionsOpen] = useState(false);
   // Имя — украшение шапки: при ошибке запроса остаётся запасной заголовок, а
   // содержимое подраздела грузится независимо и само сообщит об ошибке.
-  const { data: serverBody } = useApiResource<Partial<ServerNameResponse>>(`/api/v1/servers/${id}`);
-  const named = typeof serverBody?.server?.display_name === 'string' ? serverBody.server : null;
-  const name = named?.display_name ?? null;
-  const runtime = named ? (named.runtime ?? 'container') : null;
-
-  const isExternal = runtime === 'external';
-  // Пока тип сервера неизвестен (ответа нет или он не пришёл), контейнерные
-  // вкладки скрыты: у внешнего сервера они ведут на 409.
-  const showContainerSections = runtime !== null && !isExternal;
+  const { data: serverBody, error: serverError } = useApiResource<Partial<ServerNameResponse>>(
+    `/api/v1/servers/${id}`,
+  );
+  const name = typeof serverBody?.display_name === 'string' ? serverBody.display_name : null;
+  // garnison-backend hosts every server itself: there is no external runtime. While the name
+  // is unknown the monitoring tab stays hidden and its page unmounted.
+  const showContainerSections = name !== null;
+  // Пока тип неизвестен, контейнерный подраздел не монтируется: иначе он успел бы запросить
+  // метрики внешнего сервера и получить 409 (хвост BUG-3, ревью W5). Если сервер не загрузился
+  // вовсе, подраздел показывается как раньше и сам сообщает об ошибке.
+  const awaitingRuntime =
+    name === null &&
+    !serverError &&
+    [...CONTAINER_ONLY_PATHS].some((path) => isSegmentActive(pathname, `/servers/${id}${path}`));
   const items: SegmentedNavItem[] = SECTIONS.filter(
     (section) => showContainerSections || !CONTAINER_ONLY_PATHS.has(section.path),
-  ).map((section) => ({
-    href: `/servers/${id}${section.path}`,
-    label: section.label,
-  }));
+  )
+    .map((section) => ({
+      href: `/servers/${id}${section.path}`,
+      label: section.label,
+    }))
+    .filter((item) => !isRouteHidden(item.href));
 
   // Ширину держит раздел, а не страница, иначе шапка и содержимое расходились бы по левому
   // краю (§3). Обзор получает `full` — живой состав в две колонки; настройки и журналы
   // остаются в читаемой `wide`.
   const isOverview = pathname === `/servers/${id}`;
+  const current = items.reduce<(typeof items)[number] | null>((best, item) => {
+    if (!isSegmentActive(pathname, item.href)) return best;
+    if (!best || item.href.length > best.href.length) return item;
+    return best;
+  }, null);
+  // Кнопка видна только ниже lg, где обзор разбит на вкладки: «Обзор · Чат», а не просто «Обзор».
+  const overviewTab = isOverview ? overviewTabLabel(search) : null;
+  const sectionLabel = current?.label ?? 'Обзор';
+  const sectionButtonLabel = overviewTab ? `${sectionLabel} · ${overviewTab}` : sectionLabel;
   return (
     <PageContainer width={isOverview ? 'full' : 'wide'}>
       <div className="space-y-2">
-        <PageHeader
-          title={name ?? FALLBACK_TITLE}
-          backHref="/servers"
-          backLabel="Все серверы"
-          meta={
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="font-mono">{id}</span>
-              {isExternal ? (
-                <Badge tone="accent" size="sm" title="Размещён вне панели; управление через RCON">
-                  внешний
-                </Badge>
-              ) : null}
-            </span>
-          }
-        />
-        <SegmentedNav items={items} pathname={pathname} ariaLabel="Разделы сервера" />
+        <PageHeader title={name ?? FALLBACK_TITLE} />
+        <div className="lg:hidden">
+          <Button variant="secondary" onClick={() => setSectionsOpen(true)}>
+            {`Раздел: ${sectionButtonLabel}`}
+          </Button>
+          <BottomSheet open={sectionsOpen} onOpenChange={setSectionsOpen} title="Разделы сервера">
+            {sectionsOpen ? (
+              <ul className="flex flex-col">
+                {items.map((item) => (
+                  <li key={item.href} className="border-b border-line last:border-b-0">
+                    <Link
+                      href={item.href}
+                      aria-current={item.href === current?.href ? 'page' : undefined}
+                      className="block px-1 py-3 text-sm text-ink"
+                      onClick={() => setSectionsOpen(false)}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </BottomSheet>
+        </div>
+        <div className="hidden lg:block">
+          <SegmentedNav items={items} pathname={pathname} ariaLabel="Разделы сервера" />
+        </div>
       </div>
-      {children}
+      {awaitingRuntime ? <Skeleton variant="card" count={2} label="Загрузка раздела" /> : children}
     </PageContainer>
   );
 }

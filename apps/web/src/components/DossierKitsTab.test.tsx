@@ -39,7 +39,7 @@ describe('DossierKitsTab', () => {
     );
 
     const rows = screen.getAllByRole('row').slice(1);
-    expect(within(rows[0] as HTMLElement).getAllByRole('cell')[2]?.textContent).toMatch(/2026/);
+    expect(within(rows[0] as HTMLElement).getAllByRole('cell')[2]?.textContent).toMatch(/14\.07/);
     expect(within(rows[1] as HTMLElement).getAllByRole('cell')[2]).toHaveTextContent('—');
   });
 });

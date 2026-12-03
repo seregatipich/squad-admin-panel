@@ -1,43 +1,64 @@
 // @vitest-environment happy-dom
 import { matchBannedName, validateBannedNamePattern } from '@squad/shared-config/banned-names';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setPathname, setSearchParams } from '@/test-navigation';
+
+let manageRules = true;
+vi.mock('@/lib/me-context', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/me-context')>();
+  return {
+    ...actual,
+    useMe: () => ({
+      me: { permissions: [], can_manage_ban_sources: manageRules },
+      loading: false,
+      refresh: () => {},
+    }),
+  };
+});
+
 import BannedNamesPage from './page';
 
 const RULE = {
-  id: 'rule-1',
+  id: 1,
   pattern: 'AdolfHitler',
-  match_type: 'exact',
-  reason: null,
+  mode: 'exact',
+  kick_message: null,
   action: 'kick',
-  is_active: true,
-  author_name: 'Owner',
+  enabled: true,
   created_at: new Date().toISOString(),
-  hit_count: 3,
-  last_hit_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
 };
 
-function mockListFetch() {
-  return vi.fn(() =>
-    Promise.resolve(
-      new Response(
-        JSON.stringify({
-          items: [RULE],
-          total: 1,
-          page: 1,
-          page_size: 50,
-          can_mutate: true,
-          can_delete: true,
-        }),
-        { status: 200 },
-      ),
-    ),
-  );
+/** Действия строки живут в «⋯» (шаблон 1.3): открыть меню первой строки и вернуть пункт. */
+async function rowAction(name: string): Promise<HTMLElement> {
+  const [trigger] = await screen.findAllByRole('button', { name: /^Действия: / });
+  await act(async () => {
+    fireEvent.click(trigger as HTMLElement);
+  });
+  return screen.findByRole('menuitem', { name });
+}
+
+/** Пункт «⋯» первой строки или `null`, если его (или самого меню) нет. */
+async function queryRowAction(name: string): Promise<HTMLElement | null> {
+  const [trigger] = screen.queryAllByRole('button', { name: /^Действия: / });
+  if (!trigger) return null;
+  await act(async () => {
+    fireEvent.click(trigger);
+  });
+  await screen.findAllByRole('menuitem');
+  const item = screen.queryByRole('menuitem', { name });
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+  return item;
+}
+
+function mockListFetch(items: unknown[] = [RULE]) {
+  return vi.fn(() => Promise.resolve(new Response(JSON.stringify({ items }), { status: 200 })));
 }
 
 beforeEach(() => {
+  manageRules = true;
   setPathname('/banned-names');
 });
 
@@ -52,64 +73,16 @@ describe('BannedNamesPage', () => {
     expect(typeof BannedNamesPage).toBe('function');
   });
 
-  it('renders a «Срабатывания» link to /events?kinds=banname.matched&rule=<id> when hit_count > 0', async () => {
-    vi.stubGlobal('fetch', mockListFetch());
-    render(<BannedNamesPage />);
-    const link = await screen.findByRole('link', { name: /срабатывания/i });
-    expect(link).toHaveAttribute('href', '/events?kinds=banname.matched&rule=rule-1');
-  });
-
   it('shows the rule creation time as a <time> with the UTC instant in the tooltip', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: [{ ...RULE, created_at: '2026-01-02T03:04:05.000Z' }],
-              total: 1,
-              page: 1,
-              page_size: 50,
-              can_mutate: true,
-              can_delete: true,
-            }),
-            { status: 200 },
-          ),
-        ),
-      ),
-    );
+    vi.stubGlobal('fetch', mockListFetch([{ ...RULE, created_at: '2026-01-02T03:04:05.000Z' }]));
     render(<BannedNamesPage />);
 
     const time = await screen.findByTitle('02.01.2026, 03:04:05 UTC');
     expect(time.tagName).toBe('TIME');
   });
 
-  it('shows a dash instead of the link when hit_count is 0', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: [{ ...RULE, hit_count: 0 }],
-              total: 1,
-              page: 1,
-              page_size: 50,
-              can_mutate: true,
-              can_delete: true,
-            }),
-            { status: 200 },
-          ),
-        ),
-      ),
-    );
-    render(<BannedNamesPage />);
-    await screen.findByText('AdolfHitler');
-    expect(screen.queryByRole('link', { name: /срабатывания/i })).not.toBeInTheDocument();
-  });
-
   it('marks the row matching the ?rule= URL param in words, not only in colour', async () => {
-    setSearchParams('rule=rule-1');
+    setSearchParams('rule=1');
     vi.stubGlobal('fetch', mockListFetch());
     render(<BannedNamesPage />);
     const row = (await screen.findByText('AdolfHitler')).closest('tr');
@@ -122,12 +95,12 @@ describe('BannedNamesPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<BannedNamesPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
+    fireEvent.click(await rowAction('Удалить'));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/AdolfHitler/)).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalledWith(
-      '/api/v1/banned-names/rule-1',
+      '/api/v1/banned-names/1',
       expect.objectContaining({ method: 'DELETE' }),
     );
 
@@ -135,7 +108,7 @@ describe('BannedNamesPage', () => {
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/v1/banned-names/rule-1',
+        '/api/v1/banned-names/1',
         expect.objectContaining({ method: 'DELETE' }),
       ),
     );
@@ -146,7 +119,7 @@ describe('BannedNamesPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     render(<BannedNamesPage />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Удалить' }));
+    fireEvent.click(await rowAction('Удалить'));
     const dialog = await screen.findByRole('dialog');
     // «Отмена» носят и кнопка подвала, и крестик окна: нужен именно подвал.
     const cancels = within(dialog).getAllByRole('button', { name: 'Отмена' });
@@ -154,7 +127,7 @@ describe('BannedNamesPage', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(fetchMock).not.toHaveBeenCalledWith(
-      '/api/v1/banned-names/rule-1',
+      '/api/v1/banned-names/1',
       expect.objectContaining({ method: 'DELETE' }),
     );
   });
@@ -176,90 +149,55 @@ describe('BannedNamesPage loading', () => {
     expect(screen.queryByText('Не удалось выполнить запрос')).not.toBeInTheDocument();
   });
 
-  it('ignores a slow response that belongs to an outdated search', async () => {
-    const listBody = (name: string) =>
-      new Response(
-        JSON.stringify({
-          items: [{ ...RULE, id: name, pattern: name }],
-          total: 1,
-          page: 1,
-          page_size: 50,
-          can_mutate: true,
-          can_delete: true,
-        }),
-        { status: 200 },
-      );
-    let releaseStale: (res: Response) => void = () => {};
-    const fetchSpy = vi.fn((url: string) => {
-      if (!url.includes('search=')) {
-        return new Promise<Response>((resolve) => {
-          releaseStale = resolve;
-        });
-      }
-      return Promise.resolve(listBody('FreshRule'));
-    });
+  it('filters the already loaded list without a second request', async () => {
+    const fetchSpy = mockListFetch([
+      { ...RULE, id: 1, pattern: 'FreshRule' },
+      { ...RULE, id: 2, pattern: 'StaleRule' },
+    ]);
     vi.stubGlobal('fetch', fetchSpy);
     render(<BannedNamesPage />);
-
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'fresh' } });
     await screen.findByText('FreshRule');
-    releaseStale(listBody('StaleRule'));
+    await screen.findByText('StaleRule');
 
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText('StaleRule')).not.toBeInTheDocument();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'fresh' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    await waitFor(() => expect(screen.queryByText('StaleRule')).not.toBeInTheDocument());
     expect(screen.getByText('FreshRule')).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('BannedNamesPage paging', () => {
-  const rule = (index: number) => ({ ...RULE, id: `rule-${index}`, pattern: `Pattern${index}` });
+  const rule = (index: number) => ({ ...RULE, id: index, pattern: `Pattern${index}` });
 
-  // Regression: deleting the only row of the last page left «Стр. 2 из 1» instead of stepping back.
   it('steps back to the last page when a delete empties the current one', async () => {
     let deleted = false;
-    const listUrls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, init?: RequestInit) => {
-        if (init?.method === 'DELETE') {
-          deleted = true;
-          return Promise.resolve(new Response(null, { status: 204 }));
-        }
-        listUrls.push(url);
-        const page = new URL(url, 'http://test').searchParams.get('page');
-        const body =
-          page === '2'
-            ? { items: deleted ? [] : [rule(51)], total: deleted ? 50 : 51 }
-            : { items: [rule(1)], total: deleted ? 50 : 51 };
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              ...body,
-              page: Number(page),
-              page_size: 50,
-              can_mutate: true,
-              can_delete: true,
-            }),
-            {
-              status: 200,
-            },
-          ),
-        );
-      }),
-    );
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        deleted = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      const items = deleted
+        ? Array.from({ length: 50 }, (_, i) => rule(i + 1))
+        : Array.from({ length: 51 }, (_, i) => rule(i + 1));
+      return Promise.resolve(new Response(JSON.stringify({ items }), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
     render(<BannedNamesPage />);
 
     await screen.findByText('Pattern1');
     fireEvent.click(screen.getByRole('button', { name: 'Вперёд' }));
     await screen.findByText('Pattern51');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    fireEvent.click(await rowAction('Удалить'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить правило' }));
 
     await screen.findByText('Pattern1');
+    expect(screen.queryByText('Pattern51')).not.toBeInTheDocument();
     expect(screen.queryByText('Правил пока нет')).not.toBeInTheDocument();
-    expect(listUrls.at(-1)).toContain('page=1');
   });
 
   it('shows the error, not the empty state, when the list request fails', async () => {
@@ -301,111 +239,42 @@ describe('live preview matching (all three types)', () => {
   });
 });
 
-describe('BannedNamesPage buttons follow the permission flags', () => {
-  function stubList(flags: { can_mutate: boolean; can_delete: boolean }) {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({ items: [RULE], total: 1, page: 1, page_size: 50, ...flags }),
-            { status: 200 },
-          ),
-        ),
-      ),
-    );
-  }
-
-  it('shows no action button to a role with only mod:ban_temp', async () => {
-    stubList({ can_mutate: false, can_delete: false });
+describe('BannedNamesPage buttons follow bans:rules_manage', () => {
+  it('shows no action button without bans:rules_manage', async () => {
+    manageRules = false;
+    vi.stubGlobal('fetch', mockListFetch());
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    expect(screen.queryByRole('button', { name: 'Добавить правило' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Изменить' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Создать правило' })).toBeNull();
+    expect(await queryRowAction('Изменить')).toBeNull();
+    expect(await queryRowAction('Удалить')).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Действия' })).toBeNull();
   });
 
-  it('shows only «Удалить» to a role with mod:unban but without mod:ban_perm', async () => {
-    stubList({ can_mutate: false, can_delete: true });
+  it('shows create, edit and delete when the operator holds bans:rules_manage', async () => {
+    vi.stubGlobal('fetch', mockListFetch());
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Добавить правило' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Изменить' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Создать правило' })).toBeInTheDocument();
+    expect(await queryRowAction('Изменить')).not.toBeNull();
+    expect(await queryRowAction('Удалить')).not.toBeNull();
   });
 
-  it('shows «Добавить» and «Изменить» but not «Удалить» to a role with mod:ban_perm only', async () => {
-    stubList({ can_mutate: true, can_delete: false });
+  it('keeps the edit dialog fully editable with bans:rules_manage', async () => {
+    vi.stubGlobal('fetch', mockListFetch());
     render(<BannedNamesPage />);
     await screen.findByText('AdolfHitler');
 
-    expect(screen.getByRole('button', { name: 'Добавить правило' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull();
-  });
-
-  it('makes the lifting controls of the edit dialog read-only without mod:unban', async () => {
-    stubList({ can_mutate: true, can_delete: false });
-    render(<BannedNamesPage />);
-    await screen.findByText('AdolfHitler');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
-    const dialog = await screen.findByRole('dialog');
-
-    expect(within(dialog).getByLabelText('Паттерн')).toBeDisabled();
-    expect(within(dialog).getByLabelText('Тип матчинга')).toBeDisabled();
-    expect(within(dialog).getByLabelText('Действие')).toBeDisabled();
-    expect(within(dialog).getByLabelText('Активно')).toBeDisabled();
-    expect(within(dialog).getByLabelText('Причина')).toBeEnabled();
-    expect(within(dialog).getByText('Нужно право на разбан')).toBeInTheDocument();
-  });
-
-  it('keeps the edit dialog fully editable with mod:unban', async () => {
-    stubList({ can_mutate: true, can_delete: true });
-    render(<BannedNamesPage />);
-    await screen.findByText('AdolfHitler');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    fireEvent.click(await rowAction('Изменить'));
     const dialog = await screen.findByRole('dialog');
 
     expect(within(dialog).getByLabelText('Паттерн')).toBeEnabled();
     expect(within(dialog).getByLabelText('Тип матчинга')).toBeEnabled();
     expect(within(dialog).getByLabelText('Действие')).toBeEnabled();
     expect(within(dialog).getByLabelText('Активно')).toBeEnabled();
+    expect(within(dialog).getByLabelText('Сообщение при кике')).toBeEnabled();
     expect(within(dialog).queryByText('Нужно право на разбан')).toBeNull();
-  });
-
-  it('keeps the action and «Активно» editable for an alert rule that is switched off, without mod:unban', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: [{ ...RULE, action: 'alert', is_active: false }],
-              total: 1,
-              page: 1,
-              page_size: 50,
-              can_mutate: true,
-              can_delete: false,
-            }),
-            { status: 200 },
-          ),
-        ),
-      ),
-    );
-    render(<BannedNamesPage />);
-    await screen.findByText('AdolfHitler');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
-    const dialog = await screen.findByRole('dialog');
-
-    expect(within(dialog).getByLabelText('Действие')).toBeEnabled();
-    expect(within(dialog).getByLabelText('Активно')).toBeEnabled();
-    expect(within(dialog).getByLabelText('Паттерн')).toBeDisabled();
-    expect(within(dialog).getByLabelText('Тип матчинга')).toBeDisabled();
   });
 });

@@ -8,34 +8,7 @@ vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/settings/account'),
   useSearchParams: vi.fn(() => new URLSearchParams()),
 }));
-vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
-// Блоки статистики покрыты своими тестами; идентификатор проверяется атрибутом, так как
-// страница не должна печатать uuid игрока.
-vi.mock('@/components/DossierSection', () => ({
-  DossierSection: ({
-    playerId,
-    title,
-    serverFilter = true,
-  }: {
-    playerId: string;
-    title?: string;
-    serverFilter?: boolean;
-  }) => (
-    <div
-      data-testid="dossier"
-      data-player-id={playerId}
-      data-title={title ?? 'Досье'}
-      data-server-filter={String(serverFilter)}
-    />
-  ),
-}));
-vi.mock('@/components/RecentMatchesSection', () => ({
-  RecentMatchesSection: ({ playerId }: { playerId: string }) => (
-    <div data-testid="recent-matches" data-player-id={playerId} />
-  ),
-}));
 
-import { deferred } from '@/test-support';
 import AccountPage from './page';
 
 const ME = {
@@ -142,15 +115,6 @@ describe('AccountPage', () => {
     expect(screen.queryByText('Permissions')).not.toBeInTheDocument();
   });
 
-  it('names the account in the header instead of in a profile row', async () => {
-    await renderPage();
-    expect(await screen.findByText('Alpha')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'ещё 1 ник' })).toBeInTheDocument();
-    expect(screen.queryByText('Идентификатор игрока')).not.toBeInTheDocument();
-    expect(screen.queryByText('Имя')).not.toBeInTheDocument();
-    expect(screen.queryByText('player-1')).not.toBeInTheDocument();
-  });
-
   it('does not repeat the logout that already lives in the top navigation', async () => {
     await renderPage();
     await screen.findByText('10.0.0.1');
@@ -238,111 +202,6 @@ describe('AccountPage', () => {
     expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
   });
 
-  describe('retrying a failed load twice', () => {
-    /** Answers `url` with a 5xx first, then with `slow` (held back), then with `fresh`. */
-    function failThenRace(url: string, fresh: unknown) {
-      const base = installFetch();
-      const slow = deferred<Response>();
-      let reads = 0;
-      vi.stubGlobal(
-        'fetch',
-        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-          if (String(input) !== url) return base(input, init);
-          reads += 1;
-          if (reads === 1) return Promise.resolve(new Response('no', { status: 503 }));
-          if (reads === 2) return slow.promise;
-          return Promise.resolve(new Response(JSON.stringify(fresh), { status: 200 }));
-        }),
-      );
-      return slow;
-    }
-
-    async function renderAndRetryTwice() {
-      await act(async () => {
-        render(<AccountPage />);
-      });
-      const retry = await screen.findByRole('button', { name: 'Повторить' });
-      await act(async () => {
-        fireEvent.click(retry);
-        fireEvent.click(retry);
-      });
-    }
-
-    it('keeps the names of the newest read when an older retry answers last', async () => {
-      const slow = failThenRace('/api/v1/me/names', NAMES);
-      await renderAndRetryTwice();
-      expect(await screen.findByTitle('Alpha')).toBeInTheDocument();
-      await act(async () => {
-        slow.resolve(new Response(JSON.stringify({ ...NAMES, canonical_name: 'StaleAlpha' })));
-      });
-
-      expect(screen.getByTitle('Alpha')).toBeInTheDocument();
-      expect(screen.queryByTitle('StaleAlpha')).not.toBeInTheDocument();
-    });
-
-    it('does not report the failure of an older names retry once a newer read succeeded', async () => {
-      const slow = failThenRace('/api/v1/me/names', NAMES);
-      await renderAndRetryTwice();
-      await screen.findByTitle('Alpha');
-      await act(async () => {
-        slow.resolve(new Response('no', { status: 503 }));
-      });
-
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
-
-    it('keeps the sessions of the newest read when an older retry answers last', async () => {
-      const slow = failThenRace('/api/v1/me/sessions', SESSIONS);
-      await renderAndRetryTwice();
-      expect(await screen.findByText('10.0.0.1')).toBeInTheDocument();
-      await act(async () => {
-        slow.resolve(new Response('[]'));
-      });
-
-      expect(screen.getByText('10.0.0.1')).toBeInTheDocument();
-    });
-
-    it('does not report the failure of an older sessions retry once a newer read succeeded', async () => {
-      const slow = failThenRace('/api/v1/me/sessions', SESSIONS);
-      await renderAndRetryTwice();
-      await screen.findByText('10.0.0.1');
-      await act(async () => {
-        slow.resolve(new Response('no', { status: 503 }));
-      });
-
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
-  });
-
-  it('показывает свою игровую статистику и последние матчи', async () => {
-    await renderPage();
-
-    const dossier = await screen.findByTestId('dossier');
-    expect(dossier).toHaveAttribute('data-player-id', 'player-1');
-    expect(dossier).toHaveAttribute('data-title', 'Игровая статистика');
-    expect(dossier).toHaveAttribute('data-server-filter', 'false');
-    expect(screen.getByTestId('recent-matches')).toHaveAttribute('data-player-id', 'player-1');
-  });
-
-  it('ставит статистику выше профиля и не зажимает страницу в узкую колонку', async () => {
-    installFetch();
-    let container!: HTMLElement;
-    await act(async () => {
-      container = render(<AccountPage />).container;
-    });
-
-    const shell = container.firstElementChild;
-    expect(shell).toHaveClass('max-w-[1600px]');
-    expect(shell?.className).not.toContain('max-w-3xl');
-    expect(shell?.className).not.toContain('mx-auto');
-
-    const dossier = await screen.findByTestId('dossier');
-    const profile = screen.getByText('Профиль');
-    expect(dossier.compareDocumentPosition(profile) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-  });
-
   it('не рисует статистику, пока профиль не загружен', async () => {
     await renderPage({ meStatus: 503 });
 
@@ -350,19 +209,19 @@ describe('AccountPage', () => {
     expect(screen.queryByTestId('recent-matches')).not.toBeInTheDocument();
   });
 
-  it('loads the profile and names once, then polls only the session list (#426)', async () => {
+  it('loads the profile once and never the missing /me/names, then polls only the session list (#426)', async () => {
     vi.useFakeTimers();
     try {
       const fetchMock = installFetch();
       render(<AccountPage />);
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
       act(() => {
         vi.advanceTimersByTime(30_000);
       });
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
       const urls = fetchMock.mock.calls.map((call) => String(call[0]));
       expect(urls.filter((url) => url === '/api/v1/me')).toHaveLength(1);
-      expect(urls.filter((url) => url === '/api/v1/me/names')).toHaveLength(1);
+      expect(urls.filter((url) => url === '/api/v1/me/names')).toHaveLength(0);
       expect(urls.filter((url) => url === '/api/v1/me/sessions')).toHaveLength(2);
     } finally {
       vi.useRealTimers();
@@ -375,12 +234,12 @@ describe('AccountPage', () => {
     try {
       const fetchMock = installFetch();
       render(<AccountPage />);
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
       act(() => {
         vi.advanceTimersByTime(30_000);
       });
       // No extra call: the tick observed a hidden tab and skipped itself.
-      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     } finally {
       visibilitySpy.mockRestore();
       vi.useRealTimers();
@@ -421,7 +280,6 @@ describe('AccountPage', () => {
         vi.advanceTimersByTime(30_000);
       });
       expect(sessionsCallCount).toBe(2);
-
       fireEvent.click(screen.getByRole('button', { name: 'Завершить' }));
       const dialog = screen.getByRole('dialog', { name: 'Завершить сессию' });
       await act(async () => {

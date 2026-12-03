@@ -1,4 +1,4 @@
-import { roleColorToHex } from '@squad/shared-config/role-colors';
+import { isRoleColorPaletteName, roleColorToHex } from '@squad/shared-config/role-colors';
 import type { ComponentType } from 'react';
 import { BookIcon, CameraIcon, type IconProps, StarIcon } from '@/components/ui/icons';
 
@@ -20,17 +20,18 @@ function glyphFor(roleName: string): ComponentType<IconProps> | null {
 }
 
 /**
- * Цвет роли в читаемый текст: оттенок из RBAC светлеет на 35% белого — тёмные
- * сохранённые цвета («#8B008B») на фоне панели почти не видны — плюс мягкое
- * свечение того же оттенка, чтобы роль сразу бросалась в глаза («неон»).
- * Имена палитры (`red`, `amber`) и hex (`#…`) обрабатываются одинаково через
- * `roleColorToHex`.
+ * Цвет роли в читаемый текст. Имя палитры (`red`, `amber`) берёт текстовый тон категориального
+ * токена `--color-role-<name>-ink` (спека редизайна §1.10: та же светлота в обеих темах, AA на
+ * всех поверхностях). Свой hex (`#…`) сохраняет оттенок и насыщенность, а светлоту получает по
+ * теме: L 0.86 в тёмной и L 0.40 в светлой (§1.10, ревью W16) — так и тёмные сохранённые цвета
+ * («#8B008B») различимы на тёмном фоне, и светлые не пропадают на белом. Тему выбирает
+ * `light-dark()` по `color-scheme`, который `globals.css` ставит каждой теме.
  */
-export function roleTextColor(color: string): { color: string; textShadow: string } {
+export function roleTextColor(color: string): { color: string } {
+  if (isRoleColorPaletteName(color)) return { color: `var(--color-role-${color}-ink)` };
   const hex = roleColorToHex(color);
   return {
-    color: `color-mix(in srgb, ${hex} 65%, white)`,
-    textShadow: `0 0 10px color-mix(in srgb, ${hex} 55%, transparent)`,
+    color: `light-dark(oklch(from ${hex} 0.4 c h), oklch(from ${hex} 0.86 c h))`,
   };
 }
 
@@ -45,13 +46,8 @@ export function RoleIcon({
 }) {
   const Glyph = glyphFor(name);
   if (!Glyph) return null;
-  const hex = roleColorToHex(color);
   return (
-    <span
-      title={name}
-      className="inline-flex shrink-0"
-      style={{ color: `color-mix(in srgb, ${hex} 65%, white)` }}
-    >
+    <span title={name} className="inline-flex shrink-0" style={roleTextColor(color)}>
       <Glyph className={className} />
     </span>
   );

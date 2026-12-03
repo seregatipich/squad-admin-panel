@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/headers', () => ({
+  cookies: vi.fn(),
+}));
+
+import { cookies } from 'next/headers';
 import RootLayout, { generateMetadata } from './layout';
+
+beforeEach(() => {
+  vi.mocked(cookies).mockResolvedValue({ get: () => undefined } as never);
+});
 
 describe('RootLayout', () => {
   it('is a valid React component', () => {
@@ -7,9 +17,16 @@ describe('RootLayout', () => {
     expect(typeof RootLayout).toBe('function');
   });
 
-  it('renders <html lang="ru">', () => {
-    const element = RootLayout({ children: null });
+  it('renders <html lang="ru" class="dark"> when no theme is saved', async () => {
+    const element = await RootLayout({ children: null });
     expect(element.props.lang).toBe('ru');
+    expect(element.props.className).toBe('dark');
+  });
+
+  it('leaves the dark class off when the saved theme is light', async () => {
+    vi.mocked(cookies).mockResolvedValue({ get: () => ({ value: 'light' }) } as never);
+    const element = await RootLayout({ children: null });
+    expect(element.props.className).toBeUndefined();
   });
 });
 

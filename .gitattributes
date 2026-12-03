@@ -1,0 +1,44 @@
+# Keep LF in the working tree on every OS (incl. Windows with core.autocrlf=true).
+# Hooks run through bash (scripts/hooks/*.sh, scripts/*.sh): a CRLF checkout breaks
+# them with "$'\r': command not found"; gofmt and biome (lineEnding: lf) also
+# reject CRLF, and the .tsv fixtures are parsed line by line.
+* text=auto eol=lf
+
+# Explicitly LF: shell / hook scripts and anything executed or parsed on Linux.
+*.sh          text eol=lf
+*.bash        text eol=lf
+*.go          text eol=lf
+go.mod        text eol=lf
+go.sum        text eol=lf
+*.tsv         text eol=lf
+*.csv         text eol=lf
+*.py          text eol=lf
+*.mjs         text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+*.patch       text eol=lf -whitespace
+*.sql         text eol=lf
+*.service     text eol=lf
+*.socket      text eol=lf
+*.timer       text eol=lf
+*.conf        text eol=lf
+*.hcl         text eol=lf
+Makefile      text eol=lf
+Dockerfile    text eol=lf
+*.Dockerfile  text eol=lf
+Caddyfile     text eol=lf
+.nvmrc        text eol=lf
+.npmrc        text eol=lf
+
+# Binary assets: never touch.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.gif   binary
+*.ico   binary
+*.woff  binary
+*.woff2 binary
+*.m4a   binary
+*.mp3   binary
+*.pdf   binary

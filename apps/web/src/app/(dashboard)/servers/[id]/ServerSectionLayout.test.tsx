@@ -3,19 +3,22 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { setPathname } from '@/test-navigation';
+import { setPathname, setSearchParams } from '@/test-navigation';
 import ServerSectionLayout from './ServerSectionLayout';
 
 const SERVER_ID = 'srv-1';
 
-function stubServerFetch(displayName = 'Squad EU #1', runtime = 'container') {
+function stubServerFetch(displayName = 'Squad EU #1') {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () =>
       Promise.resolve(
-        new Response(JSON.stringify({ server: { display_name: displayName, runtime } }), {
-          status: 200,
-        }),
+        new Response(
+          JSON.stringify({ id: SERVER_ID, name: displayName, display_name: displayName }),
+          {
+            status: 200,
+          },
+        ),
       ),
     ),
   );
@@ -45,6 +48,21 @@ afterEach(() => {
 });
 
 describe('ServerSectionLayout', () => {
+  it('names the open phone overview tab on the section button', async () => {
+    setSearchParams('tab=chat');
+    stubServerFetch();
+    await renderLayout();
+
+    expect(screen.getByRole('button', { name: 'Раздел: Обзор · Чат' })).toBeInTheDocument();
+  });
+
+  it('keeps «Раздел: Обзор» on the default players tab', async () => {
+    stubServerFetch();
+    await renderLayout();
+
+    expect(screen.getByRole('button', { name: 'Раздел: Обзор' })).toBeInTheDocument();
+  });
+
   it('holds the section width itself, so the header and the page share one left edge', async () => {
     setPathname(`/servers/${SERVER_ID}/settings`);
     stubServerFetch();
@@ -75,6 +93,8 @@ describe('ServerSectionLayout', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Squad EU #1'),
     );
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.queryByText(SERVER_ID)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Все серверы' })).not.toBeInTheDocument();
   });
 
   it('keeps a placeholder heading and still renders the subsection when the name cannot be loaded', async () => {
@@ -97,10 +117,10 @@ describe('ServerSectionLayout', () => {
     const links = Array.from(nav.querySelectorAll('a'));
     expect(links.map((link) => link.textContent)).toEqual([
       'Обзор',
-      'Конфиги',
-      'Планировщик',
       'События',
       'Боевой лог',
+      'Конфиги',
+      'Планировщик',
       'Мониторинг',
       'Настройки',
     ]);
@@ -131,28 +151,9 @@ describe('ServerSectionLayout', () => {
   });
 });
 
-describe('ServerSectionLayout — внешний сервер', () => {
-  it('прячет контейнерный подраздел, оставляет конфиги и помечает сервер бейджем', async () => {
-    // У внешнего сервера нет контейнера — API отвечает на мониторинг 409, поэтому этой вкладки
-    // нет. Конфиги есть: копия с игрового хоста, только для чтения (#212).
-    stubServerFetch('RAAS/AAS #1', 'external');
-    await renderLayout();
-    await waitFor(() => expect(screen.getByText('внешний')).toBeInTheDocument());
-
-    const nav = screen.getByRole('navigation', { name: 'Разделы сервера' });
-    const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
-    expect(labels).toEqual([
-      'Обзор',
-      'Конфиги',
-      'Планировщик',
-      'События',
-      'Боевой лог',
-      'Настройки',
-    ]);
-  });
-
+describe('ServerSectionLayout — подразделы', () => {
   it('у контейнерного сервера показывает все подразделы и не вешает бейдж', async () => {
-    stubServerFetch('Squad EU #1', 'container');
+    stubServerFetch('Squad EU #1');
     await renderLayout();
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Squad EU #1'),
@@ -161,7 +162,6 @@ describe('ServerSectionLayout — внешний сервер', () => {
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
     expect(labels).toContain('Конфиги');
     expect(labels).toContain('Мониторинг');
-    expect(screen.queryByText('внешний')).not.toBeInTheDocument();
   });
 
   it('не показывает контейнерные вкладки, пока тип сервера неизвестен', async () => {
@@ -176,5 +176,40 @@ describe('ServerSectionLayout — внешний сервер', () => {
     expect(labels).not.toContain('Мониторинг');
     expect(labels).toContain('Конфиги');
     expect(labels).toContain('Обзор');
+  });
+
+  it('не монтирует мониторинг, пока тип сервера неизвестен, — запроса с ответом 409 нет (W5)', async () => {
+    setPathname(`/servers/${SERVER_ID}/monitoring`);
+    let resolve!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((r) => {
+            resolve = r;
+          }),
+      ),
+    );
+    await renderLayout();
+    expect(screen.queryByText('содержимое подраздела')).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolve(
+        new Response(JSON.stringify({ id: SERVER_ID, name: 'EU', display_name: 'EU' }), {
+          status: 200,
+        }),
+      );
+    });
+    await waitFor(() => expect(screen.getByText('содержимое подраздела')).toBeInTheDocument());
+  });
+
+  it('если сервер не загрузился, мониторинг монтируется как раньше и сам сообщает об ошибке', async () => {
+    setPathname(`/servers/${SERVER_ID}/monitoring`);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.resolve(new Response('nope', { status: 500 }))),
+    );
+    await renderLayout();
+    await waitFor(() => expect(screen.getByText('содержимое подраздела')).toBeInTheDocument());
   });
 });

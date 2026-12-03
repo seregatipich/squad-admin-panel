@@ -72,16 +72,4 @@ describe('BlameView', () => {
     const cells = within(rows[1] as HTMLElement).getAllByRole('cell');
     expect(cells.at(-1)?.textContent).toBe(' ');
   });
-
-  it('warns when the history was cut off', () => {
-    render(<BlameView blame={{ ...BLAME, truncated: true }} />);
-
-    expect(screen.getByText('Показаны только последние версии файла')).toBeInTheDocument();
-  });
-
-  it('shows no truncation warning for a complete history', () => {
-    render(<BlameView blame={BLAME} />);
-
-    expect(screen.queryByText('Показаны только последние версии файла')).not.toBeInTheDocument();
-  });
 });

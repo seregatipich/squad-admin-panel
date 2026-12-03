@@ -1,7 +1,4 @@
-import { MEDIA_UPLOAD_MIME_TYPES } from '@squad/shared-types';
-
-/** MIME types the panel accepts for evidence uploads; the API allowlist itself. */
-export const ACCEPTED_UPLOAD_TYPES = MEDIA_UPLOAD_MIME_TYPES;
+import { ACCEPTED_UPLOAD_TYPES } from '@/lib/data/media-upload';
 
 const BYTES_PER_MB = 1024 * 1024;
 
@@ -38,24 +35,4 @@ export function computeProgress(loaded: number, total: number, elapsedMs: number
 
 export function isAcceptedUploadType(mimeType: string): boolean {
   return (ACCEPTED_UPLOAD_TYPES as readonly string[]).includes(mimeType);
-}
-
-/** Maps a public-upload HTTP status onto the message shown to an anonymous uploader. */
-export function uploadErrorMessage(status: number): string {
-  switch (status) {
-    case 400:
-      return 'Файл не прошёл проверку — не удалось распознать его содержимое.';
-    case 410:
-      return 'Эта ссылка уже использована или истекла. Попросите новую ссылку у администратора.';
-    case 413:
-      return 'Файл слишком большой для этой ссылки.';
-    case 415:
-      return 'Такой формат файла не поддерживается.';
-    case 422:
-      return 'Таймкоды можно добавить только к видео.';
-    case 429:
-      return 'Слишком много загрузок с этого адреса. Попробуйте позже.';
-    default:
-      return `Не удалось загрузить файл (код ${status}).`;
-  }
 }

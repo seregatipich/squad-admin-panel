@@ -1,576 +1,318 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
-import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import Link from 'next/link';
+import { useId, useState } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
+import { type RowAction, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   type BadgeTone,
   Button,
   Card,
-  CardBody,
-  CardFooter,
-  CardHeader,
+  Checkbox,
   EmptyState,
   FieldRow,
-  IconButton,
   InlineBanner,
+  Modal,
   PageContainer,
   PageHeader,
-  SafeExternalLink,
   Select,
-  Skeleton,
+  SkeletonTable,
   Switch,
+  Table,
+  TableBody,
+  TableHead,
+  TableRow,
+  Td,
+  Textarea,
   TextInput,
-  TrashIcon,
+  Th,
 } from '@/components/ui';
-import { apiResult, apiSend } from '@/lib/api';
-import { describeKnownError } from '@/lib/api-error-text';
+import { classifyLoadFailure } from '@/lib/data/access';
+import {
+  type BanSourceView,
+  createBanSource,
+  deleteBanSource,
+  listBanSources,
+  syncBanSource,
+  updateBanSource,
+} from '@/lib/data/external-bans';
 import { formatDateOrDash } from '@/lib/format';
-import { describeHttpStatus, describeLoadError } from '@/lib/load-error';
-import { useMe } from '@/lib/me-context';
-import { useLatestRequest } from '@/lib/use-latest-request';
-import { PublicationSection } from './PublicationSection';
+import { useHolds } from '@/lib/me-context';
+import { describeMutationError } from '@/lib/mutation-error';
+import { usePolledResource } from '@/lib/use-polled-resource';
+import {
+  EMPTY_FORM,
+  FORMAT_LABELS,
+  formFromSource,
+  REACTION_LABELS,
+  requestFromForm,
+  requestWithEnabled,
+  SOURCE_FORMATS,
+  SOURCE_REACTIONS,
+  SOURCE_TRUSTS,
+  type SourceForm,
+  syncStatusLabel,
+  TRUST_LABELS,
+  usesFieldMap,
+} from './helpers';
 
-interface BanSource {
-  id: string;
-  name: string;
-  url: string;
-  format: string;
-  trust_level: string;
-  on_match: string;
-  discord_url: string | null;
-  enabled: boolean;
-  poll_interval_minutes: number;
-  last_sync_at: string | null;
-  last_sync_status: string | null;
-  last_sync_error: string | null;
-  imported_count: number;
-  record_count: number;
-  has_auth_header: boolean;
-  /** Разбор источника; ключ `allow_mass_revoke` отключает защиту от массового снятия банов. */
-  parser_config: Record<string, unknown>;
-  created_at: string;
-}
-
-const FORMAT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'squad_bans_cfg', label: 'Squad Bans.cfg' },
-  { value: 'battlemetrics_json', label: 'BattleMetrics JSON' },
-  { value: 'json_generic', label: 'JSON (generic)' },
-  { value: 'csv', label: 'CSV' },
-];
-
-const TRUST_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'trusted', label: 'Доверенный' },
-  { value: 'normal', label: 'Обычный' },
-  { value: 'low', label: 'Низкий' },
-];
-
-const ON_MATCH_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'none', label: 'Только запись события' },
-  { value: 'alert', label: 'Алерт без кика' },
-  { value: 'kick', label: 'Кик (только trusted)' },
-];
-
-/** Тон бейджа доверия. Смысл несёт подпись — цвет только ускоряет просмотр (§5). */
-const TRUST_TONE: Record<string, BadgeTone> = {
+const TRUST_TONE: Record<BanSourceView['trust'], BadgeTone> = {
   trusted: 'good',
   normal: 'accent',
   low: 'warn',
 };
 
-function trustLabel(level: string): string {
-  return TRUST_OPTIONS.find((option) => option.value === level)?.label ?? level;
-}
-
-function formatLabel(format: string): string {
-  return FORMAT_OPTIONS.find((option) => option.value === format)?.label ?? format;
-}
-
-const EMPTY_FORM = {
-  name: '',
-  url: '',
-  format: 'squad_bans_cfg',
-  trust_level: 'normal',
-  on_match: 'alert',
-  discord_url: '',
-  auth_header: '',
-  poll_interval_minutes: 60,
+/** Machine codes of the `/ban-sources` routes (`moderation/service/external_bans.rs`). */
+const ERROR_MESSAGES: Record<string, string> = {
+  source_exists: 'Источник с таким названием уже есть.',
+  kick_needs_trusted: 'Кик возможен только для доверенного источника.',
+  not_found: 'Источник не найден — возможно, его уже удалили.',
 };
 
-/** Приводит сырой ввод поля «Интервал опроса» к целому числу минут не меньше 15. */
-function clampPollIntervalMinutes(raw: string): number {
-  return Math.max(15, Math.trunc(Number(raw) || 60));
-}
-
-/** Включён ли для источника обход защиты от массового снятия банов. */
-function allowsMassRevoke(source: BanSource): boolean {
-  return source.parser_config.allow_mass_revoke === true;
-}
-
-/** Показатель источника: служебный ярлык над значением (§1). */
-function SourceStat({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="text-2xs uppercase tracking-[0.06em] text-ink-3">{label}</span>
-      <span className="text-[13px]">{value}</span>
-    </div>
-  );
-}
-
-/** Russian text for the machine codes the ban-sources API answers with. */
-const BAN_SOURCE_ERROR_TEXT: Record<string, string> = {
-  kick_requires_trusted_source: 'кик по совпадению доступен только доверенным источникам',
-  ban_source_not_found: 'источник не найден — возможно, его уже удалили',
-  sync_already_queued: 'синхронизация уже поставлена в очередь',
-  forbidden: 'недостаточно прав',
-};
-
+/**
+ * External ban lists on `GET/POST /ban-sources`, `PUT/DELETE /ban-sources/{id}` and
+ * `POST /ban-sources/{id}/sync`. Reading needs `bans:read`; every change needs `bans:rules_manage`.
+ * The list URL and auth header are write-only: the API never returns them.
+ */
 export default function BanSourcesPage() {
-  const [sources, setSources] = useState<BanSource[] | null>(null);
-  const { me } = useMe();
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [pollIntervalInput, setPollIntervalInput] = useState(
-    String(EMPTY_FORM.poll_interval_minutes),
+  const resource = usePolledResource('settings:ban-sources', (signal) =>
+    listBanSources({ signal }),
   );
-  const [creating, setCreating] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<BanSource | null>(null);
-  const [pendingMassRevoke, setPendingMassRevoke] = useState<BanSource | null>(null);
-
+  const { refresh } = resource;
+  const sources = resource.data;
+  const canManageHeld = useHolds('bans:rules_manage');
+  const [rejected, setRejected] = useState(false);
+  const canManage = canManageHeld && !rejected;
+  const [form, setForm] = useState<SourceForm>(EMPTY_FORM);
+  const [editing, setEditing] = useState<BanSourceView | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<BanSourceView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const formId = useId();
+  const loadFailure = resource.error && !sources ? classifyLoadFailure(resource.error) : null;
 
-  const startRequest = useLatestRequest();
-  const refresh = useCallback(async () => {
-    const request = startRequest();
+  function openCreate() {
+    setForm(EMPTY_FORM);
+    setEditing(null);
+    setError(null);
+    setNotice(null);
+    setFormOpen(true);
+  }
+
+  function openEdit(source: BanSourceView) {
+    setForm(formFromSource(source));
+    setEditing(source);
+    setError(null);
+    setNotice(null);
+    setFormOpen(true);
+  }
+
+  function closeForm() {
+    setFormOpen(false);
+    setEditing(null);
+    setError(null);
+  }
+
+  /** Runs one mutation, then reloads; returns whether it succeeded. */
+  async function run<T>(action: () => Promise<T>, done: (result: T) => string): Promise<boolean> {
+    setError(null);
+    setNotice(null);
+    let result: T;
     try {
-      const sourcesRes = await apiResult<BanSource[]>('/api/v1/ban-sources', request);
-      if (request.signal.aborted) return;
-      if (sourcesRes.ok) {
-        setSources(sourcesRes.data);
-        setError(null);
-      } else {
-        setError(`Не удалось загрузить источники: ${describeHttpStatus(sourcesRes.error.status)}`);
-      }
-    } catch (err) {
-      if (request.signal.aborted) return;
-      setError(`Не удалось загрузить источники: ${describeLoadError(err)}`);
+      result = await action();
+    } catch (failure) {
+      const described = describeMutationError(failure, ERROR_MESSAGES);
+      if (described.rejected) setRejected(true);
+      else setError(described.message);
+      return false;
     }
-  }, [startRequest]);
+    setNotice(done(result));
+    await refresh();
+    return true;
+  }
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const canManage = me?.can_manage_ban_sources ?? false;
-
-  async function createSource(event: React.SubmitEvent<HTMLFormElement>) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.name.trim() || !form.url.trim()) {
-      setError('Укажите имя и URL источника.');
+    const request = requestFromForm(form, editing ? 'edit' : 'create');
+    if (!request.ok) {
+      setError(request.error);
       return;
     }
-    setCreating(true);
-    setError(null);
-    try {
-      await apiSend('/api/v1/ban-sources', {
-        method: 'POST',
-        json: {
-          name: form.name.trim(),
-          url: form.url.trim(),
-          format: form.format,
-          trust_level: form.trust_level,
-          on_match: form.on_match,
-          discord_url: form.discord_url.trim() || null,
-          auth_header: form.auth_header.trim() || null,
-          poll_interval_minutes: clampPollIntervalMinutes(pollIntervalInput),
-        },
-      });
-      setForm({ ...EMPTY_FORM });
-      setPollIntervalInput(String(EMPTY_FORM.poll_interval_minutes));
-      await refresh();
-    } catch (err) {
-      setError(`Не удалось создать источник: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
-    } finally {
-      setCreating(false);
-    }
+    setSubmitting(true);
+    const ok = editing
+      ? await run(
+          () => updateBanSource(editing.id, request.body),
+          () => 'Источник сохранён.',
+        )
+      : await run(
+          () => createBanSource(request.body),
+          () => 'Источник добавлен.',
+        );
+    setSubmitting(false);
+    if (ok) closeForm();
   }
 
-  async function setSourceEnabled(source: BanSource, enabled: boolean) {
-    if (!canManage) return;
+  async function withBusy(source: BanSourceView, action: () => Promise<boolean>) {
     setBusyId(source.id);
-    setError(null);
-    try {
-      await apiSend(`/api/v1/ban-sources/${source.id}`, {
-        method: 'PUT',
-        json: { enabled },
-      });
-      await refresh();
-    } catch (err) {
-      setError(`Не удалось изменить статус: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
-    } finally {
-      setBusyId(null);
-    }
+    await action();
+    setBusyId(null);
   }
 
-  /**
-   * Сохраняет `allow_mass_revoke` в `parser_config`. PUT заменяет конфиг целиком,
-   * поэтому остальные ключи разбора передаются как есть.
-   */
-  async function setMassRevokeAllowed(source: BanSource, allow: boolean) {
-    if (!canManage) return;
-    setBusyId(source.id);
-    setError(null);
-    try {
-      await apiSend(`/api/v1/ban-sources/${source.id}`, {
-        method: 'PUT',
-        json: { parser_config: { ...source.parser_config, allow_mass_revoke: allow } },
-      });
-      await refresh();
-    } catch (err) {
-      setError(
-        `Не удалось изменить защиту от массового снятия банов: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`,
+  const toggleEnabled = (source: BanSourceView, enabled: boolean) =>
+    withBusy(source, () =>
+      run(
+        () => updateBanSource(source.id, requestWithEnabled(source, enabled)),
+        () => (enabled ? 'Источник включён.' : 'Источник выключен.'),
+      ),
+    );
+
+  const syncNow = (source: BanSourceView) =>
+    withBusy(source, () =>
+      run(
+        () => syncBanSource(source.id),
+        (report) =>
+          report.status === 'ok'
+            ? `Синхронизация: в списке ${report.fetched}, новых ${report.added}, изменено ${report.updated}, снято ${report.revoked}.`
+            : `Синхронизация: ${syncStatusLabel(report.status)}.`,
+      ),
+    );
+
+  const remove = (source: BanSourceView) =>
+    withBusy(source, async () => {
+      const ok = await run(
+        () => deleteBanSource(source.id),
+        () => 'Источник удалён.',
       );
-    } finally {
-      setPendingMassRevoke(null);
-      setBusyId(null);
-    }
-  }
+      if (ok) setPendingDelete(null);
+      return ok;
+    });
 
-  async function syncNow(source: BanSource) {
-    if (!canManage) return;
-    setBusyId(source.id);
-    setError(null);
-    try {
-      await apiSend(`/api/v1/ban-sources/${source.id}/sync`, { method: 'POST' });
-      await refresh();
-    } catch (err) {
-      setError(`Синхронизация не удалась: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const actionsOf = (source: BanSourceView): RowAction[] => [
+    { label: 'Изменить', onSelect: () => openEdit(source) },
+    { label: 'Синхронизировать', disabled: busyId !== null, onSelect: () => void syncNow(source) },
+    { label: 'Удалить…', destructive: true, onSelect: () => setPendingDelete(source) },
+  ];
 
-  async function removeSource(source: BanSource) {
-    if (!canManage) return;
-    setBusyId(source.id);
-    setError(null);
-    try {
-      await apiSend(`/api/v1/ban-sources/${source.id}`, { method: 'DELETE' });
-      setPendingDelete(null);
-      await refresh();
-    } catch (err) {
-      setPendingDelete(null);
-      setError(`Не удалось удалить: ${describeKnownError(err, BAN_SOURCE_ERROR_TEXT)}`);
-    } finally {
-      setBusyId(null);
-    }
-  }
+  const body = loadFailure ? (
+    <LoadFailureState
+      failure={loadFailure}
+      subject="источники банов"
+      onRetry={() => void refresh()}
+    />
+  ) : !sources ? (
+    <Card padding="none">
+      <SkeletonTable rows={3} cols={7} label="Загрузка источников банов" />
+    </Card>
+  ) : sources.length === 0 ? (
+    <Card padding="none">
+      <EmptyState
+        title="Источников пока нет"
+        description={
+          canManage
+            ? 'Подпишитесь на внешний банлист кнопкой «Новый источник» — записи начнут импортироваться по расписанию.'
+            : 'Подписки на внешние банлисты добавляет администратор с правом bans:rules_manage.'
+        }
+      />
+    </Card>
+  ) : (
+    <Card padding="none">
+      <Table ariaLabel="Источники банов">
+        <TableHead>
+          <tr>
+            <Th>Источник</Th>
+            <Th>Доверие</Th>
+            <Th>Реакция</Th>
+            <Th>Опрос</Th>
+            <Th>Последняя синхронизация</Th>
+            <Th align="right">Банов</Th>
+            <Th>Вкл.</Th>
+            {canManage ? <Th align="right">Действия</Th> : null}
+          </tr>
+        </TableHead>
+        <TableBody>
+          {sources.map((source) => (
+            <TableRow key={source.id}>
+              <Td>
+                <div className="font-medium">{source.name}</div>
+                <div className="text-xs text-ink-3">{FORMAT_LABELS[source.format]}</div>
+              </Td>
+              <Td>
+                <Badge tone={TRUST_TONE[source.trust]} size="sm">
+                  {TRUST_LABELS[source.trust]}
+                </Badge>
+              </Td>
+              <Td className="text-ink-2">{REACTION_LABELS[source.reaction]}</Td>
+              <Td className="whitespace-nowrap text-ink-2">
+                раз в {source.sync_interval_minutes} мин
+              </Td>
+              <Td>
+                <div className="whitespace-nowrap">{formatDateOrDash(source.last_sync_at)}</div>
+                <div className="text-xs text-ink-3">
+                  {syncStatusLabel(source.last_status)}
+                  {source.failures > 0 ? ` · сбоев подряд: ${source.failures}` : ''}
+                </div>
+              </Td>
+              <Td align="right">
+                <Link
+                  href={`/external-bans?source=${source.id}&status=active`}
+                  className="underline-offset-2 hover:underline"
+                >
+                  {source.active_bans}
+                </Link>
+              </Td>
+              <Td>
+                <Switch
+                  label={`Включить источник ${source.name}`}
+                  checked={source.enabled}
+                  disabled={!canManage || busyId === source.id}
+                  onChange={(next) => void toggleEnabled(source, next)}
+                />
+              </Td>
+              {canManage ? (
+                <Td align="right">
+                  <RowActions
+                    label={`Действия: ${source.name}`}
+                    title={source.name}
+                    cancelLabel="Отмена"
+                    actions={actionsOf(source)}
+                  />
+                </Td>
+              ) : null}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </Card>
+  );
 
   return (
     <PageContainer width="wide">
       <PageHeader
         title="Источники банов"
-        subtitle="Подписки на внешние банлисты сообществ. Синхронизация импортирует записи в общую сеть банов."
+        subtitle="Подписки на внешние банлисты сообществ. Синхронизация импортирует записи в список внешних банов."
+        actions={
+          sources && canManage ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новый источник
+            </Button>
+          ) : undefined
+        }
       />
-
-      {error ? <RequestErrorBanner message={error} onRetry={() => void refresh()} /> : null}
-      {sources && me && !canManage ? (
+      {sources && !canManage ? (
         <InlineBanner
           tone="info"
           title="Только просмотр"
-          description="Для изменения источников нужно право на управление источниками банов."
+          description="Для изменения источников нужно право bans:rules_manage."
         />
       ) : null}
-
-      {!sources || !me ? (
-        <Card>
-          <Skeleton variant="card" count={3} label="Загрузка источников банов" />
-        </Card>
-      ) : (
-        <>
-          {canManage ? (
-            <Card padding="none">
-              <CardHeader title="Добавить источник" />
-              <form onSubmit={createSource}>
-                <CardBody className="space-y-3">
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <FieldRow label="Имя" htmlFor={`${formId}-name`}>
-                      <TextInput
-                        id={`${formId}-name`}
-                        type="text"
-                        value={form.name}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, name: event.target.value }))
-                        }
-                        placeholder="Ру-Баны (collabans)"
-                      />
-                    </FieldRow>
-                    <FieldRow label="URL банлиста" htmlFor={`${formId}-url`}>
-                      <TextInput
-                        id={`${formId}-url`}
-                        type="url"
-                        value={form.url}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, url: event.target.value }))
-                        }
-                        placeholder="https://example.com/bans.cfg"
-                      />
-                    </FieldRow>
-                    <FieldRow label="Формат" htmlFor={`${formId}-format`}>
-                      <Select
-                        id={`${formId}-format`}
-                        value={form.format}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, format: event.target.value }))
-                        }
-                      >
-                        {FORMAT_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow label="Уровень доверия" htmlFor={`${formId}-trust`}>
-                      <Select
-                        id={`${formId}-trust`}
-                        value={form.trust_level}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, trust_level: event.target.value }))
-                        }
-                      >
-                        {TRUST_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow label="Discord (необязательно)" htmlFor={`${formId}-discord`}>
-                      <TextInput
-                        id={`${formId}-discord`}
-                        type="url"
-                        value={form.discord_url}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, discord_url: event.target.value }))
-                        }
-                        placeholder="https://discord.gg/…"
-                      />
-                    </FieldRow>
-                    <FieldRow label="Действие при совпадении" htmlFor={`${formId}-on-match`}>
-                      <Select
-                        id={`${formId}-on-match`}
-                        value={form.on_match}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, on_match: event.target.value }))
-                        }
-                      >
-                        {ON_MATCH_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                    <FieldRow
-                      label="Интервал опроса (мин)"
-                      htmlFor={`${formId}-interval`}
-                      hint="Не чаще одного раза в 15 минут."
-                    >
-                      <TextInput
-                        id={`${formId}-interval`}
-                        type="number"
-                        min={15}
-                        value={pollIntervalInput}
-                        onChange={(event) => setPollIntervalInput(event.target.value)}
-                        onBlur={() =>
-                          setPollIntervalInput(String(clampPollIntervalMinutes(pollIntervalInput)))
-                        }
-                      />
-                    </FieldRow>
-                  </div>
-                  <FieldRow
-                    label="Auth-заголовок"
-                    htmlFor={`${formId}-auth`}
-                    hint="Секрет: хранится зашифрованным и больше не отображается."
-                  >
-                    <TextInput
-                      id={`${formId}-auth`}
-                      type="password"
-                      value={form.auth_header}
-                      onChange={(event) =>
-                        setForm((prev) => ({ ...prev, auth_header: event.target.value }))
-                      }
-                      placeholder="Bearer …"
-                      autoComplete="new-password"
-                    />
-                  </FieldRow>
-                </CardBody>
-                <CardFooter>
-                  <Button type="submit" variant="primary" loading={creating}>
-                    Добавить источник
-                  </Button>
-                </CardFooter>
-              </form>
-            </Card>
-          ) : null}
-
-          {sources.length === 0 ? (
-            <Card padding="none">
-              <EmptyState
-                title="Источников пока нет"
-                description="Подпишитесь на внешний банлист — записи начнут импортироваться по расписанию."
-              />
-            </Card>
-          ) : (
-            sources.map((source) => (
-              <Card key={source.id} padding="none" as="section">
-                <CardHeader
-                  title={source.name}
-                  actions={
-                    canManage ? (
-                      <>
-                        <Button
-                          size="sm"
-                          loading={busyId === source.id}
-                          onClick={() => void syncNow(source)}
-                        >
-                          Синхронизировать
-                        </Button>
-                        <IconButton
-                          icon={<TrashIcon />}
-                          label={`Удалить источник ${source.name}`}
-                          tone="destructive"
-                          disabled={busyId === source.id}
-                          onClick={() => setPendingDelete(source)}
-                        />
-                      </>
-                    ) : null
-                  }
-                />
-                <CardBody className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={TRUST_TONE[source.trust_level] ?? 'accent'}>
-                      Доверие: {trustLabel(source.trust_level)}
-                    </Badge>
-                    <Badge>{formatLabel(source.format)}</Badge>
-                    <Badge>
-                      {ON_MATCH_OPTIONS.find((option) => option.value === source.on_match)?.label ??
-                        source.on_match}
-                    </Badge>
-                    {source.has_auth_header ? (
-                      <Badge title="Настроен приватный auth-заголовок">Auth-заголовок</Badge>
-                    ) : null}
-                  </div>
-
-                  <p className="break-all font-mono text-xs text-ink-3">{source.url}</p>
-
-                  {source.discord_url ? (
-                    <SafeExternalLink
-                      href={source.discord_url}
-                      className="inline-block text-xs text-accent no-underline hover:brightness-110"
-                    >
-                      Discord сообщества
-                    </SafeExternalLink>
-                  ) : null}
-
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <SourceStat
-                      label="Записей"
-                      value={<span className="tabular-nums">{source.record_count}</span>}
-                    />
-                    <SourceStat
-                      label="Интервал"
-                      value={
-                        <span className="tabular-nums">{source.poll_interval_minutes} мин</span>
-                      }
-                    />
-                    <SourceStat
-                      label="Последняя синхронизация"
-                      value={formatDateOrDash(source.last_sync_at, 'никогда')}
-                    />
-                    <SourceStat
-                      label="Состояние"
-                      value={
-                        source.last_sync_status === 'error' ? (
-                          <Badge tone="crit">ошибка</Badge>
-                        ) : source.last_sync_status === 'ok' ? (
-                          <Badge tone="good">успешно</Badge>
-                        ) : (
-                          <span className="text-ink-3">—</span>
-                        )
-                      }
-                    />
-                  </div>
-
-                  {source.last_sync_status === 'error' && source.last_sync_error ? (
-                    <InlineBanner
-                      tone="crit"
-                      title="Последняя синхронизация не удалась"
-                      description={
-                        <span className="break-all font-mono">{source.last_sync_error}</span>
-                      }
-                    />
-                  ) : null}
-                </CardBody>
-                <CardFooter>
-                  <span className="mr-auto text-xs text-ink-3">
-                    {source.enabled ? 'Активен — опрашивается по расписанию' : 'Выключен'}
-                  </span>
-                  <Switch
-                    label={`Включить источник ${source.name}`}
-                    checked={source.enabled}
-                    disabled={!canManage || busyId === source.id}
-                    onChange={(next) => void setSourceEnabled(source, next)}
-                  />
-                </CardFooter>
-                <CardFooter>
-                  <span
-                    id={`${formId}-mass-revoke-${source.id}`}
-                    className="mr-auto text-xs text-ink-3"
-                  >
-                    {allowsMassRevoke(source)
-                      ? 'Разрешено массовое снятие банов: синхронизация применит даже сильно сократившийся или пустой список.'
-                      : 'Синхронизация, которая сняла бы не менее 50 банов и больше половины активных (или пустой список), отклоняется как сбой источника.'}
-                  </span>
-                  <Switch
-                    label={`Разрешить массовое снятие банов для источника ${source.name}`}
-                    describedBy={`${formId}-mass-revoke-${source.id}`}
-                    checked={allowsMassRevoke(source)}
-                    disabled={!canManage || busyId === source.id}
-                    onChange={(next) =>
-                      next ? setPendingMassRevoke(source) : void setMassRevokeAllowed(source, false)
-                    }
-                  />
-                </CardFooter>
-              </Card>
-            ))
-          )}
-        </>
-      )}
-
-      <PublicationSection />
-
-      <AlertDialog
-        open={pendingMassRevoke !== null}
-        onClose={() => setPendingMassRevoke(null)}
-        title="Разрешить массовое снятие банов"
-        body={
-          <>
-            Защита от сбойного источника для «{pendingMassRevoke?.name}» будет отключена: если
-            внешний список опустеет или резко сократится (из-за неверного пути, пустой выгрузки или
-            смены формата), синхронизация снимет все пропавшие баны и сочтёт себя успешной.
-            Включайте это, только если знаете, что список действительно сократился.
-          </>
-        }
-        confirmLabel="Разрешить"
-        busy={pendingMassRevoke !== null && busyId === pendingMassRevoke.id}
-        onConfirm={() => {
-          if (pendingMassRevoke) void setMassRevokeAllowed(pendingMassRevoke, true);
-        }}
-      />
+      {notice ? <InlineBanner tone="good" title={notice} /> : null}
+      {error && !formOpen ? <InlineBanner tone="crit" title={error} /> : null}
+      {body}
 
       <AlertDialog
         open={pendingDelete !== null}
@@ -579,7 +321,7 @@ export default function BanSourcesPage() {
         body={
           <>
             Источник «{pendingDelete?.name}» и все импортированные из него баны будут удалены
-            безвозвратно. Восстановить их можно только повторной синхронизацией с внешним списком.
+            безвозвратно. Восстановить их можно только повторным добавлением источника.
           </>
         }
         confirmLabel="Удалить источник"
@@ -594,9 +336,147 @@ export default function BanSourcesPage() {
             : undefined
         }
         onConfirm={() => {
-          if (pendingDelete) void removeSource(pendingDelete);
+          if (pendingDelete) void remove(pendingDelete);
         }}
       />
+
+      {canManage && formOpen ? (
+        <Modal
+          open
+          onClose={() => {
+            if (!submitting) closeForm();
+          }}
+          title={editing ? 'Изменение источника' : 'Новый источник'}
+          size="md"
+          mobileFullscreen
+          closeLabel="Закрыть окно"
+          footer={
+            <>
+              <Button onClick={closeForm} disabled={submitting}>
+                Отмена
+              </Button>
+              <Button type="submit" form={formId} variant="primary" loading={submitting}>
+                {editing ? 'Сохранить' : 'Добавить'}
+              </Button>
+            </>
+          }
+        >
+          <form id={formId} onSubmit={submit} className="space-y-4">
+            {error ? <InlineBanner tone="crit" title={error} /> : null}
+            <FieldRow label="Название">
+              <TextInput
+                value={form.name}
+                maxLength={100}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+              />
+            </FieldRow>
+            <FieldRow
+              label="Адрес списка"
+              hint={
+                editing
+                  ? 'Адрес не показывается. Оставьте пустым, чтобы сохранить прежний.'
+                  : 'http или https.'
+              }
+            >
+              <TextInput
+                value={form.url}
+                maxLength={2000}
+                onChange={(event) => setForm({ ...form, url: event.target.value })}
+              />
+            </FieldRow>
+            <FieldRow
+              label="Заголовок Authorization"
+              hint={
+                editing?.has_auth_header
+                  ? 'Заголовок сохранён. Оставьте пустым, чтобы не менять.'
+                  : 'Необязательно.'
+              }
+            >
+              <TextInput
+                value={form.authHeader}
+                disabled={form.clearAuth}
+                autoComplete="off"
+                onChange={(event) => setForm({ ...form, authHeader: event.target.value })}
+              />
+            </FieldRow>
+            {editing?.has_auth_header ? (
+              <Checkbox
+                label="Удалить сохранённый заголовок"
+                checked={form.clearAuth}
+                onChange={(event) => setForm({ ...form, clearAuth: event.target.checked })}
+              />
+            ) : null}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FieldRow label="Формат">
+                <Select
+                  value={form.format}
+                  onChange={(event) =>
+                    setForm({ ...form, format: event.target.value as SourceForm['format'] })
+                  }
+                >
+                  {SOURCE_FORMATS.map((format) => (
+                    <option key={format} value={format}>
+                      {FORMAT_LABELS[format]}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+              <FieldRow label="Интервал синхронизации (мин)" hint="От 15 до 10080.">
+                <TextInput
+                  inputMode="numeric"
+                  value={form.interval}
+                  onChange={(event) => setForm({ ...form, interval: event.target.value })}
+                />
+              </FieldRow>
+              <FieldRow label="Доверие">
+                <Select
+                  value={form.trust}
+                  onChange={(event) =>
+                    setForm({ ...form, trust: event.target.value as SourceForm['trust'] })
+                  }
+                >
+                  {SOURCE_TRUSTS.map((trust) => (
+                    <option key={trust} value={trust}>
+                      {TRUST_LABELS[trust]}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+              <FieldRow label="Реакция на подключение">
+                <Select
+                  value={form.reaction}
+                  onChange={(event) =>
+                    setForm({ ...form, reaction: event.target.value as SourceForm['reaction'] })
+                  }
+                >
+                  {SOURCE_REACTIONS.map((reaction) => (
+                    <option key={reaction} value={reaction}>
+                      {REACTION_LABELS[reaction]}
+                    </option>
+                  ))}
+                </Select>
+              </FieldRow>
+            </div>
+            {usesFieldMap(form.format) ? (
+              <FieldRow
+                label="Соответствие колонок (JSON)"
+                hint='Например {"steam_id": "steamid64", "reason": "comment"}. Пусто — стандартные имена.'
+              >
+                <Textarea
+                  rows={4}
+                  value={form.fieldMap}
+                  onChange={(event) => setForm({ ...form, fieldMap: event.target.value })}
+                />
+              </FieldRow>
+            ) : null}
+            <Checkbox
+              label="Источник включён"
+              checked={form.enabled}
+              onChange={(event) => setForm({ ...form, enabled: event.target.checked })}
+            />
+          </form>
+        </Modal>
+      ) : null}
     </PageContainer>
   );
 }

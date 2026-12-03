@@ -92,7 +92,6 @@ export function HistoryView(props: {
         <TableRow>
           <Th>Когда</Th>
           <Th>Автор</Th>
-          <Th>Сообщение</Th>
           <Th>SHA-256</Th>
           <Th align="right">Действия</Th>
         </TableRow>
@@ -106,7 +105,6 @@ export function HistoryView(props: {
                 <DateTime value={v.created_at} />
               </Td>
               <Td>{v.author_canonical_name === 'system' ? 'панель' : v.author_canonical_name}</Td>
-              <Td>{v.message ?? <span className="text-ink-3">без сообщения</span>}</Td>
               <Td className="font-mono text-ink-3">{v.sha256?.slice(0, 12)}</Td>
               <Td align="right">
                 {isCurrent ? (

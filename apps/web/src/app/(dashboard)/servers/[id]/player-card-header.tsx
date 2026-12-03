@@ -1,8 +1,9 @@
 'use client';
+import { PlayerMarkBadge } from '@/components/PlayerMarkBadge';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
-import { buttonClassName, FlagIcon, UserIcon } from '@/components/ui';
-import type { PlayerMark } from '@/lib/marks';
-import { markToneClass, type ProfilePlayer } from './player-card-helpers';
+import { buttonClassName, UserIcon } from '@/components/ui';
+import { type MarkView, markTitle } from '@/lib/marks';
+import type { ProfilePlayer } from './player-card-helpers';
 import {
   formatTimeOnServer,
   kitIconSrc,
@@ -17,33 +18,33 @@ import { CrownGlyph } from './squad-crown';
 export function PlayerHeader({
   player,
   profile,
-  clanTag,
   activeMarks,
+  markTitles,
   onOpenMarks,
 }: {
   player: RosterPlayer;
   profile: ProfilePlayer | null;
-  clanTag: string | null;
-  activeMarks: PlayerMark[];
+  activeMarks: MarkView[];
+  markTitles: ReadonlyMap<string, string>;
   onOpenMarks: () => void;
 }) {
   return (
     <div className="flex items-center gap-3">
       <PlayerAvatar player={player} avatarUrl={profile?.avatar_url} />
-      <PlayerTitle player={player} clanTag={clanTag} />
+      <PlayerTitle player={player} />
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {player.player_id ? (
           // Обычная <a>, а не ButtonLink: next/link внутри нативного
           // <dialog> не даёт переход — ссылка уходит полной навигацией.
           <a
-            href={`/all-players/${player.player_id}`}
+            href={`/players/${player.player_id}`}
             className={buttonClassName({ className: 'no-underline' })}
           >
             Профиль
           </a>
         ) : null}
         {/* Активные метки — значки справа; клик ведёт на вкладку «Метки». */}
-        <MarkBadges activeMarks={activeMarks} onOpenMarks={onOpenMarks} />
+        <MarkBadges activeMarks={activeMarks} markTitles={markTitles} onOpenMarks={onOpenMarks} />
       </div>
     </div>
   );
@@ -84,13 +85,12 @@ function PlayerAvatar({
   );
 }
 
-function PlayerTitle({ player, clanTag }: { player: RosterPlayer; clanTag: string | null }) {
+function PlayerTitle({ player }: { player: RosterPlayer }) {
   const violations = player.violation_count ?? 0;
   return (
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="truncate text-lg font-semibold text-ink">{player.name}</h3>
-        {clanTag ? <span className="text-sm text-ink-3">[{clanTag}]</span> : null}
         {player.panel_role ? (
           <span className="inline-flex items-center gap-1.5 text-sm font-medium">
             <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />
@@ -136,24 +136,23 @@ function PlayerStatusLine({ player }: { player: RosterPlayer }) {
 
 function MarkBadges({
   activeMarks,
+  markTitles,
   onOpenMarks,
 }: {
-  activeMarks: PlayerMark[];
+  activeMarks: MarkView[];
+  markTitles: ReadonlyMap<string, string>;
   onOpenMarks: () => void;
 }) {
   if (activeMarks.length === 0) return null;
   return (
     <div className="flex max-w-60 flex-wrap justify-end gap-1">
       {activeMarks.slice(0, 4).map((mark) => (
-        <button
-          key={mark.id}
-          type="button"
-          onClick={onOpenMarks}
-          title={mark.comment ?? mark.mark_type.label_ru}
-          className={`inline-flex items-center gap-1 rounded-sm border border-line border-l-2 bg-raised px-1.5 py-0.5 text-2xs font-medium ${markToneClass(mark.mark_type.severity)}`}
-        >
-          <FlagIcon className="size-3 shrink-0" />
-          {mark.mark_type.label_ru}
+        <button key={mark.id} type="button" onClick={onOpenMarks} className="rounded-sm">
+          <PlayerMarkBadge
+            code={mark.mark_type}
+            title={markTitle(markTitles, mark.mark_type)}
+            hint={mark.comment}
+          />
         </button>
       ))}
       {activeMarks.length > 4 ? (

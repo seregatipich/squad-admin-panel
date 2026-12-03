@@ -1,180 +1,136 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const held = new Set<string>();
+const push = vi.fn();
+vi.mock('@/lib/me-context', () => ({ useHolds: (permission: string) => held.has(permission) }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push, refresh: vi.fn() }),
+  usePathname: () => '/clans',
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 import ClansPage from './page';
 
-const CLANS_RESPONSE = {
-  items: [
-    {
-      id: 'clan-1',
-      name: 'Альфа',
-      tags: ['ALF'],
-      description: null,
-      member_count: 3,
-      priority_count: 1,
-      max_priority_slots: 5,
-      priority_expires_at: null,
-      is_public: true,
-      primary_server_id: null,
-    },
-  ],
-  total: 1,
-};
+const clan = (over: Record<string, unknown> = {}) => ({
+  id: 1,
+  tag: 'VDV',
+  name: 'ВДВ Север',
+  source: 'panel',
+  priority_expires_at: '2099-01-01T00:00:00Z',
+  member_count: 8,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  ...over,
+});
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const envelope = (code: string) => ({ code, message: code, details: null, request_id: null });
 
-function mockFetch(canManageClans: boolean) {
-  return vi.fn((input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input.toString();
-    if (url.startsWith('/api/v1/clans')) {
-      return Promise.resolve(new Response(JSON.stringify(CLANS_RESPONSE), { status: 200 }));
-    }
-    if (url.startsWith('/api/v1/servers')) {
-      return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-    }
-    if (url.startsWith('/api/v1/me')) {
-      return Promise.resolve(
-        new Response(JSON.stringify({ can_manage_clans: canManageClans }), { status: 200 }),
-      );
-    }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`));
+function stub(route: (url: string, init: RequestInit) => Response | undefined = () => undefined) {
+  const fetchMock = vi.fn(async (input: string, init: RequestInit = {}) => {
+    const url = String(input);
+    return (
+      route(url, init) ??
+      (url.startsWith('/api/v1/clans')
+        ? json({ items: [clan()], next_cursor: null })
+        : json(envelope('not_found'), 404))
+    );
   });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
 }
+const urls = (fetchMock: ReturnType<typeof stub>) =>
+  fetchMock.mock.calls.map(
+    ([url, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${url}`,
+  );
 
+beforeEach(() => {
+  held.clear();
+  push.mockClear();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
 describe('ClansPage', () => {
-  it('is a valid React component', () => {
-    expect(ClansPage).toBeDefined();
-    expect(typeof ClansPage).toBe('function');
+  it('lists clans from GET /clans with tag, source, size and priority', async () => {
+    const fetchMock = stub();
+    await act(async () => render(<ClansPage />));
+    const link = await screen.findByRole('link', { name: 'ВДВ Север' });
+    expect(link).toHaveAttribute('href', '/clans/1');
+    const row = link.closest('tr') as HTMLElement;
+    expect(row).toHaveTextContent('VDV');
+    expect(row).toHaveTextContent('Панель');
+    expect(row).toHaveTextContent('8');
+    expect(row).toHaveTextContent('Приоритет до');
+    expect(urls(fetchMock)).toContain('GET /api/v1/clans?limit=100');
+    expect(screen.queryByRole('button', { name: 'Новый клан' })).not.toBeInTheDocument();
   });
 
-  it('renders the clan directory with a priority badge', async () => {
-    vi.stubGlobal('fetch', mockFetch(false));
-    render(<ClansPage />);
-    expect(await screen.findByText('Альфа')).toBeInTheDocument();
-    expect(screen.getByText('Бессрочно')).toBeInTheDocument();
-  });
-
-  it('asks the API for the search, sort and page instead of filtering in the browser (#524)', async () => {
-    const fetchSpy = mockFetch(false);
-    vi.stubGlobal('fetch', fetchSpy);
-    render(<ClansPage />);
-    await screen.findByText('Альфа');
-
-    const clanUrls = fetchSpy.mock.calls
-      .map(([input]) => String(input))
-      .filter((url) => url.startsWith('/api/v1/clans'));
-    expect(clanUrls).toEqual(['/api/v1/clans?sort=name&order=asc&page=1&limit=25']);
-  });
-
-  it('hides the create button without can_manage_clans', async () => {
-    vi.stubGlobal('fetch', mockFetch(false));
-    render(<ClansPage />);
-    await screen.findByText('Альфа');
-    expect(screen.queryByRole('button', { name: 'Создать клан' })).not.toBeInTheDocument();
-  });
-
-  it('shows the create button with can_manage_clans', async () => {
-    vi.stubGlobal('fetch', mockFetch(true));
-    render(<ClansPage />);
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Создать клан' })).toBeInTheDocument();
-    });
-  });
-
-  it('does not claim no clans exist when the load fails (#525)', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((input: RequestInfo | URL) => {
-        const url = typeof input === 'string' ? input : input.toString();
-        if (url.startsWith('/api/v1/clans')) {
-          return Promise.resolve(new Response('fail', { status: 500 }));
-        }
-        if (url.startsWith('/api/v1/servers')) {
-          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-        }
-        if (url.startsWith('/api/v1/me')) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ can_manage_clans: false }), { status: 200 }),
-          );
-        }
-        return Promise.reject(new Error(`unexpected fetch: ${url}`));
-      }),
+  it('filters by source and offers to show all when none match', async () => {
+    const fetchMock = stub((url) =>
+      url.includes('source=rnsquadjs') ? json({ items: [], next_cursor: null }) : undefined,
     );
-    render(<ClansPage />);
-    expect(await screen.findByText('Не удалось загрузить кланы')).toBeInTheDocument();
-    expect(screen.queryByText('Кланы ещё не созданы')).not.toBeInTheDocument();
+    await act(async () => render(<ClansPage />));
+    await screen.findByRole('link', { name: 'ВДВ Север' });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Источник'), { target: { value: 'rnsquadjs' } });
+    });
+    expect(await screen.findByText('Кланов этого источника нет')).toBeInTheDocument();
+    expect(urls(fetchMock)).toContain('GET /api/v1/clans?source=rnsquadjs&limit=100');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Показать все' })));
+    expect(await screen.findByRole('link', { name: 'ВДВ Север' })).toBeInTheDocument();
   });
 
-  it('resets the create-clan form on close instead of keeping stale input (#526)', async () => {
-    const user = userEvent.setup();
-    vi.stubGlobal('fetch', mockFetch(true));
-    render(<ClansPage />);
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Создать клан' })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole('button', { name: 'Создать клан' }));
-    const nameInput = await screen.findByLabelText('Название');
-    await user.type(nameInput, 'Черновик');
-    expect(nameInput).toHaveValue('Черновик');
-
-    await user.click(screen.getByRole('button', { name: 'Отмена' }));
-    await user.click(screen.getByRole('button', { name: 'Создать клан' }));
-    const reopenedInput = await screen.findByLabelText('Название');
-    expect(reopenedInput).toHaveValue('');
+  it('shows the empty state for a fresh panel', async () => {
+    held.add('clans:manage');
+    stub(() => json({ items: [], next_cursor: null }));
+    await act(async () => render(<ClansPage />));
+    expect(await screen.findByText('Кланов пока нет')).toBeInTheDocument();
   });
-  describe('create-clan modal', () => {
-    function createFetch(createResponse: () => Promise<Response>) {
-      const base = mockFetch(true);
-      return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-        if (init?.method === 'POST') return createResponse();
-        return base(input);
-      });
-    }
 
-    async function openFilledModal(name: string) {
-      const user = userEvent.setup();
-      render(<ClansPage />);
-      await user.click(await screen.findByRole('button', { name: 'Создать клан' }));
-      await user.type(await screen.findByLabelText('Название'), name);
-      return screen.getByLabelText('Название').closest('form') as HTMLFormElement;
-    }
+  it('shows no access when GET /clans is forbidden', async () => {
+    stub(() => json({ ...envelope('forbidden'), details: { permission: 'clans:read' } }, 403));
+    await act(async () => render(<ClansPage />));
+    expect(await screen.findByText('Нет доступа')).toBeInTheDocument();
+  });
 
-    it('creates the clan once when the form is submitted again while the request is in flight', async () => {
-      const fetchMock = createFetch(() => new Promise<Response>(() => {}));
-      vi.stubGlobal('fetch', fetchMock);
-      const form = await openFilledModal('Бета');
-
-      fireEvent.submit(form);
-      fireEvent.submit(form);
-
-      await waitFor(() =>
-        expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1),
-      );
+  it('creates a panel clan with POST /clans and opens it', async () => {
+    held.add('clans:manage');
+    const fetchMock = stub((_url, init) =>
+      init.method === 'POST' ? json(clan({ id: 9, tag: 'NEW' }), 201) : undefined,
+    );
+    await act(async () => render(<ClansPage />));
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Новый клан' })),
+    );
+    fireEvent.change(screen.getByLabelText('Тег'), { target: { value: ' NEW ' } });
+    fireEvent.change(screen.getByLabelText('Название'), { target: { value: 'Новые' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Создать' })));
+    const post = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    );
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({
+      tag: 'NEW',
+      name: 'Новые',
+      priority_expires_at: null,
     });
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/clans/9'));
+  });
 
-    it('explains a taken name in Russian instead of showing the raw API code', async () => {
-      vi.stubGlobal(
-        'fetch',
-        createFetch(() =>
-          Promise.resolve(
-            new Response(JSON.stringify({ error: 'clan_name_taken' }), { status: 409 }),
-          ),
-        ),
-      );
-      const form = await openFilledModal('Альфа');
-
-      fireEvent.submit(form);
-
-      expect(
-        await screen.findByText('Не удалось создать клан: название уже занято'),
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/clan_name_taken/)).not.toBeInTheDocument();
-    });
+  it('explains tag_taken', async () => {
+    held.add('clans:manage');
+    stub((_url, init) => (init.method === 'POST' ? json(envelope('tag_taken'), 409) : undefined));
+    await act(async () => render(<ClansPage />));
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Новый клан' })),
+    );
+    fireEvent.change(screen.getByLabelText('Тег'), { target: { value: 'VDV' } });
+    fireEvent.change(screen.getByLabelText('Название'), { target: { value: 'x' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Создать' })));
+    expect(await screen.findByText('Клан с таким тегом уже есть.')).toBeInTheDocument();
   });
 });

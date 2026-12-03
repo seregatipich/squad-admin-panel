@@ -1,57 +1,58 @@
 import { ApiError, apiFetch } from '@/lib/api';
+import { apiPath } from '@/lib/data/transport';
 import { forwardedClientHeaders } from '@/lib/forwarded-client';
 
+/** `PublicClan` — `clans/types.rs:113`. */
 export interface PublicClanSummary {
-  id: string;
+  id: number;
+  tag: string;
   name: string;
-  tags: string[];
-  description: string | null;
+  member_count: number;
 }
 
+/** `PublicClanDetail` — `clans/types.rs:136`: members by nickname only (no ids shown). */
 export interface PublicClan {
-  id: string;
+  id: number;
+  tag: string;
   name: string;
-  tags: string[];
-  description: string | null;
-  roster: Array<{ nickname: string; role: string }>;
-  activity: Array<{ day: string; online_seconds: number }>;
-  stats: {
-    from: string;
-    to: string;
-    roster_size: number;
-    online_seconds: number;
-    matches_played: number;
-    matches_total: number;
-    kills: number;
-    deaths: number;
-    revives: number;
-    kd: number;
-  };
-  matches: Array<{
-    id: string;
-    map: string | null;
-    layer: string | null;
-    winner: string | null;
-    is_seed: boolean;
-    started_at: string;
-    ended_at: string | null;
-    duration_seconds: number | null;
-  }>;
+  members: Array<{ player_id: number; name: string | null }>;
 }
 
+export interface PublicClanPage {
+  items: PublicClanSummary[];
+  next_cursor: string | null;
+}
+
+/** Clans per page of the public directory (the backend allows up to 200). */
+export const PUBLIC_CLANS_PAGE_LIMIT = 50;
+
+/** Longest cursor the backend accepts (`core/pagination.rs`); a longer one is not sent. */
+const MAX_CURSOR_LEN = 1024;
+
 /**
- * Loads the PII-free anonymous clan directory. Relays the visitor's IP so the
- * API rate-limits each visitor, not the web container as a whole.
+ * One page of the anonymous clan directory (`GET /public/clans?cursor=&limit=`, cached with an
+ * `ETag`). `null` when the backend refuses the cursor (`400`, e.g. a stale or edited link); other
+ * failures are rethrown for the error boundary. Relays the visitor's IP so the API rate-limits
+ * each visitor.
  */
-export async function getPublicClans(): Promise<{ items: PublicClanSummary[]; total: number }> {
-  return apiFetch('/api/v1/public/clans', { headers: await forwardedClientHeaders() });
+export async function getPublicClans(cursor?: string | null): Promise<PublicClanPage | null> {
+  if (cursor && cursor.length > MAX_CURSOR_LEN) return null;
+  try {
+    return await apiFetch<PublicClanPage>(
+      apiPath('/public/clans', { cursor, limit: PUBLIC_CLANS_PAGE_LIMIT }),
+      {
+        headers: await forwardedClientHeaders(),
+      },
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) return null;
+    throw error;
+  }
 }
 
 /**
- * Loads one public clan page. The API returns 404 when the clan is unknown or
- * its visibility is disabled, which resolves to `null`; every other failure
- * (429, 5xx, network) is rethrown so the error boundary can show it.
- * Relays the visitor's IP so the API rate-limits each visitor separately.
+ * One public clan (`GET /public/clans/{id}`). A `404` (unknown clan) or `400` (not a clan id)
+ * resolves to `null`; every other failure (429, 5xx, network) is rethrown for the error boundary.
  */
 export async function getPublicClan(id: string): Promise<PublicClan | null> {
   try {
@@ -59,11 +60,7 @@ export async function getPublicClan(id: string): Promise<PublicClan | null> {
       headers: await forwardedClientHeaders(),
     });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
+    if (error instanceof ApiError && (error.status === 404 || error.status === 400)) return null;
     throw error;
   }
-}
-
-export function formatOnlineHours(seconds: number): string {
-  return `${(Math.max(0, seconds) / 3600).toFixed(1).replace('.', ',')} ч`;
 }

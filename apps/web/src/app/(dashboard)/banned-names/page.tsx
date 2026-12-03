@@ -12,6 +12,7 @@ import {
   BannedNameRuleModal,
 } from '@/components/BannedNameRuleModal';
 import { RequestErrorBanner } from '@/components/RequestErrorBanner';
+import { ListCard, ResponsiveList, RowActions } from '@/components/templates';
 import {
   AlertDialog,
   Button,
@@ -21,6 +22,7 @@ import {
   PageContainer,
   PageHeader,
   Pagination,
+  PlusIcon,
   SearchField,
   Select,
   SkeletonTable,
@@ -31,27 +33,29 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { BannedNameRuleRow, BannedNameRulesHead, MATCH_TYPE_LABELS } from './BannedNameRuleRow';
+import { useMe } from '@/lib/me-context';
+import {
+  BANNED_NAME_ACTION_LABELS,
+  BannedNameRuleRow,
+  BannedNameRuleStatus,
+  BannedNameRulesHead,
+  bannedNameRuleActions,
+  MATCH_TYPE_LABELS,
+} from './BannedNameRuleRow';
 
 interface ListResponse {
   items: BannedNameRule[];
-  total: number;
-  page: number;
-  page_size: number;
-  /** Squad `ban` and `mod:ban_perm`: create and edit. */
-  can_mutate: boolean;
-  /** Squad `ban` and `mod:unban`: delete. */
-  can_delete: boolean;
 }
 
 const PAGE_SIZE = 50;
 
 export default function BannedNamesPage() {
-  const [rows, setRows] = useState<BannedNameRule[]>([]);
-  const [total, setTotal] = useState(0);
-  const [canMutate, setCanMutate] = useState(false);
-  const [canDelete, setCanDelete] = useState(false);
-  const showActions = canMutate || canDelete;
+  const { me } = useMe();
+  const canManage = me?.can_manage_ban_sources ?? false;
+  const canMutate = canManage;
+  const canDelete = canManage;
+  const showActions = canManage;
+  const [allRows, setAllRows] = useState<BannedNameRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -61,9 +65,9 @@ export default function BannedNamesPage() {
   const [page, setPage] = useState(1);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [modalInitial, setModalInitial] = useState<Partial<BannedNameRuleFormState>>({});
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [pendingDelete, setPendingDelete] = useState<BannedNameRule | null>(null);
 
   const typeFilterId = useId();
@@ -76,47 +80,42 @@ export default function BannedNamesPage() {
 
   const load = useCallback(async () => {
     const requestId = ++latestLoadRef.current;
-    const params = new URLSearchParams();
-    if (search.trim()) params.set('search', search.trim());
-    if (matchTypeFilter) params.set('match_type', matchTypeFilter);
-    if (activeFilter) params.set('is_active', activeFilter);
-    params.set('page', String(page));
-    params.set('page_size', String(PAGE_SIZE));
-    let steppedBack = false;
     try {
-      const body = await apiFetch<ListResponse>(`/api/v1/banned-names?${params.toString()}`);
-      // Ответ на устаревший поиск или страницу не должен затирать свежий.
+      // GET /banned-names returns `{items}` and takes no query (routes.rs:233, 1060).
+      const body = await apiFetch<ListResponse>('/api/v1/banned-names');
       if (requestId !== latestLoadRef.current) return;
-      // Удалили последнюю строку последней страницы: страницы больше нет, поэтому
-      // вместо «Правил пока нет» с «Стр. 2 из 1» возвращаемся на последнюю.
-      const lastPage = Math.max(1, Math.ceil(body.total / PAGE_SIZE));
-      if (page > lastPage) {
-        steppedBack = true;
-        setLoading(true);
-        setPage(lastPage);
-        return;
-      }
-      setRows(body.items);
-      setTotal(body.total);
-      setCanMutate(body.can_mutate);
-      setCanDelete(body.can_delete);
+      setAllRows(Array.isArray(body.items) ? body.items : []);
       setMsg((current) => (current?.kind === 'err' ? null : current));
     } catch (e) {
       if (requestId !== latestLoadRef.current) return;
-      // Строки прежнего запроса не должны стоять под сообщением об ошибке.
-      setRows([]);
-      setTotal(0);
+      setAllRows([]);
       setMsg({ kind: 'err', text: describeLoadError(e) });
     } finally {
-      if (requestId === latestLoadRef.current && !steppedBack) setLoading(false);
+      if (requestId === latestLoadRef.current) setLoading(false);
     }
-  }, [search, matchTypeFilter, activeFilter, page]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const filtered = allRows.filter((rule) => {
+    if (search.trim() && !rule.pattern.toLowerCase().includes(search.trim().toLowerCase())) {
+      return false;
+    }
+    if (matchTypeFilter && rule.mode !== matchTypeFilter) return false;
+    if (activeFilter === 'true' && !rule.enabled) return false;
+    if (activeFilter === 'false' && rule.enabled) return false;
+    return true;
+  });
+  const total = filtered.length;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const rows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage);
+  }, [page, safePage]);
   const filtersApplied = search.trim() !== '' || matchTypeFilter !== '' || activeFilter !== '';
 
   function resetFilters() {
@@ -133,7 +132,8 @@ export default function BannedNamesPage() {
 
   const createButton = canMutate ? (
     <Button variant="primary" onClick={openCreate}>
-      Добавить правило
+      <PlusIcon />
+      Создать правило
     </Button>
   ) : null;
 
@@ -148,10 +148,10 @@ export default function BannedNamesPage() {
     setEditingId(rule.id);
     setModalInitial({
       pattern: rule.pattern,
-      match_type: rule.match_type,
+      match_type: rule.mode,
       action: rule.action,
-      reason: rule.reason ?? '',
-      is_active: rule.is_active,
+      reason: rule.kick_message ?? '',
+      is_active: rule.enabled,
     });
     setMsg(null);
     setModalOpen(true);
@@ -182,8 +182,12 @@ export default function BannedNamesPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Забаненные ники"
-        subtitle="Чёрный список ников: правила проверяются при подключении игрока. Тип матчинга — точное совпадение, вхождение подстроки или регулярное выражение (регистр игнорируется для точного совпадения и вхождения)."
+        title="Баны ников"
+        subtitle={
+          <span title="Тип матчинга — точное совпадение, вхождение подстроки или регулярное выражение; регистр игнорируется для точного совпадения и вхождения.">
+            Ники, которые проверяются при подключении игрока.
+          </span>
+        }
       />
 
       {msg?.kind === 'ok' ? (
@@ -278,30 +282,62 @@ export default function BannedNamesPage() {
             />
           )
         ) : (
-          <Table ariaLabel="Правила чёрного списка ников">
-            <BannedNameRulesHead showActions={showActions} />
-            <TableBody>
-              {rows.map((rule) => (
-                <BannedNameRuleRow
-                  key={rule.id}
-                  rule={rule}
-                  highlighted={highlightedRuleId === rule.id}
-                  showActions={showActions}
-                  canMutate={canMutate}
-                  canDelete={canDelete}
-                  deleting={deletingId === rule.id}
-                  onEdit={openEdit}
-                  onDelete={setPendingDelete}
-                />
-              ))}
-            </TableBody>
-          </Table>
+          <ResponsiveList
+            label="Правила чёрного списка ников"
+            items={rows}
+            getKey={(rule) => String(rule.id)}
+            framed={false}
+            renderCard={(rule) => (
+              // §2.C mobile: «`advert` · Вхождение → Кик · 4 срабатывания».
+              <ListCard
+                title={<span className="break-all font-mono text-xs">{rule.pattern}</span>}
+                status={<BannedNameRuleStatus rule={rule} />}
+                subtitle={`${MATCH_TYPE_LABELS[rule.mode]} → ${BANNED_NAME_ACTION_LABELS[rule.action]}`}
+                meta={rule.kick_message ?? undefined}
+                actions={
+                  <RowActions
+                    actions={bannedNameRuleActions({
+                      rule,
+                      canMutate,
+                      canDelete,
+                      deleting: deletingId === rule.id,
+                      onEdit: openEdit,
+                      onDelete: setPendingDelete,
+                    })}
+                    label={`Действия: ${rule.pattern}`}
+                    title={rule.pattern}
+                    cancelLabel="Отмена"
+                  />
+                }
+              />
+            )}
+            table={
+              <Table ariaLabel="Правила чёрного списка ников">
+                <BannedNameRulesHead showActions={showActions} />
+                <TableBody>
+                  {rows.map((rule) => (
+                    <BannedNameRuleRow
+                      key={rule.id}
+                      rule={rule}
+                      highlighted={highlightedRuleId === String(rule.id)}
+                      showActions={showActions}
+                      canMutate={canMutate}
+                      canDelete={canDelete}
+                      deleting={deletingId === rule.id}
+                      onEdit={openEdit}
+                      onDelete={setPendingDelete}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            }
+          />
         )}
       </Card>
 
       {/* Пустая страница за пределами выдачи — не повод отнимать навигацию:
           иначе с page=2, опустевшей после удаления, некуда вернуться. */}
-      {!loading && total > 0 ? (
+      {!loading && total > 0 && (totalPages > 1 || page > 1) ? (
         <div className="flex justify-end">
           <Pagination
             page={page}
@@ -321,7 +357,7 @@ export default function BannedNamesPage() {
         open={modalOpen}
         editingId={editingId}
         initial={modalInitial}
-        canLift={canDelete}
+        canLift={canManage}
         onClose={() => setModalOpen(false)}
         onSaved={() => void handleSaved()}
       />

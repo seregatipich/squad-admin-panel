@@ -1,4 +1,4 @@
-import { formatAbsolute } from '@/components/ui/DateTime';
+import { formatShort } from '@/components/ui/DateTime';
 import { INTL_LOCALE } from '@/i18n/config';
 
 export function formatBytes(bytes: number): string {
@@ -104,24 +104,24 @@ export function formatDateOnly(value: string | null | undefined, fallback = '—
 }
 
 /**
- * The panel's absolute date-time (`09.07.2026, 13:05:00`, see {@link formatAbsolute}),
- * for a value that may be missing.
+ * The panel's list date-time (`09.07 13:05`, see {@link formatShort}), for a value that may be
+ * missing. The full time belongs in a tooltip (`DateTime`, or a `title` with `formatAbsolute`).
  *
  * @param value ISO timestamp; `null`, `undefined` or an unparsable value yields `fallback`.
  * @param fallback What to show when there is no valid timestamp; defaults to an em dash.
  */
 export function formatDateOrDash(value: string | null | undefined, fallback = '—'): string {
-  return (value ? formatAbsolute(value) : null) ?? fallback;
+  return (value ? formatShort(value) : null) ?? fallback;
 }
 
 /**
- * The panel's single `ru-RU` date-time format (`09.07.2026, 13:05`), rendered
- * in the browser's zone.
+ * The panel's single `ru-RU` date-time format (`09.07 13:05`, §1.2; the year only when it is not
+ * the current one), rendered in the browser's zone. The full time belongs in a tooltip.
  *
  * @param iso ISO timestamp; `null`, `undefined` or an unparsable value yields `fallback`.
  * @param fallback What to show when there is no valid timestamp; defaults to an em dash.
- * @param options `seconds: true` appends the seconds (`09.07.2026, 13:05:09`), as the events
- *   page shows them.
+ * @param options `seconds: true` gives the full value with the year and seconds
+ *   (`09.07.2026, 13:05:09`) — for tooltips and the events page.
  */
 export function formatDateTimeRu(
   iso: string | null | undefined,
@@ -131,13 +131,14 @@ export function formatDateTimeRu(
   if (!iso) return fallback;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return fallback;
+  if (!options.seconds) return formatShort(date) ?? fallback;
   return date.toLocaleString(INTL_LOCALE, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    ...(options.seconds ? { second: '2-digit' } : {}),
+    second: '2-digit',
   });
 }
 

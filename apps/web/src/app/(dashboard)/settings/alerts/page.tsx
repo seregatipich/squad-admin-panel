@@ -2,15 +2,15 @@
 
 import { useState } from 'react';
 import { RuleRowControls } from '@/components/RuleRowControls';
+import { EntitySheet, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   Button,
   Card,
-  CardBody,
-  CardFooter,
   CardHeader,
   Checkbox,
+  DateTime,
   EmptyState,
   FieldRow,
   GroupedRow,
@@ -29,7 +29,6 @@ import {
 } from '@/components/ui';
 import { apiSend } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
-import { formatDateOrDash } from '@/lib/format';
 import { hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource } from '@/lib/use-polled-resource';
 
@@ -59,7 +58,7 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string; hint: string }
   {
     value: 'server_crashed',
     label: 'Падение сервера',
-    hint: 'Срабатывает на событие server.crashed.',
+    hint: 'Срабатывает, когда игровой сервер падает.',
   },
   {
     value: 'unusual_activity',
@@ -92,6 +91,35 @@ function severityBadge(severity: string) {
 
 function channelLabel(channel: string): string {
   return CHANNEL_OPTIONS.find((option) => option.value === channel)?.label ?? channel;
+}
+
+/** Как назвать поле данных срабатывания по-русски; ключи-идентификаторы остаются только в JSON. */
+const PAYLOAD_TEXT: Record<string, (value: unknown) => string> = {
+  server: (v) => `сервер ${String(v)}`,
+  server_name: (v) => `сервер ${String(v)}`,
+  exit_code: (v) => `код выхода ${String(v)}`,
+  connectCount: (v) => `подключений: ${String(v)}`,
+  windowMinutes: (v) => `за ${String(v)} мин`,
+  threshold: (v) => `порог ${String(v)}`,
+  ip: (v) => `IP ${String(v)}`,
+  source_name: (v) => `источник «${String(v)}»`,
+  consecutive_failures: (v) => `неудач подряд: ${String(v)}`,
+  error: (v) => `ошибка: ${String(v)}`,
+  age_seconds: (v) => `список не обновлялся ${Math.round(Number(v) / 60)} мин`,
+  stale: (v) => `устаревших списков: ${String(v)}`,
+};
+
+/**
+ * Человеческая строка по данным срабатывания (§2.G): «сервер Narva, код выхода 1». Сырой JSON —
+ * в раскрытии под ней (ревью П5 W5).
+ */
+function describeAlertPayload(payload: Record<string, unknown>): string {
+  const parts = Object.entries(payload)
+    .filter(([key, value]) => value !== null && value !== undefined && key in PAYLOAD_TEXT)
+    .map(([key, value]) => (PAYLOAD_TEXT[key] as (v: unknown) => string)(value));
+  if (parts.length === 0) return 'Подробности — в JSON';
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function typeLabel(type: string): string {
@@ -171,6 +199,7 @@ export default function AlertsPage() {
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [creating, setCreating] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AlertRule | null>(null);
 
@@ -187,8 +216,7 @@ export default function AlertsPage() {
     }));
   }
 
-  async function createRule(event: React.SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createRule() {
     if (!form.name.trim()) {
       setError('Укажите имя правила.');
       return;
@@ -216,6 +244,7 @@ export default function AlertsPage() {
         },
       });
       setForm({ ...EMPTY_FORM });
+      setCreateOpen(false);
       await refresh();
     } catch (err) {
       setError(`Не удалось создать правило: ${describeKnownError(err, ALERT_ERROR_TEXT)}`);
@@ -258,11 +287,27 @@ export default function AlertsPage() {
 
   const selectedType = TYPE_OPTIONS.find((option) => option.value === form.type);
 
+  function openCreate() {
+    setError(null);
+    setCreateOpen(true);
+  }
+
   return (
     <>
       <PageHeader
         title="Оповещения"
-        subtitle="Правила оповещений о падении сервера, аномальной активности и входе админов с нового IP. Доставка по Email и Web Push включается ключами окружения; без них срабатывания записываются в историю без отправки."
+        subtitle={
+          <span title="Доставка по Email и Web Push включается ключами окружения; без них срабатывания записываются в историю без отправки.">
+            Падение сервера, аномальная активность и вход админов с нового IP.
+          </span>
+        }
+        actions={
+          canManage && !loading ? (
+            <Button variant="primary" onClick={openCreate}>
+              Новое правило
+            </Button>
+          ) : undefined
+        }
       />
 
       {!loading && !canManage ? (
@@ -286,7 +331,7 @@ export default function AlertsPage() {
         />
       ) : null}
 
-      {error ? <InlineBanner tone="crit" title={error} /> : null}
+      {error && !createOpen ? <InlineBanner tone="crit" title={error} /> : null}
 
       {loading ? (
         <>
@@ -299,118 +344,6 @@ export default function AlertsPage() {
         </>
       ) : (
         <>
-          {canManage ? (
-            <Card padding="none" as="section">
-              <CardHeader title="Добавить правило" />
-              <form onSubmit={createRule}>
-                <CardBody className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <FieldRow label="Имя">
-                      <TextInput
-                        value={form.name}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, name: event.target.value }))
-                        }
-                        placeholder="Падение боевого сервера"
-                      />
-                    </FieldRow>
-                    <FieldRow label="Тип" hint={selectedType?.hint}>
-                      <Select
-                        value={form.type}
-                        onChange={(event) =>
-                          setForm((prev) => ({ ...prev, type: event.target.value }))
-                        }
-                      >
-                        {TYPE_OPTIONS.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldRow>
-                  </div>
-
-                  {form.type === 'unusual_activity' ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <FieldRow label="Окно, мин">
-                        <TextInput
-                          type="number"
-                          min={1}
-                          value={form.windowMinutes}
-                          onChange={(event) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              windowMinutes: event.target.value,
-                            }))
-                          }
-                        />
-                      </FieldRow>
-                      <FieldRow label="Порог подключений">
-                        <TextInput
-                          type="number"
-                          min={1}
-                          value={form.connectThreshold}
-                          onChange={(event) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              connectThreshold: event.target.value,
-                            }))
-                          }
-                        />
-                      </FieldRow>
-                    </div>
-                  ) : null}
-
-                  {form.type === 'custom' ? (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                      <FieldRow label="Тип события (eventKind)">
-                        <TextInput
-                          value={form.eventKind}
-                          onChange={(event) =>
-                            setForm((prev) => ({ ...prev, eventKind: event.target.value }))
-                          }
-                          placeholder="rcon.disconnected"
-                        />
-                      </FieldRow>
-                      <FieldRow label="Порог" hint="0 — без порога.">
-                        <TextInput
-                          type="number"
-                          min={0}
-                          value={form.threshold}
-                          onChange={(event) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              threshold: event.target.value,
-                            }))
-                          }
-                        />
-                      </FieldRow>
-                    </div>
-                  ) : null}
-
-                  <fieldset className="space-y-1">
-                    <legend className="text-xs font-medium text-ink-2">Каналы доставки</legend>
-                    <div className="flex flex-wrap gap-4">
-                      {CHANNEL_OPTIONS.map((option) => (
-                        <Checkbox
-                          key={option.value}
-                          label={option.label}
-                          checked={form.channels.includes(option.value)}
-                          onChange={() => toggleChannel(option.value)}
-                        />
-                      ))}
-                    </div>
-                  </fieldset>
-                </CardBody>
-                <CardFooter>
-                  <Button type="submit" variant="primary" loading={creating}>
-                    Добавить правило
-                  </Button>
-                </CardFooter>
-              </form>
-            </Card>
-          ) : null}
-
           <Card padding="none" as="section">
             <CardHeader title="Правила" count={rules.length > 0 ? rules.length : undefined} />
             {rules.length === 0 ? (
@@ -418,7 +351,7 @@ export default function AlertsPage() {
                 title="Правил пока нет"
                 description={
                   canManage
-                    ? 'Добавьте первое правило формой выше — до этого срабатывания не записываются.'
+                    ? 'Добавьте первое правило кнопкой «Новое правило» — до этого срабатывания не записываются.'
                     : 'Правила добавляет администратор с правом изменения ролей.'
                 }
               />
@@ -465,56 +398,220 @@ export default function AlertsPage() {
                 description="Здесь появятся события, поднятые правилами, — вместе с тем, ушло ли по ним оповещение."
               />
             ) : (
-              <Table ariaLabel="История срабатываний правил">
-                <TableHead>
-                  <tr>
-                    <Th>Время</Th>
-                    <Th>Правило</Th>
-                    <Th>Важность</Th>
-                    <Th>Доставлено</Th>
-                    <Th>Данные</Th>
-                  </tr>
-                </TableHead>
-                <TableBody>
-                  {events.map((event) => {
-                    const severity = severityBadge(event.severity);
-                    return (
-                      <TableRow key={event.id}>
-                        <Td className="whitespace-nowrap text-xs text-ink-2">
-                          {formatDateOrDash(event.triggered_at)}
-                        </Td>
-                        <Td>
+              // На телефоне — карточки (Recheck П5): таблица в пять колонок не помещалась.
+              <ResponsiveList
+                label="История срабатываний правил"
+                framed={false}
+                items={events}
+                getKey={(event) => event.id}
+                renderCard={(event) => {
+                  const severity = severityBadge(event.severity);
+                  return (
+                    <div className="space-y-1 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-[13px] font-medium text-ink">
                           {event.rule_name ?? '—'}
-                          {event.rule_type ? (
-                            <span className="ml-1 text-xs text-ink-3">
-                              ({typeLabel(event.rule_type)})
-                            </span>
-                          ) : null}
-                        </Td>
-                        <Td>
-                          <Badge tone={severity.tone} size="sm">
-                            {severity.label}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          <Badge tone={event.delivered ? 'good' : 'neutral'} size="sm">
-                            {event.delivered ? 'да' : 'нет'}
-                          </Badge>
-                        </Td>
-                        <Td>
-                          <code className="break-all font-mono text-2xs text-ink-3">
-                            {JSON.stringify(event.payload)}
-                          </code>
-                        </Td>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                        </span>
+                        <Badge tone={severity.tone} size="sm">
+                          {severity.label}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap gap-x-3 font-mono text-[11px] text-ink-3">
+                        <span>
+                          <DateTime value={event.triggered_at} />
+                        </span>
+                        {event.rule_type ? <span>{typeLabel(event.rule_type)}</span> : null}
+                        <span>доставлено: {event.delivered ? 'да' : 'нет'}</span>
+                      </div>
+                      <p className="text-xs text-ink-2">{describeAlertPayload(event.payload)}</p>
+                      <details className="text-2xs text-ink-4">
+                        <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                          JSON
+                        </summary>
+                        <code className="break-all font-mono text-ink-3">
+                          {JSON.stringify(event.payload)}
+                        </code>
+                      </details>
+                    </div>
+                  );
+                }}
+                table={
+                  <Table ariaLabel="История срабатываний правил">
+                    <TableHead>
+                      <tr>
+                        <Th>Время</Th>
+                        <Th>Правило</Th>
+                        <Th>Важность</Th>
+                        <Th>Доставлено</Th>
+                        <Th>Данные</Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {events.map((event) => {
+                        const severity = severityBadge(event.severity);
+                        return (
+                          <TableRow key={event.id}>
+                            <Td className="whitespace-nowrap text-xs text-ink-2">
+                              <DateTime value={event.triggered_at} />
+                            </Td>
+                            <Td>
+                              {event.rule_name ?? '—'}
+                              {event.rule_type ? (
+                                <span className="ml-1 text-xs text-ink-3">
+                                  ({typeLabel(event.rule_type)})
+                                </span>
+                              ) : null}
+                            </Td>
+                            <Td>
+                              <Badge tone={severity.tone} size="sm">
+                                {severity.label}
+                              </Badge>
+                            </Td>
+                            <Td>
+                              <Badge tone={event.delivered ? 'good' : 'neutral'} size="sm">
+                                {event.delivered ? 'да' : 'нет'}
+                              </Badge>
+                            </Td>
+                            <Td>
+                              <span className="text-xs text-ink-2">
+                                {describeAlertPayload(event.payload)}
+                              </span>
+                              {/* Исходные данные — по запросу, а не вместо описания (§2.G). */}
+                              <details className="mt-0.5 text-2xs text-ink-4">
+                                <summary className="cursor-pointer select-none pointer-coarse:min-h-10 pointer-coarse:py-3">
+                                  JSON
+                                </summary>
+                                <code className="break-all font-mono text-ink-3">
+                                  {JSON.stringify(event.payload)}
+                                </code>
+                              </details>
+                            </Td>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                }
+              />
             )}
           </Card>
         </>
       )}
+
+      {canManage ? (
+        // §2.G: правила первыми, создание — в диалоге «Новое правило».
+        <EntitySheet
+          open={createOpen}
+          onOpenChange={(open) => {
+            if (!open && !creating) setCreateOpen(false);
+          }}
+          title="Новое правило"
+          description="Оповещения"
+          submitLabel="Добавить правило"
+          cancelLabel="Отмена"
+          onSubmit={() => void createRule()}
+          submitting={creating}
+        >
+          {createOpen ? (
+            <div className="space-y-4">
+              {error ? <InlineBanner tone="crit" title={error} /> : null}
+              <div className="grid grid-cols-1 gap-4">
+                <FieldRow label="Имя">
+                  <TextInput
+                    value={form.name}
+                    onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
+                    placeholder="Падение боевого сервера"
+                  />
+                </FieldRow>
+                <FieldRow label="Тип" hint={selectedType?.hint}>
+                  <Select
+                    value={form.type}
+                    onChange={(event) => setForm((prev) => ({ ...prev, type: event.target.value }))}
+                  >
+                    {TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                </FieldRow>
+              </div>
+
+              {form.type === 'unusual_activity' ? (
+                <div className="grid grid-cols-1 gap-4">
+                  <FieldRow label="Окно, мин">
+                    <TextInput
+                      type="number"
+                      min={1}
+                      value={form.windowMinutes}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          windowMinutes: event.target.value,
+                        }))
+                      }
+                    />
+                  </FieldRow>
+                  <FieldRow label="Порог подключений">
+                    <TextInput
+                      type="number"
+                      min={1}
+                      value={form.connectThreshold}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          connectThreshold: event.target.value,
+                        }))
+                      }
+                    />
+                  </FieldRow>
+                </div>
+              ) : null}
+
+              {form.type === 'custom' ? (
+                <div className="grid grid-cols-1 gap-4">
+                  <FieldRow label="Тип события (eventKind)">
+                    <TextInput
+                      value={form.eventKind}
+                      onChange={(event) =>
+                        setForm((prev) => ({ ...prev, eventKind: event.target.value }))
+                      }
+                      placeholder="rcon.disconnected"
+                    />
+                  </FieldRow>
+                  <FieldRow label="Порог" hint="0 — без порога.">
+                    <TextInput
+                      type="number"
+                      min={0}
+                      value={form.threshold}
+                      onChange={(event) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          threshold: event.target.value,
+                        }))
+                      }
+                    />
+                  </FieldRow>
+                </div>
+              ) : null}
+
+              <fieldset className="space-y-1">
+                <legend className="text-xs font-medium text-ink-2">Каналы доставки</legend>
+                <div className="flex flex-wrap gap-4">
+                  {CHANNEL_OPTIONS.map((option) => (
+                    <Checkbox
+                      key={option.value}
+                      label={option.label}
+                      checked={form.channels.includes(option.value)}
+                      onChange={() => toggleChannel(option.value)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+          ) : null}
+        </EntitySheet>
+      ) : null}
 
       <AlertDialog
         open={pendingDelete !== null}

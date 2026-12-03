@@ -10,26 +10,13 @@ async function getHeaderEntries() {
 }
 
 describe('next.config.mjs headers()', () => {
-  it("sets X-Content-Type-Options and X-Frame-Options on every route '/(.*)'", async () => {
+  it("sets X-Frame-Options, Permissions-Policy and COOP on every route '/(.*)'", async () => {
     const entries = await getHeaderEntries();
     const base = entries.find((entry) => entry.source === '/(.*)');
 
     expect(base?.headers).toEqual(
       expect.arrayContaining([
-        { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'X-Frame-Options', value: 'DENY' },
-      ]),
-    );
-  });
-
-  it('sets HSTS, Referrer-Policy, Permissions-Policy and COOP on every route', async () => {
-    const entries = await getHeaderEntries();
-    const base = entries.find((entry) => entry.source === '/(.*)');
-
-    expect(base?.headers).toEqual(
-      expect.arrayContaining([
-        { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
-        { key: 'Referrer-Policy', value: 'no-referrer' },
         {
           key: 'Permissions-Policy',
           value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
@@ -39,13 +26,16 @@ describe('next.config.mjs headers()', () => {
     );
   });
 
-  it('does not commit the whole domain to HSTS (no includeSubDomains / preload)', async () => {
+  // Caddy in front of the panel sets these; a second copy from Next would duplicate them.
+  it('leaves HSTS, nosniff and Referrer-Policy to Caddy', async () => {
     const entries = await getHeaderEntries();
-    const hsts = entries
-      .flatMap((entry) => entry.headers)
-      .find((header) => header.key === 'Strict-Transport-Security');
+    const keys = entries.flatMap((entry) =>
+      entry.headers.map((header) => header.key.toLowerCase()),
+    );
 
-    expect(hsts?.value).not.toMatch(/includeSubDomains|preload/i);
+    expect(keys).not.toContain('strict-transport-security');
+    expect(keys).not.toContain('x-content-type-options');
+    expect(keys).not.toContain('referrer-policy');
   });
 
   it('does not advertise the framework through X-Powered-By', () => {
@@ -99,6 +89,11 @@ describe('next.config.mjs rewrites()', () => {
     const rewrites = await nextConfig.rewrites();
     const sources = (Array.isArray(rewrites) ? rewrites : []).map((rule) => rule.source);
     expect(sources).toContain('/health');
+    const health = (Array.isArray(rewrites) ? rewrites : []).find(
+      (rule) => rule.source === '/health',
+    );
+    // `${API_URL}/health` loops through Caddy back to Next; the backend's route is /api/v1/health.
+    expect(health?.destination).toMatch(/\/api\/v1\/health$/);
     expect(sources).not.toContain('/ready');
     expect(sources).not.toContain('/metrics');
   });

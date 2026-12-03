@@ -22,12 +22,19 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      // Tests run in real mode: the mock seam resolves to its stub (see next.config.mjs).
+      '@local-mocks': path.resolve(__dirname, './src/lib/local-mocks-absent'),
     },
   },
   test: {
     clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/.next/**', 'test/e2e/**'],
     passWithNoTests: true,
+    // A stuck test must fail loudly instead of hanging the gate. The slowest test of the full suite
+    // takes ~1 s and the slowest file ~2 s, so these limits leave a wide margin on a loaded box.
+    testTimeout: 15_000,
+    hookTimeout: 15_000,
+    teardownTimeout: 10_000,
     // Worker threads start faster than the default child processes and use
     // about half their system CPU: ~20% less wall time for the full suite,
     // a few percent under --coverage, where instrumentation dominates.
@@ -57,6 +64,8 @@ export default defineConfig({
     // (src/test-setup.ts checks `typeof document`), so node-environment files
     // never load testing-library or react-dom.
     setupFiles: ['./src/test-setup.ts'],
+    // Suites of the full nav tree see every section; src/lib/features.test.ts turns the gate on.
+    env: { SAP_SHOW_ALL_SECTIONS: '1' },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json-summary'],

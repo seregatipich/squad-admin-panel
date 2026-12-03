@@ -1,6 +1,6 @@
 'use client';
 
-import type { PlayerSearchResponse, ServerListResponse } from '@squad/shared-types';
+import type { ServerListResponse } from '@squad/shared-types';
 import { useRouter } from 'next/navigation';
 import {
   type KeyboardEvent,
@@ -12,7 +12,6 @@ import {
   useState,
 } from 'react';
 import { Modal, TextInput } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
 import {
   filterPageResults,
   filterServerResults,
@@ -25,12 +24,26 @@ import {
   type ServerResult,
   shouldSearchPlayers,
 } from '@/lib/commandPalette';
-import { NAV_GROUPS } from '@/lib/nav';
+import type { PlayerSummary } from '@/lib/data/dto';
+import { listPlayers, playerLabel } from '@/lib/data/players';
+import { NAV_ALL } from '@/lib/nav';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 const NO_SERVERS: ServerResult[] = [];
 
 const PLAYER_SEARCH_DEBOUNCE_MS = 250;
+
+const PLAYER_SEARCH_LIMIT = 8;
+
+function toSearchResult(player: PlayerSummary): PlayerSearchResult {
+  return {
+    id: String(player.id),
+    steam_id64: player.steam_id,
+    canonical_name: playerLabel(player),
+    eos_id: player.eos_id,
+    clan_name: null,
+  };
+}
 
 interface Section {
   title: string;
@@ -38,7 +51,7 @@ interface Section {
 }
 
 /**
- * Global Ctrl+K / Cmd+K command palette: jump to a page (from {@link NAV_GROUPS}, gated by `permissions`), a player (debounced search
+ * Global Ctrl+K / Cmd+K command palette: jump to a page (from {@link NAV_ALL}, with its hint as a second line, gated by `permissions`), a player (debounced search
  * from `PLAYER_SEARCH_MIN_LENGTH` characters) or a server (fetched once, filtered client-side).
  * The window is a {@link Modal} (native `<dialog>`): Tab stays inside, Escape/backdrop closes, focus returns to the opener.
  */
@@ -100,9 +113,10 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
     }
     let cancelled = false;
     const timer = setTimeout(() => {
-      apiFetch<PlayerSearchResponse>(`/api/v1/players/search?q=${encodeURIComponent(query.trim())}`)
-        .then((data) => {
-          if (!cancelled) setPlayers(data.items ?? []);
+      // `GET /players?q=` (players/types.rs:17): there is no `/players/search` in garnison-backend.
+      listPlayers({ q: query.trim(), limit: PLAYER_SEARCH_LIMIT })
+        .then((page) => {
+          if (!cancelled) setPlayers(page.items.map(toSearchResult));
         })
         .catch(() => {
           if (!cancelled) setPlayers([]);
@@ -115,7 +129,7 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
   }, [open, query]);
 
   const sections: Section[] = useMemo(() => {
-    const pageResults: PaletteResult[] = filterPageResults(NAV_GROUPS, permissions, query).map(
+    const pageResults: PaletteResult[] = filterPageResults(NAV_ALL, permissions, query).map(
       (item) => ({ kind: 'page', ...item }),
     );
     const playerResults: PaletteResult[] = players.map((player) => ({
@@ -164,8 +178,15 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
   const activeId = `${listId}-option-${selectedIndex}`;
 
   return (
-    <Modal open onClose={close} title="Командная панель" closeLabel="Закрыть" size="md">
-      <div className="space-y-3">
+    <Modal
+      open
+      onClose={close}
+      title="Командная панель"
+      closeLabel="Закрыть"
+      size="md"
+      mobileFullscreen="fill"
+    >
+      <div className="space-y-3 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col">
         <TextInput
           ref={inputRef}
           value={query}
@@ -187,7 +208,7 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
           id={listId}
           role="listbox"
           aria-label="Результаты"
-          className="max-h-96 overflow-auto py-2"
+          className="max-h-96 overflow-auto py-2 max-sm:min-h-0 max-sm:max-h-none max-sm:flex-1"
         >
           {sections.length === 0 ? (
             <p className="px-4 py-3 text-xs text-ink-3">Ничего не найдено.</p>
@@ -203,6 +224,10 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
                   // this row's index, not the counter's final value.
                   const index = rowIndex;
                   const active = index === selectedIndex;
+                  // Section hints left the sidebar for the palette (spec 4a): a second line that
+                  // describes the row without becoming part of its name.
+                  const hint = result.kind === 'page' ? result.hint : undefined;
+                  const hintId = hint ? `${listId}-hint-${index}` : undefined;
                   return (
                     <button
                       key={`${result.kind}-${result.kind === 'page' ? result.href : result.id}`}
@@ -210,13 +235,19 @@ export function CommandPalette({ permissions }: { permissions: string[] }) {
                       type="button"
                       role="option"
                       aria-selected={active}
+                      aria-describedby={hintId}
                       onClick={() => select(result)}
                       onMouseEnter={() => setSelectedIndex(index)}
                       className={`block w-full px-4 py-2 text-left text-[13px] transition-colors ${
                         active ? 'bg-accent-dim text-ink' : 'text-ink-2 hover:bg-raised'
                       }`}
                     >
-                      {resultLabel(result)}
+                      <span className="block">{resultLabel(result)}</span>
+                      {hint ? (
+                        <span id={hintId} className="block text-xs text-ink-3">
+                          {hint}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}

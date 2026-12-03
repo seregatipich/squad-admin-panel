@@ -6,10 +6,6 @@ import { describeLoadError } from '@/lib/load-error';
  * side-effect-free and framework-free so they're trivial to unit test.
  */
 
-export interface DeprecationGate {
-  deprecated: boolean;
-}
-
 /**
  * Formats the elapsed time since a match started, for the widget's "идёт N
  * мин" label. Returns "—" when there is no open match (`startedAtIso` is
@@ -24,17 +20,6 @@ export function formatMatchElapsed(startedAtIso: string | null, nowMs: number): 
   const hours = Math.floor(elapsedMin / 60);
   const mins = elapsedMin % 60;
   return `${hours} ч ${String(mins).padStart(2, '0')} мин`;
-}
-
-/**
- * Whether the layer picker's submit button may be enabled: nothing selected
- * never submits; a deprecated layer additionally requires the explicit
- * "Понимаю, слой устаревший" checkbox to be ticked.
- */
-export function canSubmitLayer(layer: DeprecationGate | null, confirmChecked: boolean): boolean {
-  if (!layer) return false;
-  if (layer.deprecated && !confirmChecked) return false;
-  return true;
 }
 
 /** A catalog row as the picker needs it: `name` is the Squad layer id the game accepts. */
@@ -98,7 +83,6 @@ export function filterLayers<T extends LayerLabelParts>(rows: T[], query: string
 
 const MAP_ERROR_TEXT: Record<string, string> = {
   unknown_layer: 'Такого слоя нет в каталоге.',
-  deprecated_layer_confirmation_required: 'Слой устаревший — подтвердите выбор галочкой.',
   rcon_unavailable: 'RCON сервера недоступен. Проверьте, что сервер запущен.',
   rcon_failed: 'Сервер не принял команду RCON.',
   forbidden: 'Недостаточно прав для управления картой.',

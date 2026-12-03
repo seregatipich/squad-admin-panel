@@ -10,14 +10,6 @@ export interface FileItem {
   behavior: 'hot_reload' | 'requires_restart' | 'rotation';
   /** The file is on disk. `false` with `unreadable` means the read failed, not that it is absent. */
   exists: boolean;
-  /** The bridge could not read the file (outage, no access); absent in answers of older APIs. */
-  unreadable?: boolean;
-  /** `snapshot` for an external server: the copy its game host pushed. Absent for container servers. */
-  source?: 'snapshot';
-  /** When the latest push that carried the file arrived; external servers only. */
-  snapshot_at?: string | null;
-  /** `false` for an external server's files; absent (writable) for container servers. */
-  writable?: boolean;
 }
 
 /**
@@ -51,15 +43,11 @@ interface FileListProps {
   selected: string | null;
   driftItems: DriftItem[];
   onSelect: (name: string) => void;
-  /** The files are a read-only copy from the game host: «нет файла» means the host did not send it. */
-  readOnly?: boolean;
 }
 
 /**
  * Список файлов конфигурации с пометками «на лету»/«рестарт», дрейфа и состояния на диске:
- * «нет файла» (сохранение создаст его) и «не читается» (сбой чтения, а не отсутствие файла).
- * У внешнего сервера (`readOnly`) «нет файла» значит, что последняя копия с игрового хоста его
- * не содержала.
+ * «нет файла» (сохранение создаст его).
  *
  * Обёрнут в `memo`: при наборе текста в редакторе страница перерисовывается на
  * каждое нажатие, а пропсы списка не меняются, поэтому список (и поиск дрейфа
@@ -70,11 +58,24 @@ export const FileList = memo(function FileList({
   selected,
   driftItems,
   onSelect,
-  readOnly = false,
 }: FileListProps) {
   return (
     <Card padding="none">
-      <CardHeader title="Файлы" count={files.length} />
+      {/* §2.B: легенда бейджей режима применения — в подсказке под заголовком. */}
+      <CardHeader
+        title="Файлы"
+        count={files.length}
+        description={
+          <span
+            title={Object.values(BEHAVIOR_BADGE)
+              .map((b) => `${b.label} — ${b.hint}`)
+              .join('\n')}
+            className="cursor-help underline decoration-dotted underline-offset-2"
+          >
+            Когда применяется правка
+          </span>
+        }
+      />
       <ul className="max-h-[70vh] divide-y divide-line overflow-y-auto">
         {files.map((f) => {
           const badge = BEHAVIOR_BADGE[f.behavior];
@@ -85,25 +86,17 @@ export const FileList = memo(function FileList({
                 aria-current={selected === f.name || undefined}
                 onClick={() => onSelect(f.name)}
                 title={f.name}
-                className={`flex min-h-9 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-raised/40 ${
+                className={`flex min-h-9 w-full items-center pointer-coarse:min-h-10 justify-between gap-2 px-3 py-1.5 text-left text-xs transition-colors duration-150 hover:bg-raised/40 ${
                   selected === f.name ? 'bg-raised' : ''
                 } ${f.exists ? '' : 'text-ink-3'}`}
               >
                 <span className="min-w-0 break-all font-mono">{f.name}</span>
                 <span className="flex shrink-0 items-center gap-1">
-                  {f.unreadable ? (
-                    <Badge tone="crit" size="sm" title="Панель не смогла прочитать файл с диска">
-                      не читается
-                    </Badge>
-                  ) : !f.exists ? (
+                  {!f.exists ? (
                     <Badge
                       tone="neutral"
                       size="sm"
-                      title={
-                        readOnly
-                          ? 'Файла нет в последней копии с игрового хоста'
-                          : 'Файла нет на диске; сохранение создаст его'
-                      }
+                      title="Файла нет на диске; сохранение создаст его"
                     >
                       нет файла
                     </Badge>

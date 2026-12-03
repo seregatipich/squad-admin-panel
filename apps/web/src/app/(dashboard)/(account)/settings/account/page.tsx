@@ -1,13 +1,14 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DossierSection } from '@/components/DossierSection';
-import { RecentMatchesSection } from '@/components/RecentMatchesSection';
+import { LoadMoreFooter } from '@/components/ListControls';
+import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
   Badge,
   Button,
   Card,
   CardHeader,
+  DateTime,
   GroupedList,
   GroupedRow,
   InlineBanner,
@@ -24,20 +25,10 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
-import type { LiveEvent } from '@/lib/live-bus';
 import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
 import { useLatestRequest } from '@/lib/use-latest-request';
-import { useLiveSubscription } from '@/lib/use-live-bus';
-import { AccountIdentity } from './AccountIdentity';
-import {
-  type AccountNames,
-  describeDevice,
-  formatPermissionCount,
-  formatRelative,
-} from './helpers';
-
-type SessionRevokedEvent = Extract<LiveEvent, { type: 'session.revoked' }>;
+import { describeDevice, formatPermissionCount, formatRelative } from './helpers';
 
 const POLL_MS = 30_000;
 
@@ -53,11 +44,15 @@ interface ActiveSession {
 /** Какую сессию оператор попросил завершить: одну конкретную или все сразу. */
 type PendingRevoke = { kind: 'one'; id: string } | { kind: 'all' };
 
+const SESSIONS_PAGE = 20;
+
 export default function AccountSettings() {
+  const [permsOpen, setPermsOpen] = useState(false);
   const { me } = useMe();
-  const [names, setNames] = useState<AccountNames | null>(null);
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  // Список уже загружен целиком; показываем его порциями, текущая сессия всегда первой (§1.3).
+  const [sessionLimit, setSessionLimit] = useState(SESSIONS_PAGE);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [revokingAll, setRevokingAll] = useState(false);
   const [pendingRevoke, setPendingRevoke] = useState<PendingRevoke | null>(null);
@@ -65,33 +60,7 @@ export default function AccountSettings() {
   // Растёт при каждой мутации списка сессий; loadSessions отбрасывает ответ, если ревизия сменилась.
   const sessionsRevisionRef = useRef(0);
   // Какой запрос упал последним: «Повторить» повторяет именно его.
-  const lastFailedRef = useRef<'profile' | 'sessions' | null>(null);
-
-  const onSessionRevoked = useCallback((event: SessionRevokedEvent) => {
-    // Редирект своей вкладки делает <ForcedLogout /> в layout; здесь только убираем строку.
-    setSessions((prev) => prev.filter((s) => s.id !== event.data.session_id));
-  }, []);
-  useLiveSubscription('session.revoked', onSessionRevoked);
-
-  // История ников не меняется в пределах визита: грузится один раз.
-  const startProfileRequest = useLatestRequest();
-  const loadProfile = useCallback(async () => {
-    const request = startProfileRequest();
-    try {
-      const loaded = await apiFetch<AccountNames>('/api/v1/me/names', request);
-      if (request.signal.aborted) return;
-      setNames(loaded);
-      // Снимается только ошибка ЭТОГО же запроса; «Сессия завершена» опрос не стирает.
-      if (lastFailedRef.current === 'profile') {
-        lastFailedRef.current = null;
-        setMsg((prev) => (prev?.kind === 'err' ? null : prev));
-      }
-    } catch (e) {
-      if (request.signal.aborted) return;
-      lastFailedRef.current = 'profile';
-      setMsg({ kind: 'err', text: describeLoadError(e) });
-    }
-  }, [startProfileRequest]);
+  const lastFailedRef = useRef<'sessions' | null>(null);
 
   const startSessionsRequest = useLatestRequest();
   const loadSessions = useCallback(async () => {
@@ -115,18 +84,16 @@ export default function AccountSettings() {
   }, [startSessionsRequest]);
 
   const retry = useCallback(() => {
-    if (lastFailedRef.current === 'sessions') void loadSessions();
-    else void loadProfile();
-  }, [loadProfile, loadSessions]);
+    void loadSessions();
+  }, [loadSessions]);
 
   useEffect(() => {
-    void loadProfile();
     void loadSessions();
-  }, [loadProfile, loadSessions]);
+  }, [loadSessions]);
 
   useEffect(() => {
     const t = setInterval(() => {
-      // Список обновляется событием session.revoked; опрос в скрытой вкладке не нужен.
+      // Бэкенд не шлёт события сессий: список перечитывается опросом, в скрытой вкладке он не нужен.
       if (document.visibilityState !== 'visible') return;
       void loadSessions();
     }, POLL_MS);
@@ -164,18 +131,24 @@ export default function AccountSettings() {
 
   const revokeBusy = pendingRevoke?.kind === 'all' ? revokingAll : busyId !== null;
 
+  const orderedSessions = [
+    ...sessions.filter((session) => session.current),
+    ...sessions.filter((session) => !session.current),
+  ];
+  const visibleSessions = orderedSessions.slice(0, sessionLimit);
+
   return (
     <>
       {/* Ширина `full`, а не `reading` раздела «Настройки»: страница давно
           переросла профиль и вход — на ней таблицы оружия, техники и матчей,
           которым колонка в 768px тесна. Ради этого маршрут и вынесен в группу
-          `(account)`: адрес прежний, а вот каркас настроек его больше не
-          оборачивает. */}
+          `(account)`: адрес прежний, каркас настроек подключён в его layout
+          с `wide` — навигатор тот же, ширина своя. */}
       <PageContainer width="full">
         {/* Ник стоит в `actions`, у правого края строки заголовка: слева на этой
           странице всего одно слово, и оператор, у которого открыто несколько
           панелей, по нему не поймёт, под каким аккаунтом смотрит. */}
-        <PageHeader title="Аккаунт" actions={<AccountIdentity names={names} />} />
+        <PageHeader title="Аккаунт" />
 
         {msg ? (
           <InlineBanner
@@ -194,91 +167,107 @@ export default function AccountSettings() {
           />
         ) : null}
 
-        {/* Статистика стоит выше профиля намеренно: SteamID64 и число ключей
-          оператор смотрит раз в жизни, а свои цифры — постоянно. Блоки те же,
-          что и на карточке игрока: маршрут досье пропускает владельца сессии
-          без `combat:view`, а «Последние матчи» и так открыты любому, у кого
-          есть доступ в панель. */}
-        {me === null ? null : (
-          <>
-            <DossierSection
-              playerId={me.player_id}
-              title="Игровая статистика"
-              serverFilter={false}
-            />
-            <RecentMatchesSection playerId={me.player_id} />
-          </>
-        )}
+        {/* «Моя игровая статистика» (досье, последние матчи) и история ников
+          (`/me/names`) сняты: их маршрутов нет в garnison-backend. Вернутся
+          вместе с профилем игрока на `/players/{id}/dossier` и `/matches`. */}
+        <div className="space-y-4">
+          {me === null ? (
+            <Skeleton variant="card" count={2} label="Загрузка профиля" />
+          ) : (
+            <GroupedList title="Профиль">
+              <GroupedRow
+                label="SteamID64"
+                control={
+                  <span className="font-mono text-xs text-ink-2">{me.steam_id64 ?? '—'}</span>
+                }
+              />
+              <GroupedRow
+                label="Права"
+                description={
+                  permsOpen
+                    ? 'Набор ключей, которые даёт выданная вам роль. Нажмите, чтобы свернуть.'
+                    : 'Набор ключей, которые даёт выданная вам роль. Нажмите, чтобы раскрыть список.'
+                }
+                onClick={() => setPermsOpen((v) => !v)}
+                control={
+                  <span className="inline-flex items-center gap-1 text-xs tabular-nums text-ink-2">
+                    {formatPermissionCount(me.permissions.length)}
+                    {me.permissions.length > 0 ? (
+                      <span aria-hidden className="text-ink-4">
+                        {permsOpen ? '▴' : '▾'}
+                      </span>
+                    ) : null}
+                  </span>
+                }
+              />
+              {permsOpen && me.permissions.length > 0 ? (
+                <GroupedRow
+                  label="Ключи прав"
+                  description={
+                    <span className="flex flex-wrap gap-1 pt-1">
+                      {[...me.permissions].sort().map((key) => (
+                        <code
+                          key={key}
+                          className="rounded-ctl border border-line bg-raised px-1.5 py-0.5 font-mono text-2xs text-ink-2"
+                        >
+                          {key}
+                        </code>
+                      ))}
+                    </span>
+                  }
+                />
+              ) : null}
+            </GroupedList>
+          )}
 
-        {me === null ? (
-          <Skeleton variant="card" count={2} label="Загрузка профиля" />
-        ) : (
-          <GroupedList title="Профиль">
-            <GroupedRow
-              label="SteamID64"
-              control={<span className="font-mono text-xs text-ink-2">{me.steam_id64 ?? '—'}</span>}
-            />
-            <GroupedRow
-              label="Права"
-              description="Набор ключей, которые даёт выданная вам роль."
-              control={
-                <span className="text-xs tabular-nums text-ink-2">
-                  {formatPermissionCount(me.permissions.length)}
-                </span>
+          <Card padding="none">
+            <CardHeader
+              title="Активные сессии"
+              count={sessions.length > 0 ? sessions.length : undefined}
+              description="Устройства, с которых сейчас открыта панель."
+              actions={
+                /* «Завершить все» разлогинивает устройства, но ничего не разрушает
+               безвозвратно — войти можно снова, поэтому кнопка вторичная (§5). */
+                <Button
+                  disabled={revokingAll || sessions.length <= 1}
+                  onClick={() => setPendingRevoke({ kind: 'all' })}
+                >
+                  Завершить все
+                </Button>
               }
             />
-          </GroupedList>
-        )}
-
-        <Card padding="none">
-          <CardHeader
-            title="Активные сессии"
-            count={sessions.length > 0 ? sessions.length : undefined}
-            description="Устройства, с которых сейчас открыта панель."
-            actions={
-              /* «Завершить все» разлогинивает устройства, но ничего не разрушает
-               безвозвратно — войти можно снова, поэтому кнопка вторичная (§5). */
-              <Button
-                disabled={revokingAll || sessions.length <= 1}
-                onClick={() => setPendingRevoke({ kind: 'all' })}
-              >
-                Завершить все
-              </Button>
-            }
-          />
-          {!sessionsLoaded ? (
-            <div className="p-3">
-              <SkeletonTable rows={3} cols={5} label="Загрузка списка сессий" />
-            </div>
-          ) : (
-            <Table ariaLabel="Активные сессии">
-              <TableHead>
-                <tr>
-                  <Th>IP</Th>
-                  <Th>Устройство</Th>
-                  <Th>Последнее действие</Th>
-                  <Th>Истекает</Th>
-                  <Th align="right" width="9rem">
-                    Действие
-                  </Th>
-                </tr>
-              </TableHead>
-              <TableBody>
-                {sessions.map((s) => (
-                  <TableRow key={s.id} interactive>
-                    <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
-                    <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
-                    <Td className="text-xs text-ink-3">{formatDateOrDash(s.last_activity_at)}</Td>
-                    <Td className="text-xs text-ink-3">
-                      {formatDateOrDash(s.expires_at)}{' '}
-                      <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
-                    </Td>
-                    <Td align="right">
-                      {s.current ? (
+            {!sessionsLoaded ? (
+              <div className="p-3">
+                <SkeletonTable rows={3} cols={5} label="Загрузка списка сессий" />
+              </div>
+            ) : (
+              // На телефоне сессии — карточками (§1.3): устройство, IP и сроки, справа действие.
+              <ResponsiveList
+                label="Активные сессии"
+                framed={false}
+                items={visibleSessions}
+                getKey={(s) => s.id}
+                renderCard={(s) => (
+                  <ListCard
+                    title={describeDevice(s.user_agent)}
+                    status={
+                      s.current ? (
                         <Badge tone="good" size="sm">
                           текущая
                         </Badge>
-                      ) : (
+                      ) : undefined
+                    }
+                    subtitle={
+                      <span className="font-mono text-[11px] text-ink-3">{s.ip ?? '—'}</span>
+                    }
+                    meta={
+                      <>
+                        <span>{`активна: ${formatDateOrDash(s.last_activity_at)}`}</span>
+                        <span>{`срок: ${formatRelative(s.expires_at)}`}</span>
+                      </>
+                    }
+                    actions={
+                      s.current ? undefined : (
                         <Button
                           size="sm"
                           loading={busyId === s.id}
@@ -286,14 +275,67 @@ export default function AccountSettings() {
                         >
                           Завершить
                         </Button>
-                      )}
-                    </Td>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </Card>
+                      )
+                    }
+                  />
+                )}
+                table={
+                  <Table ariaLabel="Активные сессии">
+                    <TableHead>
+                      <tr>
+                        <Th>IP</Th>
+                        <Th>Устройство</Th>
+                        <Th>Последнее действие</Th>
+                        <Th>Истекает</Th>
+                        <Th align="right" width="9rem">
+                          Действие
+                        </Th>
+                      </tr>
+                    </TableHead>
+                    <TableBody>
+                      {visibleSessions.map((s) => (
+                        <TableRow key={s.id} interactive>
+                          <Td className="font-mono text-xs">{s.ip ?? '—'}</Td>
+                          <Td className="text-xs text-ink-3">{describeDevice(s.user_agent)}</Td>
+                          <Td className="text-xs text-ink-3">
+                            <DateTime value={s.last_activity_at} />
+                          </Td>
+                          <Td className="text-xs text-ink-3">
+                            <DateTime value={s.expires_at} />{' '}
+                            <span className="text-ink-4">({formatRelative(s.expires_at)})</span>
+                          </Td>
+                          <Td align="right">
+                            {s.current ? (
+                              <Badge tone="good" size="sm">
+                                текущая
+                              </Badge>
+                            ) : (
+                              <Button
+                                size="sm"
+                                loading={busyId === s.id}
+                                onClick={() => setPendingRevoke({ kind: 'one', id: s.id })}
+                              >
+                                Завершить
+                              </Button>
+                            )}
+                          </Td>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                }
+              />
+            )}
+            {sessionsLoaded ? (
+              <LoadMoreFooter
+                bordered
+                hasMore={orderedSessions.length > visibleSessions.length}
+                loadingMore={false}
+                onLoadMore={() => setSessionLimit((n) => n + SESSIONS_PAGE)}
+              />
+            ) : null}
+          </Card>
+        </div>
       </PageContainer>
 
       {/* Завершение сессии обратимо — оператор входит заново тем же Steam-логином, —

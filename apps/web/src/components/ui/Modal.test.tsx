@@ -52,6 +52,23 @@ describe('Modal', () => {
     expect(dialog.className).toContain('h-fit');
   });
 
+  it('expands mobileFullscreen center modals to the viewport on small screens', () => {
+    renderModal({ mobileFullscreen: true });
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('max-sm:h-dvh');
+    expect(dialog.className).toContain('max-sm:max-w-none');
+    expect(dialog.className).toContain('max-sm:rounded-none');
+    // Тело формы прокручивается и на телефоне (ревью П5 B1): без `overflow-hidden`.
+    expect(dialog.querySelector('.max-sm\\:overflow-hidden')).toBeNull();
+  });
+
+  it("keeps a non-scrolling flex body for mobileFullscreen='fill'", () => {
+    renderModal({ mobileFullscreen: 'fill' });
+    const dialog = screen.getByRole('dialog');
+    const body = dialog.querySelector('.max-sm\\:flex.max-sm\\:flex-col.max-sm\\:overflow-hidden');
+    expect(body).not.toBeNull();
+  });
+
   it('positions position="end" as a right-edge full-height drawer', () => {
     // Контракт классов карточки-доки: панель прижата к правому краю на всю
     // высоту; data-position — якорь keyframes выезда в globals.css.

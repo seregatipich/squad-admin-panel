@@ -13,7 +13,7 @@ const onDelete = vi.fn();
  * доказывал, что они пропускаются.
  */
 const ITEMS: MenuItem[] = [
-  { kind: 'link', href: '/all-players', label: 'Все игроки', hint: 'Полный список', active: true },
+  { kind: 'link', href: '/players', label: 'Все игроки', hint: 'Полный список', active: true },
   { kind: 'link', href: '/bans', label: 'Баны', badge: '3' },
   { kind: 'separator' },
   { kind: 'action', label: 'Обновить', onSelect: onRefresh },
@@ -115,7 +115,7 @@ describe('Menu', () => {
     render(<Harness />);
     openMenu();
     const link = screen.getByRole('menuitem', { name: /Все игроки/ });
-    expect(link).toHaveAttribute('href', '/all-players');
+    expect(link).toHaveAttribute('href', '/players');
     expect(link).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('menuitem', { name: /Баны/ })).not.toHaveAttribute('aria-current');
   });

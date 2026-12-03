@@ -1,4 +1,6 @@
 import type { SquadCrown } from '@squad/shared-types';
+import { nameOrIdentity } from '@/lib/data/players';
+import type { ServerStateResponse } from '@/lib/data/servers';
 
 export interface RosterPlayer {
   player_id: string | null;
@@ -18,12 +20,16 @@ export interface RosterPlayer {
   squad_crown?: SquadCrown | null;
   violation_count?: number;
   played_seconds?: number | null;
+  /** The row is the operator themself: kick, warn and ban stay disabled. */
+  is_self?: boolean;
 }
 
 export const NEW_PLAYER_HOURS = 50;
 
+/** `undefined` — the roster carries no played time (`GET /servers/{id}/state`): no badge. */
 export function isNewPlayer(playedSeconds: number | null | undefined): boolean {
-  if (playedSeconds === null || playedSeconds === undefined || playedSeconds <= 0) return true;
+  if (playedSeconds === undefined) return false;
+  if (playedSeconds === null || playedSeconds <= 0) return true;
   return playedSeconds < NEW_PLAYER_HOURS * 3600;
 }
 
@@ -65,6 +71,46 @@ export interface RosterResponse {
   team_factions?: RosterTeamFaction[];
 }
 
+/**
+ * `GET /servers/{id}/state` in the roster shape the server page renders. The snapshot carries no
+ * connect time, panel role, crown, violation count or played hours, so those stay empty; a player
+ * without an EOS ID is keyed by SteamID64 (or position) so rows stay unique.
+ */
+export function stateToRoster(
+  state: ServerStateResponse,
+  selfPlayerId: string | null = null,
+): RosterResponse {
+  return {
+    polled_at: null,
+    players: state.players.map((row, index) => ({
+      player_id: row.player_id === null ? null : String(row.player_id),
+      rcon_id: index,
+      eos_id: row.eos_id ?? row.steam_id ?? `row:${index}`,
+      steam_id64: row.steam_id,
+      name: nameOrIdentity(row.name, row.steam_id, row.eos_id, '—'),
+      team_id: row.team_id,
+      squad_id: row.squad_id,
+      is_leader: row.is_squad_leader,
+      role: row.kit,
+      first_seen_at: null,
+      ...(selfPlayerId !== null && row.player_id !== null && String(row.player_id) === selfPlayerId
+        ? { is_self: true }
+        : {}),
+    })),
+    // The snapshot names the faction only (no `ListSquads` unit name): it titles the column.
+    teams: state.teams.map((team) => ({ team_id: team.team_id, name: team.faction })),
+    squads: state.squads.map((squad) => ({
+      team_id: squad.team_id,
+      squad_id: squad.squad_id,
+      name: squad.name,
+      size: squad.size,
+      locked: squad.locked,
+      is_command_squad: false,
+      creator_eos_id: null,
+    })),
+  };
+}
+
 export const SQUAD_MAX_SIZE = 9;
 
 export function formatTimeOnServer(firstSeenAt: string | null, now: number): string {
@@ -89,17 +135,40 @@ export function squadLabel(squadId: number | null): string {
 }
 
 /**
+ * Short kit names shown in the roster badge. Squad's role id may be
+ * `CAF_SL_01`, `USA_SquadLeader_01` or the plain string «Squad Leader».
+ */
+const KIT_SHORT_LABELS: Record<string, string> = {
+  leadcrewman: 'SL',
+  leadpilot: 'SL',
+  sl: 'SL',
+  slcrewman: 'SL',
+  slpilot: 'SL',
+  squadleader: 'SL',
+};
+
+/**
  * The kit a player runs, cut out of Squad's role id: `USA_Rifleman_01` →
- * «Rifleman», `CAF_SL_01` → «SL». The leading faction and the trailing variant
- * number carry nothing the row does not already show.
+ * «Rifleman», `CAF_SL_01` / `USA_SquadLeader_01` / «Squad Leader» → «SL».
+ * The leading faction and the trailing variant number carry nothing the row
+ * does not already show.
  */
 export function kitLabel(role: string | null): string | null {
+  const parts = kitNameParts(role);
+  if (parts === null) return null;
+  const slug = parts.join('').toLowerCase();
+  return KIT_SHORT_LABELS[slug] ?? parts.join(' ');
+}
+
+function kitNameParts(role: string | null): string[] | null {
   if (!role) return null;
-  const parts = role.split('_').filter((part) => part.length > 0);
+  const parts = (role.includes('_') ? role.split('_') : role.trim().split(/\s+/)).filter(
+    (part) => part.length > 0,
+  );
   if (parts.length === 0) return null;
-  if (parts.length > 1) parts.shift();
+  if (role.includes('_') && parts.length > 1) parts.shift();
   if (parts.length > 1 && /^\d+$/.test(parts[parts.length - 1] ?? '')) parts.pop();
-  return parts.join(' ');
+  return parts.length === 0 ? null : parts;
 }
 
 /**

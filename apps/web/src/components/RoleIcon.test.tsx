@@ -30,22 +30,23 @@ describe('RoleIcon', () => {
 });
 
 describe('roleTextColor', () => {
-  it('mixes the role hue with white and adds a soft glow of the same hue', () => {
+  it('points a palette name at its categorical role token (spec §1.10)', () => {
+    expect(roleTextColor('amber')).toEqual({ color: 'var(--color-role-amber-ink)' });
+  });
+
+  it('keeps the custom hue and sets the lightness per theme: L 0.86 dark, L 0.40 light (§1.10)', () => {
     const style = roleTextColor('#8B008B');
 
-    expect(style.color).toMatch(/^color-mix\(in srgb, #[0-9a-f]{6} 65%, white\)$/i);
-    expect(style.textShadow).toMatch(
-      /^0 0 10px color-mix\(in srgb, #[0-9a-f]{6} 55%, transparent\)$/i,
+    expect(style.color).toMatch(
+      /^light-dark\(oklch\(from #[0-9a-f]{6} 0\.4 c h\), oklch\(from #[0-9a-f]{6} 0\.86 c h\)\)$/i,
     );
+    expect(style).not.toHaveProperty('textShadow');
   });
 });
 
 describe('RoleName', () => {
-  it('shows the name in the role colour', () => {
+  it('shows the name with the requested class', () => {
     render(<RoleName name="Модератор" color="#00AA00" className="font-bold" />);
-
-    const name = screen.getByText('Модератор');
-    expect(name).toHaveClass('font-bold');
-    expect(name.getAttribute('style')).toContain('color-mix(in srgb');
+    expect(screen.getByText('Модератор')).toHaveClass('font-bold');
   });
 });

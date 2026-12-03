@@ -6,7 +6,7 @@ import { CloseIcon } from './icons';
 
 /** Поле ввода 32px из §6 дизайн-системы; поля справа — под кнопку очистки. */
 const FIELD_BASE =
-  'h-8 w-full rounded-ctl border border-line-field bg-bg px-2.5 text-xs text-ink transition-colors duration-150 hover:border-ink-3 focus:border-accent focus:outline-none';
+  'h-8 pointer-coarse:h-10 w-full rounded-ctl border border-line-field bg-bg px-2.5 text-xs text-ink transition-colors duration-150 hover:border-ink-3 focus:border-accent focus:outline-none';
 const FIELD = `${FIELD_BASE} pr-10`;
 const FIELD_WITH_CLEAR = `${FIELD_BASE} pr-8`;
 

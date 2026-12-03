@@ -1,4 +1,28 @@
+import { classifyAuthFailure, type ErrorBody, parseErrorBody } from '@squad/api-client';
+import { notifyAuthFailure } from './auth-failure';
+import { aliasServerBody } from './server-model';
+
+/**
+ * Base URL of the backend for server-side requests (runtime env, read by the
+ * Node server, never inlined into the client bundle). On the stand this is the
+ * public origin, e.g. `https://168-113-195-63.sslip.io`; browsers always use
+ * same-origin relative paths.
+ */
 const API_URL = process.env.API_URL ?? 'http://api:3000';
+
+/** {@link API_URL}: where server-side code reaches the backend. */
+export function serverApiUrl(): string {
+  return API_URL;
+}
+
+/**
+ * The panel's public origin (`APP_ORIGIN`, runtime env). garnison-backend
+ * rejects a cookie-authenticated mutation whose `Origin` differs from it
+ * (CSRF); browsers send it themselves, a server-side request must set it.
+ */
+export function appOrigin(): string | undefined {
+  return process.env.APP_ORIGIN || undefined;
+}
 
 /**
  * Default upper bound for one API request, in milliseconds. Every panel
@@ -81,10 +105,29 @@ export class ApiError extends Error {
     }
   }
 
-  /** The API's machine `error` code from a JSON body; `undefined` when there is none. */
+  /**
+   * The body as garnison-backend's error envelope
+   * `{code, message, details, request_id}`; `null` for any other body.
+   */
+  errorBody(): ErrorBody | null {
+    return parseErrorBody(this.responseText);
+  }
+
+  /** The backend's `request_id` for a support report; `undefined` when absent. */
+  requestId(): string | undefined {
+    return this.errorBody()?.request_id ?? undefined;
+  }
+
+  /**
+   * The API's machine error code: a string `code` of any JSON body (the garnison-backend envelope,
+   * or a partial one without `details`/`request_id`), else the old `error` field; `undefined` when
+   * there is none.
+   */
   errorCode(): string | undefined {
-    const code = this.jsonBody<{ error?: unknown } | null>()?.error;
-    return typeof code === 'string' ? code : undefined;
+    const body = this.jsonBody<{ code?: unknown; error?: unknown } | null>();
+    if (!body || typeof body !== 'object') return undefined;
+    if (typeof body.code === 'string') return body.code;
+    return typeof body.error === 'string' ? body.error : undefined;
   }
 
   /**
@@ -149,14 +192,24 @@ function requestSignal(opts: RequestOptions<unknown>): AbortSignal | undefined {
  * Issues the request and throws {@link ApiError} for a non-2xx answer. Credentials default to `include`
  * (a no-op for the server-side fetch).
  */
-async function request(path: string, opts: RequestOptions<unknown>): Promise<Response> {
+async function request(
+  path: string,
+  opts: RequestOptions<unknown>,
+  accept = 'application/json',
+): Promise<Response> {
   const headers = new Headers(opts.headers ?? {});
   if (opts.cookie) headers.set('cookie', opts.cookie);
-  headers.set('accept', 'application/json');
+  headers.set('accept', accept);
   const body = opts.json === undefined ? opts.body : JSON.stringify(opts.json);
   if (body && !headers.has('content-type')) headers.set('content-type', 'application/json');
 
-  const url = typeof window === 'undefined' ? `${API_URL}${path}` : path;
+  const onServer = typeof window === 'undefined';
+  const origin = appOrigin();
+  if (onServer && origin && !isRead(opts.method) && !headers.has('origin')) {
+    headers.set('origin', origin);
+  }
+
+  const url = onServer ? `${API_URL}${path}` : path;
   const {
     parse: _parse,
     json: _json,
@@ -173,7 +226,14 @@ async function request(path: string, opts: RequestOptions<unknown>): Promise<Res
     cache: 'no-store',
     signal: requestSignal(opts),
   });
-  if (!res.ok) throw new ApiError(path, res.status, await readErrorBody(res));
+  if (!res.ok) {
+    const error = new ApiError(path, res.status, await readErrorBody(res));
+    if (!onServer) {
+      const failure = classifyAuthFailure(error.status, error.errorBody());
+      if (failure) notifyAuthFailure(failure);
+    }
+    throw error;
+  }
   return res;
 }
 
@@ -188,6 +248,7 @@ async function decodeBody<T>(res: Response, path: string, opts: RequestOptions<T
       throw new ApiResponseError(path, 'body is not valid JSON');
     }
   }
+  body = aliasServerBody(path, body);
   if (!opts.parse) return body as T;
   try {
     return opts.parse(body);
@@ -276,4 +337,28 @@ export async function apiResult<T>(
  */
 export async function apiSend(path: string, opts: RequestOptions<never> = {}): Promise<void> {
   await apiFetch<void>(path, { ...opts, discardBody: true });
+}
+
+/** Options of {@link apiStream}: {@link RequestOptions} without JSON decoding, plus the media type. */
+export interface StreamOptions extends Omit<RequestOptions<never>, 'parse' | 'discardBody'> {
+  /** `Accept` header; defaults to `application/x-ndjson`. */
+  accept?: string;
+}
+
+/**
+ * Fetches an API endpoint and hands back the raw 2xx {@link Response} unread, for a streamed
+ * body such as the NDJSON export of `GET /api/v1/events` (read it with `res.body` or
+ * `res.text()`). It runs on the same transport as {@link apiFetch}: the `API_URL`/rewrite
+ * target, the forwarded `cookie`, `Origin` on a server-side mutation and the same
+ * {@link ApiError} (with the auth-failure notice in the browser) for a non-2xx answer.
+ *
+ * Unlike {@link apiFetch} a read is not bounded by {@link API_TIMEOUT_MS} by default, because
+ * the timeout would also cut the body mid-stream; pass `signal` or `timeoutMs` to bound it.
+ *
+ * @throws {ApiError} The API answered with a non-2xx status.
+ * @throws {DOMException} `TimeoutError`/`AbortError` when the request was aborted.
+ */
+export async function apiStream(path: string, opts: StreamOptions = {}): Promise<Response> {
+  const { accept = 'application/x-ndjson', ...rest } = opts;
+  return request(path, { ...rest, timeoutMs: rest.timeoutMs ?? null }, accept);
 }

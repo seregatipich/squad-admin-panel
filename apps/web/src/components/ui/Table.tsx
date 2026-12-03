@@ -1,6 +1,14 @@
 'use client';
 
-import type { CSSProperties, ReactNode } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { SortAscIcon, SortDescIcon, SortIcon } from './icons';
 
 /** Горизонтальное выравнивание ячейки — заголовка или тела. */
@@ -43,6 +51,115 @@ function classes(...parts: Array<string | false | null | undefined>): string {
 }
 
 /**
+ * Таблица шире своей обёртки: тогда обёртка прокручивается вбок сама, а не растягивает страницу.
+ * Пересчитывается при изменении размеров обёртки и таблицы (колонка ужалась, пришли строки).
+ */
+function useHorizontalOverflow(
+  wrapperRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+): { overflows: boolean; moreRight: boolean } {
+  const [overflows, setOverflows] = useState(false);
+  const [moreRight, setMoreRight] = useState(false);
+  useLayoutEffect(() => {
+    const wrapper = wrapperRef.current;
+    const table = wrapper?.firstElementChild;
+    if (!enabled || !wrapper || !(table instanceof HTMLElement)) return;
+    if (typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      // Блочная обёртка всегда шириной с колонку, даже когда таблица из неё вылезает.
+      const over = table.offsetWidth > wrapper.clientWidth + 1;
+      setOverflows(over);
+      // Справа ещё есть колонки, пока обёртку не докрутили до конца: край затухает (ревью B4/W6).
+      setMoreRight(over && wrapper.scrollLeft + wrapper.clientWidth < table.offsetWidth - 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(table);
+    observer.observe(wrapper);
+    wrapper.addEventListener('scroll', measure, { passive: true });
+    return () => {
+      observer.disconnect();
+      wrapper.removeEventListener('scroll', measure);
+    };
+  }, [wrapperRef, enabled]);
+  return { overflows, moreRight };
+}
+
+/**
+ * Широкая таблица на широком экране (review-pkg4 W3/Н3): своя область только вбок, по вертикали
+ * прокручивается страница — без двойной прокрутки колесом. Блок с `overflow-x: auto` сам становится
+ * опорой для `sticky`, поэтому шапка «липнет» к странице через сдвиг `--table-head-shift`, а полосу
+ * прокрутки вбок дублирует липкая к низу окна полоса (`mirrorRef`), чтобы не искать её под таблицей.
+ */
+function usePageStickyHead(
+  wrapperRef: RefObject<HTMLDivElement | null>,
+  mirrorRef: RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+): void {
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const mirror = mirrorRef.current;
+    const table = wrapper?.firstElementChild;
+    if (!enabled || !wrapper || !(table instanceof HTMLElement)) return;
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const head = table.querySelector('thead');
+      const chrome =
+        Number.parseFloat(getComputedStyle(wrapper).getPropertyValue('--chrome-h')) || 0;
+      const rect = wrapper.getBoundingClientRect();
+      const room = rect.height - (head?.offsetHeight ?? 0);
+      const shift = Math.max(0, Math.min(chrome - rect.top, room));
+      wrapper.style.setProperty('--table-head-shift', `${shift}px`);
+      const spacer = mirror?.firstElementChild;
+      if (spacer instanceof HTMLElement) spacer.style.width = `${table.offsetWidth}px`;
+    };
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(place);
+    };
+    let syncing = false;
+    const sync = (from: HTMLElement, to: HTMLElement) => () => {
+      if (syncing) return;
+      syncing = true;
+      to.scrollLeft = from.scrollLeft;
+      requestAnimationFrame(() => {
+        syncing = false;
+      });
+    };
+    const fromWrapper = mirror ? sync(wrapper, mirror) : null;
+    const fromMirror = mirror ? sync(mirror, wrapper) : null;
+    place();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    if (fromWrapper && fromMirror && mirror) {
+      wrapper.addEventListener('scroll', fromWrapper, { passive: true });
+      mirror.addEventListener('scroll', fromMirror, { passive: true });
+    }
+    return () => {
+      if (frame !== 0) cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (fromWrapper && fromMirror && mirror) {
+        wrapper.removeEventListener('scroll', fromWrapper);
+        mirror.removeEventListener('scroll', fromMirror);
+      }
+      wrapper.style.removeProperty('--table-head-shift');
+    };
+  }, [wrapperRef, mirrorRef, enabled]);
+}
+
+/** Затухание правого края, пока за ним спрятаны колонки: признак прокрутки вбок, не зависящий от фона. */
+const MORE_RIGHT_CUE =
+  '[mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)] [-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-3rem),transparent)]';
+
+/**
+ * Первая колонка таблицы, прокручиваемой вбок, остаётся на месте (§1.7 «всегда с закреплённой
+ * первой колонкой»): по ней видно, чья это строка. Фон сплошной, иначе колонки проезжают под ней.
+ */
+const STICKY_FIRST_COLUMN =
+  '[&_tr>*:first-child]:sticky [&_tr>*:first-child]:left-0 [&_tr>*:first-child]:z-10 [&_tr>*:first-child]:bg-surface [&_thead_tr>*:first-child]:z-30';
+
+/**
  * Оболочка таблицы во всю ширину, набранной базовым кеглем 13px. Уже 1024px (телефон,
  * планшет) обёртка прокручивается вбок, чтобы таблица с `min-w-[…]` не делала страницу шире экрана.
  *
@@ -79,24 +196,52 @@ export function Table({
   children?: ReactNode;
 }) {
   const scrolls = maxHeight !== undefined;
-  return (
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const { overflows, moreRight } = useHorizontalOverflow(wrapperRef, true);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const wide = useWideScreen();
+  const pageSticky = !scrolls && overflows && wide;
+  usePageStickyHead(wrapperRef, mirrorRef, pageSticky);
+  // A table in its own scroll area is a focusable named region: with nothing focusable past the
+  // edge, the keyboard could not scroll to the hidden columns (recheck, condition 3).
+  const ownScroller = scrolls || overflows;
+  const wrapper = (
     <div
-      // Смещение прилипшей шапки публикуется переменной, а не пропсом: сама
-      // шапка не должна знать, кто её прокручивает, а вызывающий код — помнить
-      // про это при каждом использовании.
-      style={
-        {
-          maxHeight,
-          '--table-head-top': scrolls ? '0px' : 'var(--chrome-h)',
-        } as CSSProperties
-      }
-      // Below 1024 px (phones, tablets) the wrapper scrolls sideways, so a table with a
-      // `min-w-[…]` (820 px for matches) stays readable without widening the page; wider
-      // screens keep the page-level sticky header.
-      className={scrolls ? 'overflow-auto' : 'max-lg:overflow-x-auto'}
+      ref={wrapperRef}
+      style={scrolls ? ({ maxHeight, '--table-head-top': '0px' } as CSSProperties) : undefined}
+      // Смещение прилипшей шапки публикуется переменной, а не пропсом: сама шапка не должна знать,
+      // кто её прокручивает. Шире 1024px страница остаётся скроллером, и шапка липнет под панель
+      // (`--chrome-h`). Ниже 1024px (телефон, планшет) обёртка прокручивается вбок, а блок с
+      // `overflow-x: auto` становится скроллером и для `sticky`: смещение 48px от его же края
+      // накрывало бы первую строку (BUG-1), поэтому там оно нулевое. Таблица, которая не влезла
+      // в свою колонку и на широком экране, тоже получает свой скроллер, а не растягивает
+      // страницу вбок (BUG-6). На широком экране по вертикали её прокручивает страница, шапка
+      // сдвигается под панель, а полоса вбок липнет к низу окна (хвост BUG-4, W3/Н3).
+      className={classes(
+        scrolls
+          ? 'overflow-auto'
+          : overflows
+            ? 'overflow-x-auto [--table-head-top:0px] lg:[scrollbar-width:none] lg:[&::-webkit-scrollbar]:hidden'
+            : 'max-lg:overflow-x-auto [--table-head-top:var(--chrome-h)] max-lg:[--table-head-top:0px]',
+        moreRight && MORE_RIGHT_CUE,
+        overflows && STICKY_FIRST_COLUMN,
+        ownScroller && 'focus-visible:outline-2 focus-visible:outline-accent',
+      )}
+      {...(ownScroller
+        ? {
+            role: 'region',
+            tabIndex: 0,
+            'aria-label': ariaLabel
+              ? `${ariaLabel} — область прокрутки`
+              : 'Таблица — область прокрутки',
+          }
+        : {})}
+      data-overflow={overflows ? 'x' : undefined}
+      data-more-right={moreRight ? '' : undefined}
     >
       <table
         aria-label={ariaLabel}
+        data-slot="table"
         className={classes(
           'w-full text-[13px]',
           layout === 'fixed' ? 'table-fixed' : 'table-auto',
@@ -108,6 +253,34 @@ export function Table({
       </table>
     </div>
   );
+  if (!pageSticky) return wrapper;
+  return (
+    <>
+      {wrapper}
+      <div
+        ref={mirrorRef}
+        aria-hidden="true"
+        data-table-scrollbar=""
+        className="sticky bottom-0 z-20 overflow-x-auto overflow-y-hidden bg-surface"
+      >
+        <div className="h-px" />
+      </div>
+    </>
+  );
+}
+
+/** Широкий экран (от 1024px): страница прокручивает таблицу по вертикали сама. */
+function useWideScreen(): boolean {
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(min-width: 1024px)');
+    const update = () => setWide(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return wide;
 }
 
 /**
@@ -131,7 +304,8 @@ export function TableHead({
   return (
     <thead
       className={classes(
-        sticky && 'sticky top-[var(--table-head-top,0px)] z-20 bg-surface',
+        sticky &&
+          'sticky top-[var(--table-head-top,0px)] z-20 translate-y-[var(--table-head-shift,0px)] bg-surface',
         className,
       )}
     >

@@ -3,7 +3,9 @@
 // redirects to /login on a missing session cookie for protected prefixes and sets the per-request
 // Content-Security-Policy nonce (src/lib/csp.ts), which is why it runs on every page.
 import { type NextRequest, NextResponse } from 'next/server';
+import { isMockMode, mockSessionActive } from '@/lib/api-mode';
 import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/csp';
+import { isRouteHidden, SOON_PATH } from '@/lib/features';
 
 const SESSION_COOKIE = '__Host-sid';
 
@@ -15,7 +17,7 @@ const SESSION_COOKIE = '__Host-sid';
  * fails when a new top-level folder in those groups is missing here.
  */
 const SESSION_REDIRECT_PREFIXES = [
-  '/all-players',
+  '/players',
   '/audit',
   '/banned-names',
   '/chat',
@@ -32,10 +34,8 @@ const SESSION_REDIRECT_PREFIXES = [
   '/notes',
   '/servers',
   '/settings',
-  '/statistics',
   '/suspects',
   '/users',
-  '/vips',
 ];
 
 /**
@@ -49,12 +49,25 @@ export function proxy(req: NextRequest) {
 
   if (
     !req.cookies.has(SESSION_COOKIE) &&
+    !(isMockMode() && mockSessionActive(req.cookies.get('mock-auth')?.value)) &&
     SESSION_REDIRECT_PREFIXES.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     )
   ) {
     const url = req.nextUrl.clone();
     url.pathname = '/login';
+    // The page to come back to after the Steam login; `/login` validates it
+    // (`isSafeReturnPath`) before keeping it, so this never redirects off-site.
+    url.search = '';
+    url.searchParams.set('next', `${pathname}${req.nextUrl.search}`);
+    return NextResponse.redirect(url);
+  }
+
+  // A section not yet on garnison-backend shows «раздел скоро будет», not a failing screen.
+  if (isRouteHidden(pathname)) {
+    const url = req.nextUrl.clone();
+    url.pathname = SOON_PATH;
+    url.search = '';
     return NextResponse.redirect(url);
   }
 
@@ -62,6 +75,7 @@ export function proxy(req: NextRequest) {
   const policy = contentSecurityPolicy({
     nonce,
     production: process.env.NODE_ENV === 'production',
+    appOrigin: process.env.APP_ORIGIN,
   });
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set(NONCE_HEADER, nonce);
