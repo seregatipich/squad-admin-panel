@@ -109,7 +109,12 @@ export function formatValue(metric: LeaderboardMetric, value: number): string {
       const minutes = Math.floor((value % 3600) / 60);
       return hours > 0 ? `${hours} ч ${minutes} мин` : `${minutes} мин`;
     }
-    default:
+    case 'damage':
+    case 'deaths':
+    case 'kills':
+    case 'points':
+    case 'revives':
+    case 'vehicles_destroyed':
       return Math.round(value).toLocaleString('ru-RU');
   }
 }
