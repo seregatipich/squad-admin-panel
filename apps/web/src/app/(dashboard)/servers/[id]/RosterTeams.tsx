@@ -20,7 +20,6 @@ import {
   BanIcon,
   ChatIcon,
   Checkbox,
-  FlagIcon,
   IconButton,
   LockIcon,
   LogoutIcon,
@@ -28,7 +27,6 @@ import {
   WarningIcon,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
-import type { RosterMark } from './live-players';
 import { PlayerNickMenu } from './PlayerNickMenu';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
 import {
@@ -65,7 +63,6 @@ export interface RosterRowsProps {
   onQuickAction: (request: QuickRequest) => void;
   onOpenPlayer: (player: RosterPlayer) => void;
   onPrefetchPlayer?: (playerId: string) => void;
-  marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }
 
 export type RosterTeam = Omit<TeamColumn, 'team_id'> & { team_id: number | null };
@@ -341,7 +338,6 @@ function SquadGroupRows(props: RosterRowsProps & { group: SquadGroup }) {
           onQuickAction={props.onQuickAction}
           onOpenPlayer={props.onOpenPlayer}
           onPrefetchPlayer={props.onPrefetchPlayer}
-          marksByPlayer={props.marksByPlayer}
         />
       ))}
     </>
@@ -379,14 +375,6 @@ export function TimeOnServer({ firstSeenAt }: { firstSeenAt: string | null }) {
   const [now, setNow] = useState<number>(() => Date.now());
   useEffect(() => subscribeToTick(setNow), []);
   return <>{formatTimeOnServer(firstSeenAt, now)}</>;
-}
-
-/** Рамка строки убрана: метки и нарушения читаются по бейджу и карточке. */
-export function rosterRowTint(
-  _marks: readonly RosterMark[],
-  _violationCount: number | null | undefined,
-) {
-  return '';
 }
 
 export function playerIdentityTitle(player: RosterPlayer): string {
@@ -496,17 +484,6 @@ export function KitBadge({ role, kit }: { role: string | null; kit: string | nul
   );
 }
 
-export function PlayerMarks({ marks }: { marks: readonly RosterMark[] }) {
-  if (marks.length === 0) return null;
-  const label = `Метки: ${marks.map((mark) => mark.label_ru).join(', ')}`;
-  return (
-    <Badge variant="outline" title={label} role="img" aria-label={label} className="mr-1">
-      <FlagIcon data-icon="inline-start" />
-      {marks.length > 1 ? marks.length : null}
-    </Badge>
-  );
-}
-
 export function PlayerQuickActions({
   player,
   serverId,
@@ -514,8 +491,6 @@ export function PlayerQuickActions({
   canChat,
   abilities,
   onQuickAction,
-  marks,
-  showMarks = true,
   buttonSize = 'md',
 }: {
   player: RosterPlayer;
@@ -524,8 +499,6 @@ export function PlayerQuickActions({
   canChat: boolean;
   abilities: ReturnType<typeof quickAbilities>;
   onQuickAction: (request: QuickRequest) => void;
-  marks: readonly RosterMark[];
-  showMarks?: boolean;
   buttonSize?: 'sm' | 'md';
 }) {
   const target: BulkModerationTarget | null = player.player_id
@@ -533,7 +506,6 @@ export function PlayerQuickActions({
     : null;
   return (
     <>
-      {showMarks ? <PlayerMarks marks={marks} /> : null}
       {target && abilities.warn ? (
         <IconButton
           size={buttonSize}
@@ -587,7 +559,6 @@ function RosterRow({
   onQuickAction,
   onOpenPlayer,
   onPrefetchPlayer,
-  marksByPlayer,
 }: {
   player: RosterPlayer;
   serverId: string;
@@ -600,19 +571,15 @@ function RosterRow({
   onQuickAction: (request: QuickRequest) => void;
   onOpenPlayer: (player: RosterPlayer) => void;
   onPrefetchPlayer?: (playerId: string) => void;
-  marksByPlayer: ReadonlyMap<string, RosterMark[]>;
 }) {
-  const marks = player.player_id ? (marksByPlayer.get(player.player_id) ?? []) : [];
   const [rowMenuOpen, setRowMenuOpen] = useState(false);
   const hasRowMenu =
     player.player_id !== null && (canChat || abilities.warn || abilities.kick || abilities.ban);
-  // `h-auto!` перекрывает плотную высоту таблицы, чтобы перенесённый ник не обрезался.
-  const rowTint = rosterRowTint(marks, player.violation_count);
 
   return (
     <TableRow
       data-state={checked ? 'selected' : undefined}
-      className={cn('group h-auto min-h-12', rowTint)}
+      className={cn('group h-auto min-h-12')}
       onContextMenu={
         hasRowMenu
           ? (event) => {

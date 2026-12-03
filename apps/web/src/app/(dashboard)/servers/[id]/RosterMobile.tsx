@@ -2,12 +2,10 @@
 
 import {
   PlayerIdentity,
-  PlayerMarks,
   PlayerQuickActions,
   PlayerSelectBox,
   type RosterRowsProps,
   type RosterTeam,
-  rosterRowTint,
   SquadGroupBar,
   TeamRosterFrame,
   TimeOnServer,
@@ -52,12 +50,8 @@ function MobileSquad({
       </div>
       <ul>
         {group.players.map((player) => {
-          const marks = player.player_id
-            ? (rowProps.marksByPlayer.get(player.player_id) ?? [])
-            : [];
-          const tint = rosterRowTint(marks, player.violation_count);
           return (
-            <li key={player.eos_id} className={`border-t border-line px-3 py-2 ${tint}`}>
+            <li key={player.eos_id} className="border-t border-line px-3 py-2">
               <div className="flex items-start gap-2">
                 {rowProps.canBulk ? (
                   <PlayerSelectBox
@@ -76,7 +70,6 @@ function MobileSquad({
                     <span className="tabular-nums">
                       <TimeOnServer firstSeenAt={player.first_seen_at} />
                     </span>
-                    <PlayerMarks marks={marks} />
                   </p>
                 </div>
               </div>
@@ -88,8 +81,6 @@ function MobileSquad({
                   canChat={rowProps.canChat}
                   abilities={rowProps.abilities}
                   onQuickAction={rowProps.onQuickAction}
-                  marks={marks}
-                  showMarks={false}
                   buttonSize="md"
                 />
               </div>
