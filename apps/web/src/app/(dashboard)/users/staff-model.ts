@@ -1,3 +1,4 @@
+import { nameOrIdentity } from '@/lib/data/players';
 import type { AssignmentView, RoleView } from '@/lib/data/roles';
 
 /** Machine codes of the role assignment routes (`roles/service.rs`), as banner text. */
@@ -12,11 +13,11 @@ export const ROLE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   not_found: 'Назначение не найдено — возможно, его уже сняли.',
 };
 
-/** Who holds the role: the nickname the backend knows, else an id. */
+/** Who holds the role: the nickname the backend knows, else the labelled Steam / EOS id, else the player number. */
 export function assigneeLabel(
   row: Pick<AssignmentView, 'player_name' | 'steam_id' | 'eos_id' | 'player_id'>,
 ): string {
-  return row.player_name ?? row.steam_id ?? row.eos_id ?? `Игрок #${row.player_id}`;
+  return nameOrIdentity(row.player_name, row.steam_id, row.eos_id, `Игрок #${row.player_id}`);
 }
 
 /** «Модератор · ранг 40», «VIP · особая роль». */

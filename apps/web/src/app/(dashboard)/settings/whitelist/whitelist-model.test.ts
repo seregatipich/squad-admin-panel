@@ -6,7 +6,8 @@ const row = { player_id: 7, player_name: null as string | null, steam_id: null a
 describe('whitelist model', () => {
   it('labels a player by nickname, then SteamID, then number', () => {
     expect(playerLabel({ ...row, player_name: 'Ivan', steam_id: '765' } as never)).toBe('Ivan');
-    expect(playerLabel({ ...row, steam_id: '765' } as never)).toBe('765');
+    expect(playerLabel({ ...row, steam_id: '765' } as never)).toBe('Steam 765');
+    expect(playerLabel({ ...row, eos_id: '0002' } as never)).toBe('EOS 0002');
     expect(playerLabel(row as never)).toBe('Игрок #7');
   });
 

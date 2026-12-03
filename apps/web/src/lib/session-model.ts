@@ -23,6 +23,7 @@ import {
   type Uuid,
 } from '@squad/api-client';
 import type { PermissionKey } from '@squad/shared-config/permissions';
+import { nameOrIdentity } from './data/players';
 import { isArrayOf, isRecord } from './json-guards';
 
 /** The signed-in operator as the panel's screens see it. */
@@ -155,7 +156,9 @@ export function parseMe(body: unknown): Me {
 }
 
 function displayName(me: MeView): string {
-  if (me.player) return me.player.name ?? me.player.steam_id ?? `#${me.player.id}`;
+  if (me.player) {
+    return nameOrIdentity(me.player.name, me.player.steam_id, me.player.eos_id, `#${me.player.id}`);
+  }
   if (me.service_account) return me.service_account.name;
   return '—';
 }

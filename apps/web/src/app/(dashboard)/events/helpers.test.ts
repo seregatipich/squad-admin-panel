@@ -136,8 +136,10 @@ describe('rows', () => {
   it('finds the actor in payload.data, then ctx', () => {
     expect(eventActor(record({ name: 'Krovlin' }))).toBe('Krovlin');
     expect(eventActor(record({ attacker_name: 'Медведь', victim_name: 'x' }))).toBe('Медведь');
-    expect(eventActor(record({}, { steam_id: '76561198000733103' }))).toBe('76561198000733103');
-    expect(eventActor(record(null, { eos_id: 'abc' }))).toBe('abc');
+    expect(eventActor(record({}, { steam_id: '76561198000733103' }))).toBe(
+      'Steam 76561198000733103',
+    );
+    expect(eventActor(record(null, { eos_id: 'abc' }))).toBe('EOS abc');
     expect(eventActor(record({ name: '  ' }))).toBeNull();
   });
 

@@ -114,7 +114,7 @@ describe('EventList', () => {
         event({ id: 2, event_type: 'NEW_GAME' }, { layer: 'Narva_RAAS_v1' }),
       ],
     });
-    expect(screen.getByText('76561198000733103')).toBeInTheDocument();
+    expect(screen.getByText('Steam 76561198000733103')).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
   });
 

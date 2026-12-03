@@ -24,6 +24,7 @@ import {
   Th,
 } from '@/components/ui';
 import { classifyLoadFailure } from '@/lib/data/access';
+import { nameOrIdentity } from '@/lib/data/players';
 import {
   type AssignmentView,
   bulkDeleteRoleMembers,
@@ -247,7 +248,7 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
                     {canManage ? (
                       <Td>
                         <Checkbox
-                          label={`Выбрать ${member.player_name ?? member.player_id}`}
+                          label={`Выбрать ${nameOrIdentity(member.player_name, member.steam_id, member.eos_id, `#${member.player_id}`)}`}
                           checked={selected.has(member.id)}
                           onChange={(event) => toggle(member.id, event.target.checked)}
                         />
@@ -258,7 +259,12 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
                         href={`/players/${member.player_id}`}
                         className="underline-offset-2 hover:underline"
                       >
-                        {member.player_name ?? member.steam_id ?? `#${member.player_id}`}
+                        {nameOrIdentity(
+                          member.player_name,
+                          member.steam_id,
+                          member.eos_id,
+                          `#${member.player_id}`,
+                        )}
                       </Link>
                     </Td>
                     <Td className="text-ink-2">
