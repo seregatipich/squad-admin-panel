@@ -1,6 +1,5 @@
 'use client';
 import { useState } from 'react';
-import type { DossierSkill } from '@/components/dossier';
 import { Modal } from '@/components/ui';
 import type { PlayerMark } from '@/lib/marks';
 import { invalidateReadCache } from '@/lib/read-cache';
@@ -10,11 +9,13 @@ import { PlayerActivity } from './player-card-activity';
 import { BanNotices, UnbanDialog } from './player-card-bans';
 import { PlayerHeader } from './player-card-header';
 import {
+  type DossierBody,
   type ModerationActionRow,
+  type PlayerProfileBody,
   type PresenceDay,
   type PresenceRange,
-  type ProfilePlayer,
   pickActiveBan,
+  toProfilePlayer,
 } from './player-card-helpers';
 import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
 import { CombatSummary, PlayerIdentity } from './player-card-summary';
@@ -98,17 +99,8 @@ function PlayerCard({
   const activeBanRead = useCachedResource<{ actions?: ModerationActionRow[] }>(
     playerId && activeBansPath(playerId),
   );
-  const dossier = useCachedResource<{ skill?: DossierSkill }>(
-    playerPath && `${playerPath}/dossier`,
-  ).data;
-  const profileBody = useCachedResource<{
-    player?: ProfilePlayer;
-    clan?: { name: string; tags: string[] } | null;
-    locations?: Array<{ country_code: string; country_name: string | null }>;
-  }>(playerPath).data;
-  const primetimeBody = useCachedResource<{ primetime?: { label: string } | null }>(
-    playerPath && `${playerPath}/primetime`,
-  ).data;
+  const dossier = useCachedResource<DossierBody>(playerPath && `${playerPath}/dossier`).data;
+  const profileBody = useCachedResource<PlayerProfileBody>(playerPath).data;
   // График активности грузится отдельным запросом на каждый диапазон:
   // переключатель 30/90/365 не должен перетягивать остальные секции.
   const presenceRead = useCachedResource<{
@@ -117,14 +109,8 @@ function PlayerCard({
   }>(playerId && presenceDailyPath(playerId, presenceRange));
 
   const marks = marksRead.data?.items ?? [];
-  const skill = dossier?.skill ?? null;
-  const profile = profileBody?.player ?? null;
-  const clanTag = profileBody?.clan ? (profileBody.clan.tags[0] ?? profileBody.clan.name) : null;
-  const firstLocation = profileBody?.locations?.[0];
-  const location = firstLocation
-    ? (firstLocation.country_name ?? firstLocation.country_code)
-    : null;
-  const primetime = primetimeBody?.primetime?.label ?? null;
+  const combat = dossier?.combat ?? null;
+  const profile = toProfilePlayer(profileBody, dossier);
   const presence = presenceRead.data?.series ?? [];
   const liveSince = presenceRead.data?.live?.online ? (presenceRead.data.live.since ?? null) : null;
   const activeBan = pickActiveBan(activeBanRead.data?.actions, serverId);
@@ -153,7 +139,6 @@ function PlayerCard({
         <PlayerHeader
           player={player}
           profile={profile}
-          clanTag={clanTag}
           activeMarks={activeMarks}
           onOpenMarks={() => setTab('marks')}
         />
@@ -180,17 +165,12 @@ function PlayerCard({
           activeBan={activeBan}
         />
 
-        <PlayerIdentity
-          player={player}
-          profile={profile}
-          location={location}
-          primetime={primetime}
-        />
+        <PlayerIdentity player={player} profile={profile} />
 
         {/* Плашки онлайна и график активности — по умолчанию за 30 дней. */}
         <PlayerActivity
           profile={profile}
-          matches={skill ? skill.matches : null}
+          matches={combat ? combat.matches : null}
           liveSince={liveSince}
           series={presence}
           range={presenceRange}
@@ -199,7 +179,7 @@ function PlayerCard({
           onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
         />
 
-        {skill ? <CombatSummary skill={skill} role={player.role} /> : null}
+        {combat ? <CombatSummary skill={combat} role={player.role} /> : null}
 
         {playerId ? (
           <PlayerTabs

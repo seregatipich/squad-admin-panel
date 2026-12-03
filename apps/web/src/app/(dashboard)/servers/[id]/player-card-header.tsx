@@ -17,20 +17,18 @@ import { CrownGlyph } from './squad-crown';
 export function PlayerHeader({
   player,
   profile,
-  clanTag,
   activeMarks,
   onOpenMarks,
 }: {
   player: RosterPlayer;
   profile: ProfilePlayer | null;
-  clanTag: string | null;
   activeMarks: PlayerMark[];
   onOpenMarks: () => void;
 }) {
   return (
     <div className="flex items-center gap-3">
       <PlayerAvatar player={player} avatarUrl={profile?.avatar_url} />
-      <PlayerTitle player={player} clanTag={clanTag} />
+      <PlayerTitle player={player} />
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         {/* Активные метки — значки справа; клик ведёт на вкладку «Метки». */}
         <MarkBadges activeMarks={activeMarks} onOpenMarks={onOpenMarks} />
@@ -74,13 +72,12 @@ function PlayerAvatar({
   );
 }
 
-function PlayerTitle({ player, clanTag }: { player: RosterPlayer; clanTag: string | null }) {
+function PlayerTitle({ player }: { player: RosterPlayer }) {
   const violations = player.violation_count ?? 0;
   return (
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="truncate text-lg font-semibold text-ink">{player.name}</h3>
-        {clanTag ? <span className="text-sm text-ink-3">[{clanTag}]</span> : null}
         {player.panel_role ? (
           <span className="inline-flex items-center gap-1.5 text-sm font-medium">
             <RoleIcon name={player.panel_role.name} color={player.panel_role.color} />

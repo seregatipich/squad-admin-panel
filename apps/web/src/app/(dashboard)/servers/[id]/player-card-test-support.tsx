@@ -21,18 +21,32 @@ export const PLAYER: RosterPlayer = {
   first_seen_at: null,
 };
 
+/** `GET /players/{id}` — flat `PlayerProfile`. */
 export const PROFILE = {
-  steam_id64: '76561198000000099',
-  canonical_name: 'Leader',
+  id: 1001,
+  steam_id: '76561198000000099',
+  eos_id: 'eos-leader',
+  last_name: 'Leader',
+  steam_eos_conflict: false,
   first_seen_at: '2026-01-02T03:04:05.000Z',
   last_seen_at: '2026-02-03T04:05:06.000Z',
-  total_time_played_seconds: 7500,
-  avatar_url: 'https://example.test/a.png',
-  persona_name: null,
-  vac_banned: true,
-  vac_ban_count: 2,
-  game_ban_count: 0,
-  steam_playtime_minutes: 600,
+  epic_id: null,
+  be_guid: null,
+  names: [],
+  online_servers: [],
+  erased_at: null,
+};
+
+/** `GET /players/{id}/dossier` — the sections the card reads. */
+export const DOSSIER = {
+  steam: {
+    avatar_url: 'https://example.test/a.png',
+    vac_bans: 2,
+    game_bans: 0,
+    squad_minutes: 600,
+  },
+  combat: { matches: 3, kills: 12, deaths: 0, kd: 12, teamkills: 0 },
+  presence: { play_minutes: 125 },
 };
 
 export const ACTIVE_BAN = {
@@ -48,6 +62,7 @@ export const ACTIVE_BAN = {
 export type Route = (url: string, init?: RequestInit) => Response | undefined;
 
 const DEFAULT_BODIES: Array<[string, unknown]> = [
+  ['/dossier', DOSSIER],
   ['/presence/daily', { series: [] }],
   ['active_bans=true', { actions: [] }],
   ['/moderation-actions', { actions: [] }],
@@ -80,8 +95,11 @@ export const playerRoute = (path: string, body: unknown): [string, Route] => [
   (url) => (url.endsWith(path) ? json(body) : undefined),
 ];
 
-export const profileRoute = (body: unknown = { player: PROFILE }) =>
+export const profileRoute = (body: unknown = PROFILE) =>
   playerRoute(`/api/v1/players/${PLAYER_ID}`, body);
+
+export const dossierRoute = (body: unknown = DOSSIER) =>
+  playerRoute(`/api/v1/players/${PLAYER_ID}/dossier`, body);
 
 interface CardOverrides {
   player?: RosterPlayer;
