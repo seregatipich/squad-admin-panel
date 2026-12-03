@@ -18,7 +18,6 @@ vi.mock('react', async (importOriginal) => {
 });
 
 import * as nextHeaders from 'next/headers';
-import { ApiError, ApiResponseError } from './api';
 import { forwardedCookieHeader, getSession, parseMe, requireSession, SESSION_COOKIE } from './dal';
 
 const ME_VIEW = {
@@ -152,26 +151,26 @@ describe('getSession', () => {
     expect(await getSession()).toBeNull();
   });
 
-  it('rethrows a server error as ApiError with the envelope', async () => {
+  it('sends a 5xx to /unavailable, not to /login and not as a 500', async () => {
     stubBackend((path) =>
       path.endsWith('/me/permissions') ? json(500, errorBody('internal')) : ok(path),
     );
-    const error = await getSession().catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(ApiError);
-    expect((error as ApiError).status).toBe(500);
-    expect((error as ApiError).errorCode()).toBe('internal');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(getSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 
-  it('rejects a 2xx body of the wrong shape', async () => {
+  it('sends a 2xx body of the wrong shape to /unavailable', async () => {
     stubBackend(() => json(200, { player_id: 'old-shape', permissions: [] }));
-    await expect(getSession()).rejects.toBeInstanceOf(ApiResponseError);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(getSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 
-  it('rethrows a network failure instead of reporting no session', async () => {
+  it('sends a network failure to /unavailable instead of reporting no session', async () => {
     stubBackend(() => {
       throw new TypeError('fetch failed');
     });
-    await expect(getSession()).rejects.toThrow('fetch failed');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(getSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 });
 
@@ -188,7 +187,8 @@ describe('requireSession', () => {
 
   it('does not redirect to /login when the API is down', async () => {
     stubBackend(() => json(503, errorBody('unavailable')));
-    await expect(requireSession()).rejects.toBeInstanceOf(ApiError);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(requireSession()).rejects.toThrow('NEXT_REDIRECT:/unavailable');
   });
 });
 

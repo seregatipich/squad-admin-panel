@@ -19,6 +19,9 @@ export { parseMe } from './session-model';
 
 export const SESSION_COOKIE = '__Host-sid';
 
+/** Page shown (HTTP 200, not a 500) while the API is unreachable; see `app/unavailable`. */
+export const UNAVAILABLE_PATH = '/unavailable';
+
 /**
  * The typed backend client for one server render: forwards the operator's
  * `__Host-sid` cookie and, when `APP_ORIGIN` is set, the `Origin` the backend's
@@ -76,12 +79,9 @@ async function read<T>(
  * `GET /api/v1/me/permissions` once per render and mapped onto {@link Me}.
  *
  * Returns `null` only when there is no session: no cookie, or the API rejects
- * it with 401/403. Any other failure (5xx, network error, timeout) is thrown so
- * the route's error boundary shows an outage instead of a fake logout.
- *
- * @throws {ApiError} The API failed with a status other than 401/403.
- * @throws {ApiResponseError} A 2xx body of the wrong shape.
- * @throws {Error} The request failed or timed out before a response arrived.
+ * it with 401/403. Any other failure (5xx, network error, timeout, a malformed
+ * body) redirects to {@link UNAVAILABLE_PATH}: an outage is not a fake logout
+ * and not a bare 500.
  */
 export const getSession = cache(async (): Promise<Me | null> => {
   const jar = await cookies();
@@ -91,14 +91,23 @@ export const getSession = cache(async (): Promise<Me | null> => {
   if (!token && !mockSessionActive(jar.get('mock-auth')?.value)) return null;
   const client = serverApiClient(token, mockCookiePairs(jar.getAll()));
   const signal = AbortSignal.timeout(API_TIMEOUT_MS);
-  const [me, permissions] = await Promise.all([
-    read<MeView>('/me', client.GET('/me', { signal }), isMeView),
-    read<MyPermissionsView>(
-      '/me/permissions',
-      client.GET('/me/permissions', { signal }),
-      isMyPermissionsView,
-    ),
-  ]);
+  let answers: [MeView | null, MyPermissionsView | null];
+  try {
+    answers = await Promise.all([
+      read<MeView>('/me', client.GET('/me', { signal }), isMeView),
+      read<MyPermissionsView>(
+        '/me/permissions',
+        client.GET('/me/permissions', { signal }),
+        isMyPermissionsView,
+      ),
+    ]);
+  } catch (error) {
+    // Not "no session": the API is down, slow or answered 5xx. A 401/403 never reaches here
+    // (`read` turns it into `null`), so the operator is not logged out by an outage.
+    console.error('[dal] API unavailable', error instanceof Error ? error.message : error);
+    redirect(UNAVAILABLE_PATH);
+  }
+  const [me, permissions] = answers;
   if (!me || !permissions) return null;
   return toMe(me, permissions);
 });
@@ -106,7 +115,7 @@ export const getSession = cache(async (): Promise<Me | null> => {
 /**
  * Like {@link getSession}, but redirects to `/login` when there is no session.
  *
- * @throws Whatever {@link getSession} throws on an API outage.
+ * An API outage redirects to {@link UNAVAILABLE_PATH}, as in {@link getSession}.
  */
 export async function requireSession(): Promise<Me> {
   const me = await getSession();
