@@ -5,7 +5,7 @@
 import { collectPages } from '@squad/api-client';
 import type { PlayerId } from '@/lib/ids';
 import type { Page } from './dto';
-import { type CallOptions, getJson } from './transport';
+import { type CallOptions, getJson, sendJson } from './transport';
 
 /** `LeaderboardPeriod` — `stats/types.rs:13`; the query value is the same snake_case word. */
 export const LEADERBOARD_PERIODS = ['day', 'week', 'month', 'season', 'all'] as const;
@@ -102,4 +102,37 @@ export function listSeasons(options?: CallOptions): Promise<SeasonDto[]> {
     fetchPage: (cursor) => getJson<Page<SeasonDto>>('/seasons', { cursor, limit: 200 }, options),
     maxPages: 3,
   });
+}
+
+/** Body of `POST /seasons` — `NewSeason`, `stats/types.rs:230`; the season starts `upcoming`. */
+export interface NewSeason {
+  /** 1 to 100 printable characters (`stats/service.rs:457, MAX_NAME :50`). */
+  name: string;
+  starts_at: string;
+  /** Exclusive; after `starts_at`. */
+  ends_at: string;
+}
+
+/**
+ * Body of `PATCH /seasons/{id}` — `SeasonPatch`, `stats/types.rs:245`. `state` moves
+ * `upcoming → active → closed`; a closed season only takes a new `name`.
+ */
+export interface SeasonPatch {
+  name?: string;
+  starts_at?: string;
+  ends_at?: string;
+  state?: SeasonState;
+}
+
+/** `POST /seasons` (`stats:manage`, audited `seasons.create`; `201`). */
+export function createSeason(body: NewSeason): Promise<SeasonDto> {
+  return sendJson<SeasonDto>('POST', '/seasons', body);
+}
+
+/**
+ * `PATCH /seasons/{id}` (`stats:manage`, audited `seasons.update`). Errors: `400 invalid_args`,
+ * `409 season_closed | invalid_transition | season_active` (`stats/service.rs:526`).
+ */
+export function updateSeason(id: number, patch: SeasonPatch): Promise<SeasonDto> {
+  return sendJson<SeasonDto>('PATCH', `/seasons/${id}`, patch);
 }

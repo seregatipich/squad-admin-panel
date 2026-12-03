@@ -12,6 +12,7 @@ const ALL_PERMISSIONS = [
   'player:view_ips',
   'whitelist:view',
   'integration:manage',
+  'matches:read',
 ];
 
 function stubMe(permissions: string[]) {

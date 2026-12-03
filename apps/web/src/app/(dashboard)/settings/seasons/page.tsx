@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import { ListCard, ResponsiveList, type RowAction, RowActions } from '@/components/templates';
 import {
   AlertDialog,
@@ -15,7 +16,6 @@ import {
   InlineBanner,
   Modal,
   PageHeader,
-  Select,
   SkeletonTable,
   Table,
   TableBody,
@@ -25,57 +25,46 @@ import {
   TextInput,
   Th,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { useCan } from '@/lib/me-context';
-import { useSectionResource } from '@/lib/use-section-resource';
-
-/** Mirrors the `Season` payload of `GET /api/v1/seasons`. */
-export interface Season {
-  id: string;
-  name: string;
-  starts_at: string;
-  ends_at: string;
-  status: 'upcoming' | 'active' | 'closed';
-  finalized: boolean;
-}
+import { classifyLoadFailure } from '@/lib/data/access';
+import {
+  createSeason,
+  listSeasons,
+  type SeasonDto,
+  type SeasonState,
+  updateSeason,
+} from '@/lib/data/stats';
+import { useHolds } from '@/lib/me-context';
+import { describeMutationError } from '@/lib/mutation-error';
+import { usePolledResource } from '@/lib/use-polled-resource';
 
 interface FormState {
   name: string;
   startsAt: string;
   endsAt: string;
-  status: 'upcoming' | 'active';
 }
 
-const EMPTY_FORM: FormState = { name: '', startsAt: '', endsAt: '', status: 'upcoming' };
+const EMPTY_FORM: FormState = { name: '', startsAt: '', endsAt: '' };
 
-const STATUS_LABELS: Record<Season['status'], string> = {
+const STATUS_LABELS: Record<SeasonState, string> = {
   upcoming: 'Запланирован',
   active: 'Активный',
   closed: 'Закрыт',
 };
 
 /** Тон дублирует подпись статуса, а не заменяет её (§5). */
-const STATUS_TONE: Record<Season['status'], 'good' | 'accent' | 'neutral'> = {
+const STATUS_TONE: Record<SeasonState, 'good' | 'accent' | 'neutral'> = {
   upcoming: 'accent',
   active: 'good',
   closed: 'neutral',
 };
 
+/** Machine codes of `PATCH /seasons/{id}` (`stats/service.rs:526`). */
 const ERROR_MESSAGES: Record<string, string> = {
-  invalid_bounds: 'Дата окончания должна быть позже даты начала.',
-  active_season_exists: 'Активный сезон уже существует — закройте текущий.',
-  season_name_taken: 'Сезон с таким названием уже есть.',
-  season_finalized: 'Сезон финализирован и больше не редактируется.',
-  season_not_found: 'Сезон не найден.',
-  forbidden: 'Недостаточно прав.',
+  season_closed: 'Закрытый сезон можно только переименовать.',
+  invalid_transition: 'Сезон переходит из «запланирован» в «активный», затем в «закрыт».',
+  season_active: 'Активный сезон уже есть — сначала закройте текущий.',
+  not_found: 'Сезон не найден.',
 };
-
-const NETWORK_ERROR_MESSAGE = 'Не удалось связаться с сервером. Проверьте подключение.';
-
-function describeError(code: unknown, status: number): string {
-  if (typeof code === 'string' && ERROR_MESSAGES[code]) return ERROR_MESSAGES[code];
-  return `Ошибка ${status}`;
-}
 
 /** `YYYY-MM-DD` from a `<input type="date">` to the ISO instant the API takes. */
 function dayToIso(day: string): string {
@@ -97,133 +86,147 @@ const dateFmt = new Intl.DateTimeFormat('ru-RU', {
   year: 'numeric',
 });
 
-function formatRange(season: Season): string {
+function formatRange(season: SeasonDto): string {
   return `${dateFmt.format(new Date(season.starts_at))} — ${dateFmt.format(new Date(season.ends_at))}`;
 }
 
 /**
- * Season management. Mutations need `role:edit` (the `can_edit_roles` flag the routes check), so the controls render
- * only for an operator holding it and still disappear for good the first time the API answers 401/403.
+ * Season management on `GET/POST /seasons` and `PATCH /seasons/{id}`. Mutations need `stats:manage`, so
+ * the controls render only for an operator holding it and still disappear the first time the API
+ * answers 401/403. A season moves `upcoming → active → closed`; a closed one only takes a new name.
  */
-const NO_SEASONS: Season[] = [];
-
 export default function SeasonsSettingsPage() {
-  const seasonsRead = useSectionResource<{ items: Season[] }>('/api/v1/seasons');
-  const { hidden, loading, refresh: load } = seasonsRead;
-  const seasons = seasonsRead.data?.items ?? NO_SEASONS;
-  const canEditRoles = useCan('role:edit');
+  const resource = usePolledResource('settings:seasons', (signal) => listSeasons({ signal }));
+  const { loading, refresh: load } = resource;
+  const seasons = resource.data ?? [];
+  const canManageHeld = useHolds('stats:manage');
   const [rejected, setRejected] = useState(false);
-  const canManage = canEditRoles && !rejected;
+  const canManage = canManageHeld && !rejected;
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<SeasonDto | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [closingId, setClosingId] = useState<string | null>(null);
-  const [pendingClose, setPendingClose] = useState<Season | null>(null);
-  const [actionError, setError] = useState<string | null>(null);
-  const error = actionError ?? seasonsRead.errorMessage;
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [pendingClose, setPendingClose] = useState<SeasonDto | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const formId = useId();
+  const loadFailure = resource.error ? classifyLoadFailure(resource.error) : null;
 
   function resetForm() {
     setForm(EMPTY_FORM);
-    setEditingId(null);
+    setEditing(null);
     setError(null);
     setFormOpen(false);
   }
 
   function openCreate() {
     setForm(EMPTY_FORM);
-    setEditingId(null);
+    setEditing(null);
     setError(null);
     setNotice(null);
     setFormOpen(true);
   }
 
-  function startEdit(season: Season) {
-    // A closed season is not editable here: the status Select offers only Запланирован/Активный, so coercing 'closed' to 'upcoming' would reopen it on rename.
-    if (season.status === 'closed') return;
-    setEditingId(season.id);
+  function startEdit(season: SeasonDto) {
+    setEditing(season);
     setError(null);
     setNotice(null);
     setForm({
       name: season.name,
       startsAt: isoToDay(season.starts_at),
       endsAt: isoToDay(season.ends_at),
-      status: season.status,
     });
     setFormOpen(true);
   }
 
+  /** Runs one mutation, then reloads; returns whether it succeeded. */
+  async function run(action: () => Promise<unknown>, done: string): Promise<boolean> {
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+    } catch (failure) {
+      const described = describeMutationError(failure, ERROR_MESSAGES);
+      if (described.rejected) setRejected(true);
+      else setError(described.message);
+      return false;
+    }
+    setNotice(done);
+    await load();
+    return true;
+  }
+
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.name.trim() || !form.startsAt || !form.endsAt) {
+    const closed = editing?.state === 'closed';
+    if (!form.name.trim() || (!closed && (!form.startsAt || !form.endsAt))) {
       setError('Заполните название и обе даты.');
       return;
     }
     setSubmitting(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        starts_at: dayToIso(form.startsAt),
-        ends_at: dayToIso(form.endsAt),
-        status: form.status,
-      };
-      const res = await apiResult<unknown>(
-        editingId ? `/api/v1/seasons/${editingId}` : '/api/v1/seasons',
-        { method: editingId ? 'PATCH' : 'POST', json: payload, discardBody: true },
-      );
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          setRejected(true);
-          return;
-        }
-        const body = res.error.jsonBody<{ error?: unknown }>();
-        setError(describeError(body?.error, res.error.status));
-        return;
-      }
-      setNotice(editingId ? 'Сезон обновлён.' : 'Сезон создан.');
-      resetForm();
-      await load();
-    } catch {
-      setError(NETWORK_ERROR_MESSAGE);
-    } finally {
-      setSubmitting(false);
-    }
+    const name = form.name.trim();
+    const dates = { starts_at: dayToIso(form.startsAt), ends_at: dayToIso(form.endsAt) };
+    const ok = editing
+      ? await run(
+          () => updateSeason(editing.id, closed ? { name } : { name, ...dates }),
+          'Сезон обновлён.',
+        )
+      : await run(() => createSeason({ name, ...dates }), 'Сезон создан.');
+    setSubmitting(false);
+    if (ok) resetForm();
   }
 
-  async function closeSeason(season: Season) {
-    setClosingId(season.id);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await apiResult<unknown>(`/api/v1/seasons/${season.id}`, {
-        method: 'PATCH',
-        json: { status: 'closed' },
-        discardBody: true,
-      });
-      if (!res.ok) {
-        if (res.error.status === 401 || res.error.status === 403) {
-          setRejected(true);
-          return;
-        }
-        const body = res.error.jsonBody<{ error?: unknown }>();
-        setError(describeError(body?.error, res.error.status));
-        return;
-      }
-      setNotice('Сезон закрыт.');
-      await load();
-    } catch {
-      setError(NETWORK_ERROR_MESSAGE);
-    } finally {
-      setClosingId(null);
-      setPendingClose(null);
-    }
+  async function advance(season: SeasonDto, state: Exclude<SeasonState, 'upcoming'>) {
+    setBusyId(season.id);
+    await run(
+      () => updateSeason(season.id, { state }),
+      state === 'active' ? 'Сезон запущен.' : 'Сезон закрыт.',
+    );
+    setBusyId(null);
+    setPendingClose(null);
   }
 
-  if (hidden) return null;
+  if (loadFailure) {
+    return (
+      <>
+        <PageHeader title="Сезоны" />
+        <LoadFailureState failure={loadFailure} subject="сезоны" onRetry={() => void load()} />
+      </>
+    );
+  }
+
+  const rowActions = (season: SeasonDto): RowAction[] =>
+    !canManage
+      ? []
+      : [
+          { label: 'Изменить', onSelect: () => startEdit(season) },
+          ...(season.state === 'upcoming'
+            ? [
+                {
+                  label: 'Запустить',
+                  disabled: busyId !== null,
+                  onSelect: () => void advance(season, 'active'),
+                },
+              ]
+            : []),
+          ...(season.state === 'active'
+            ? [
+                {
+                  label: 'Закрыть…',
+                  destructive: true,
+                  disabled: busyId !== null,
+                  onSelect: () => setPendingClose(season),
+                },
+              ]
+            : []),
+        ];
+
+  const statusBadge = (season: SeasonDto) => (
+    <Badge tone={STATUS_TONE[season.state]} size="sm">
+      {STATUS_LABELS[season.state]}
+    </Badge>
+  );
 
   return (
     <>
@@ -240,10 +243,7 @@ export default function SeasonsSettingsPage() {
       />
 
       {canManage ? null : (
-        <InlineBanner
-          tone="info"
-          title="Управление сезонами требует права на редактирование ролей."
-        />
+        <InlineBanner tone="info" title="Управление сезонами требует права stats:manage." />
       )}
       {notice ? <InlineBanner tone="good" title={notice} /> : null}
       {error && !formOpen ? <InlineBanner tone="crit" title={error} /> : null}
@@ -260,39 +260,18 @@ export default function SeasonsSettingsPage() {
             description="Создайте первый сезон кнопкой «Новый сезон» — до этого сезонные лидерборды пусты."
           />
         ) : (
-          // На телефоне — карточки (§1.3, ревью П5 W8): «Изменить» и «Закрыть» не уезжают за край.
+          // На телефоне — карточки (§1.3): «Изменить» и «Закрыть» не уезжают за край.
           <ResponsiveList
             label="Сезоны"
             framed={false}
             items={seasons}
-            getKey={(season) => season.id}
+            getKey={(season) => String(season.id)}
             renderCard={(season) => {
-              const editable = canManage && !season.finalized && season.status !== 'closed';
-              const actions: RowAction[] = editable
-                ? [
-                    { label: 'Изменить', onSelect: () => startEdit(season) },
-                    ...(season.status === 'active' && closingId === null
-                      ? [
-                          {
-                            label: 'Закрыть…',
-                            destructive: true,
-                            onSelect: () => setPendingClose(season),
-                          },
-                        ]
-                      : []),
-                  ]
-                : [];
+              const actions = rowActions(season);
               return (
                 <ListCard
                   title={season.name}
-                  status={
-                    <span className="flex items-center gap-1">
-                      <Badge tone={STATUS_TONE[season.status]} size="sm">
-                        {STATUS_LABELS[season.status]}
-                      </Badge>
-                      {season.finalized ? <Badge size="sm">финализирован</Badge> : null}
-                    </span>
-                  }
+                  status={statusBadge(season)}
                   meta={<span>{formatRange(season)}</span>}
                   actions={
                     actions.length > 0 ? (
@@ -318,47 +297,28 @@ export default function SeasonsSettingsPage() {
                   </tr>
                 </TableHead>
                 <TableBody>
-                  {seasons.map((season) => (
-                    <TableRow key={season.id}>
-                      <Td>{season.name}</Td>
-                      <Td className="whitespace-nowrap text-ink-2">{formatRange(season)}</Td>
-                      <Td>
-                        <span className="flex flex-wrap items-center gap-1">
-                          <Badge tone={STATUS_TONE[season.status]} size="sm">
-                            {STATUS_LABELS[season.status]}
-                          </Badge>
-                          {season.finalized ? <Badge size="sm">финализирован</Badge> : null}
-                        </span>
-                      </Td>
-                      <Td align="right">
-                        {/* «⋯», как в карточке и в остальных реестрах (§1.3). */}
-                        {canManage && !season.finalized && season.status !== 'closed' ? (
-                          <RowActions
-                            label={`Действия: ${season.name}`}
-                            title={season.name}
-                            cancelLabel="Отмена"
-                            actions={[
-                              { label: 'Изменить', onSelect: () => startEdit(season) },
-                              ...(season.status === 'active'
-                                ? [
-                                    {
-                                      label: 'Закрыть…',
-                                      destructive: true,
-                                      disabled: closingId !== null,
-                                      onSelect: () => setPendingClose(season),
-                                    },
-                                  ]
-                                : []),
-                            ]}
-                          />
-                        ) : (
-                          <span className="text-xs text-ink-3">
-                            {season.status === 'closed' ? 'сезон закрыт' : 'только просмотр'}
-                          </span>
-                        )}
-                      </Td>
-                    </TableRow>
-                  ))}
+                  {seasons.map((season) => {
+                    const actions = rowActions(season);
+                    return (
+                      <TableRow key={season.id}>
+                        <Td>{season.name}</Td>
+                        <Td className="whitespace-nowrap text-ink-2">{formatRange(season)}</Td>
+                        <Td>{statusBadge(season)}</Td>
+                        <Td align="right">
+                          {actions.length > 0 ? (
+                            <RowActions
+                              label={`Действия: ${season.name}`}
+                              title={season.name}
+                              cancelLabel="Отмена"
+                              actions={actions}
+                            />
+                          ) : (
+                            <span className="text-xs text-ink-3">только просмотр</span>
+                          )}
+                        </Td>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             }
@@ -376,9 +336,9 @@ export default function SeasonsSettingsPage() {
             : ''
         }
         confirmLabel="Закрыть сезон"
-        busy={closingId !== null}
+        busy={busyId !== null}
         onConfirm={() => {
-          if (pendingClose) void closeSeason(pendingClose);
+          if (pendingClose) void advance(pendingClose, 'closed');
         }}
       />
 
@@ -388,7 +348,7 @@ export default function SeasonsSettingsPage() {
           onClose={() => {
             if (!submitting) resetForm();
           }}
-          title={editingId ? 'Изменение сезона' : 'Новый сезон'}
+          title={editing ? 'Изменение сезона' : 'Новый сезон'}
           size="md"
           mobileFullscreen
           closeLabel="Закрыть окно"
@@ -398,7 +358,7 @@ export default function SeasonsSettingsPage() {
                 Отмена
               </Button>
               <Button type="submit" form={formId} variant="primary" loading={submitting}>
-                {editingId ? 'Сохранить' : 'Создать'}
+                {editing ? 'Сохранить' : 'Создать'}
               </Button>
             </>
           }
@@ -409,32 +369,30 @@ export default function SeasonsSettingsPage() {
               <FieldRow label="Название">
                 <TextInput
                   value={form.name}
+                  maxLength={100}
                   onChange={(event) => setForm({ ...form, name: event.target.value })}
                 />
               </FieldRow>
-              <FieldRow label="Статус">
-                <Select
-                  value={form.status}
-                  onChange={(event) =>
-                    setForm({ ...form, status: event.target.value as FormState['status'] })
-                  }
-                >
-                  <option value="upcoming">Запланирован</option>
-                  <option value="active">Активный</option>
-                </Select>
-              </FieldRow>
-              <FieldRow label="Начало (UTC)">
-                <DateField
-                  value={form.startsAt}
-                  onChange={(startsAt) => setForm({ ...form, startsAt })}
-                />
-              </FieldRow>
-              <FieldRow label="Окончание (UTC, не включительно)">
-                <DateField
-                  value={form.endsAt}
-                  onChange={(endsAt) => setForm({ ...form, endsAt })}
-                />
-              </FieldRow>
+              {editing?.state === 'closed' ? (
+                <p className="self-end text-sm text-ink-2">
+                  Закрытый сезон можно только переименовать.
+                </p>
+              ) : (
+                <>
+                  <FieldRow label="Начало (UTC)">
+                    <DateField
+                      value={form.startsAt}
+                      onChange={(startsAt) => setForm({ ...form, startsAt })}
+                    />
+                  </FieldRow>
+                  <FieldRow label="Окончание (UTC, не включительно)">
+                    <DateField
+                      value={form.endsAt}
+                      onChange={(endsAt) => setForm({ ...form, endsAt })}
+                    />
+                  </FieldRow>
+                </>
+              )}
             </div>
           </form>
         </Modal>

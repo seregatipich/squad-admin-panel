@@ -300,7 +300,8 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         href: '/settings/seasons',
         labelKey: 'nav.seasons',
         hintKey: 'nav.hint.seasons',
-        permission: 'role:edit',
+        // GET /seasons needs matches:read (stats/routes.rs:40); editing needs stats:manage, checked by the page.
+        permission: 'matches:read',
       },
     ],
   },

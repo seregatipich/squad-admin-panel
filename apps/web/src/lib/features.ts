@@ -25,7 +25,6 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   '/settings/whitelist',
   '/settings/ban-sources',
   '/settings/remote-lists',
-  '/settings/seasons',
   '/settings/message-templates',
   '/settings/integrations/discord',
   '/public/whitelist',
