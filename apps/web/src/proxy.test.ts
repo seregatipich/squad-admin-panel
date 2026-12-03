@@ -15,10 +15,13 @@ vi.mock('next/server', () => {
 
 import { config, proxy } from './proxy';
 
-function makeRequest(pathname: string, hasCookie: boolean, search = '') {
+function makeRequest(pathname: string, hasCookie: boolean, search = '', mockAuth?: string) {
   return {
     headers: new Headers(),
-    cookies: { has: (name: string) => (name === '__Host-sid' ? hasCookie : false) },
+    cookies: {
+      has: (name: string) => (name === '__Host-sid' ? hasCookie : false),
+      get: (name: string) => (name === 'mock-auth' && mockAuth ? { value: mockAuth } : undefined),
+    },
     nextUrl: {
       pathname,
       search,
@@ -42,6 +45,18 @@ describe('proxy', () => {
     const res = proxy(makeRequest('/servers/abc', false, '?tab=events'));
     expect(new URL(res.url).searchParams.get('next')).toBe('/servers/abc?tab=events');
     expect(new URL(res.url).origin).toBe('http://localhost');
+  });
+
+  it('lets the mock-mode session through without __Host-sid unless mock-auth=off', () => {
+    vi.stubEnv('NEXT_PUBLIC_API_MODE', 'mock');
+    try {
+      const signedIn = makeRequest('/dashboard', false);
+      expect(proxy(signedIn).type).toBe('next');
+      const signedOut = makeRequest('/dashboard', false, '', 'off');
+      expect(proxy(signedOut).type).toBe('redirect');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('passes through authenticated requests', () => {

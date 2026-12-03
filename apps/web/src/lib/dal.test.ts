@@ -46,6 +46,10 @@ const errorBody = (code: string) => ({ code, message: 'm', details: null, reques
 function setCookie(value: string | undefined) {
   vi.mocked(nextHeaders.cookies).mockResolvedValue({
     get: (name: string) => (name === '__Host-sid' && value ? { value } : undefined),
+    getAll: () => [
+      ...(value ? [{ name: '__Host-sid', value }] : []),
+      { name: 'mock-role', value: 'moderator' },
+    ],
   } as Awaited<ReturnType<typeof nextHeaders.cookies>>);
 }
 
@@ -106,6 +110,24 @@ describe('getSession', () => {
     const fetchMock = stubBackend(ok);
     await getSession();
     expect(fetchMock.mock.calls[0]?.[0].headers.get('origin')).toBe('https://panel.test');
+  });
+
+  it('never forwards mock-* cookies in real mode', async () => {
+    const fetchMock = stubBackend(ok);
+    await getSession();
+    expect(fetchMock.mock.calls[0]?.[0].headers.get('cookie')).toBe('__Host-sid=test-session');
+  });
+
+  it('in mock mode forwards mock-* cookies and needs no __Host-sid', async () => {
+    vi.stubEnv('NEXT_PUBLIC_API_MODE', 'mock');
+    setCookie(undefined);
+    const fetchMock = stubBackend(ok);
+    try {
+      expect(await getSession()).not.toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(fetchMock.mock.calls[0]?.[0].headers.get('cookie')).toBe('mock-role=moderator');
   });
 
   it('returns null without a session cookie and asks nothing', async () => {

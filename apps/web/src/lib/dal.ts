@@ -11,6 +11,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { API_TIMEOUT_MS, ApiError, ApiResponseError, appOrigin, serverApiUrl } from './api';
+import { mockCookiePairs, mockSessionActive } from './api-mode';
 import { type Me, toMe } from './session-model';
 
 export type { Me } from './session-model';
@@ -23,12 +24,16 @@ export const SESSION_COOKIE = '__Host-sid';
  * `__Host-sid` cookie and, when `APP_ORIGIN` is set, the `Origin` the backend's
  * CSRF check wants on mutations.
  */
-export function serverApiClient(sessionToken: string): ApiClient {
+export function serverApiClient(
+  sessionToken: string | undefined,
+  extraCookies: string[] = [],
+): ApiClient {
   const origin = appOrigin();
+  const cookie = [...(sessionToken ? [`${SESSION_COOKIE}=${sessionToken}`] : []), ...extraCookies];
   return createApiClient({
     baseUrl: `${serverApiUrl()}/api/v1`,
     headers: {
-      cookie: `${SESSION_COOKIE}=${sessionToken}`,
+      ...(cookie.length > 0 ? { cookie: cookie.join('; ') } : {}),
       accept: 'application/json',
       ...(origin ? { origin } : {}),
     },
@@ -67,8 +72,10 @@ async function read<T>(
 export const getSession = cache(async (): Promise<Me | null> => {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  const client = serverApiClient(token);
+  // Mock mode only: the local mock's session needs no `__Host-sid` (it cannot be stored on
+  // http://localhost) and reads its switches from the `mock-*` cookies.
+  if (!token && !mockSessionActive(jar.get('mock-auth')?.value)) return null;
+  const client = serverApiClient(token, mockCookiePairs(jar.getAll()));
   const signal = AbortSignal.timeout(API_TIMEOUT_MS);
   const [me, permissions] = await Promise.all([
     read<MeView>('/me', client.GET('/me', { signal }), isMeView),
