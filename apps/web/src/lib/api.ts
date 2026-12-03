@@ -9,6 +9,11 @@ import { notifyAuthFailure } from './auth-failure';
  */
 const API_URL = process.env.API_URL ?? 'http://api:3000';
 
+/** {@link API_URL}: where server-side code reaches the backend. */
+export function serverApiUrl(): string {
+  return API_URL;
+}
+
 /**
  * The panel's public origin (`APP_ORIGIN`, runtime env). garnison-backend
  * rejects a cookie-authenticated mutation whose `Origin` differs from it

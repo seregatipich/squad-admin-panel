@@ -21,6 +21,7 @@ import {
   type Uuid,
 } from '@squad/api-client';
 import type { PermissionKey } from '@squad/shared-config/permissions';
+import { isArrayOf, isRecord } from './json-guards';
 
 /** The signed-in operator as the panel's screens see it. */
 export interface Me {
@@ -131,6 +132,23 @@ export const LEGACY_FLAGS = {
   can_manage_media: 'media:write',
   combat_view: 'history:read',
 } as const satisfies Record<string, Permission>;
+
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+/**
+ * Checks a body in the panel's own {@link Me} shape (the old Fastify `/me`
+ * answer, and fixtures written for it).
+ *
+ * @throws {TypeError} A field the panel relies on is missing or has the wrong type.
+ */
+export function parseMe(body: unknown): Me {
+  if (!isRecord(body)) throw new TypeError('body must be an object');
+  if (typeof body.player_id !== 'string') throw new TypeError('player_id must be a string');
+  if (!isArrayOf(body.permissions, isString)) {
+    throw new TypeError('permissions must be an array of strings');
+  }
+  return body as unknown as Me;
+}
 
 function displayName(me: MeView): string {
   if (me.player) return me.player.name ?? me.player.steam_id ?? `#${me.player.id}`;
