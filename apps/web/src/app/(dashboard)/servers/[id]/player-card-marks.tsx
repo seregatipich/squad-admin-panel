@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useId, useState } from 'react';
 import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import { markBorderClass } from '@/components/mark-style';
@@ -22,9 +23,29 @@ import {
   markTitles,
   playerMarksPrefix,
 } from '@/lib/marks';
+import { type ActionAuthor, actionAuthor, actionAuthorText } from '@/lib/moderation-actions';
 import { invalidateReadCache } from '@/lib/read-cache';
+import { usePlayerNames } from '@/lib/use-player-names';
 import { useCachedResource } from '@/lib/use-polled-resource';
 import { describeMarkError, isStaleMarkError } from './player-card-helpers';
+
+/** Автор метки или снятия: ник со ссылкой на профиль, иначе «игрок #id» / «Сервис» / «Система». */
+function MarkAuthor({
+  author,
+  names,
+}: {
+  author: ActionAuthor;
+  names: ReadonlyMap<number, string | null>;
+}) {
+  const text = actionAuthorText(author, author.kind === 'player' ? names.get(author.id) : null);
+  return author.kind === 'player' ? (
+    <Link className="hover:underline" href={`/all-players/${author.id}`}>
+      {text}
+    </Link>
+  ) : (
+    <>{text}</>
+  );
+}
 
 /**
  * Одна активная метка: заголовок с типом всегда виден, а комментарий и автор
@@ -37,12 +58,14 @@ function MarkCard({
   canEdit,
   busy,
   onClear,
+  names,
 }: {
   mark: MarkView;
   title: string;
   canEdit: boolean;
   busy: boolean;
   onClear: () => void;
+  names: ReadonlyMap<number, string | null>;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -73,7 +96,7 @@ function MarkCard({
         <>
           {mark.comment ? <p className="mt-1 text-xs text-ink-2">{mark.comment}</p> : null}
           <p className="mt-1 text-2xs text-ink-4">
-            {mark.created_by_service_account_id ? 'поставил сервис · ' : ''}
+            <MarkAuthor author={actionAuthor(mark)} names={names} /> ·{' '}
             <DateTime value={mark.created_at} />
           </p>
         </>
@@ -118,6 +141,12 @@ export function MarksPanel({
 
   const activeMarks = marks.filter(isActiveMark);
   const clearedMarks = marks.filter((m) => !isActiveMark(m));
+  // Ники авторов — одним кэшируемым поиском на набор id, не запросом на строку.
+  const names = usePlayerNames(
+    marks.flatMap((m) =>
+      [m.created_by_player_id, m.removed_by_player_id].filter((id): id is number => id !== null),
+    ),
+  );
   const activeCodes = new Set(activeMarks.map((m) => m.mark_type));
   const options = types.filter((t) => !activeCodes.has(t.code));
   const marksPrefix = playerMarksPrefix(playerId);
@@ -200,6 +229,7 @@ export function MarksPanel({
               key={mark.id}
               mark={mark}
               title={markTitle(titles, mark.mark_type)}
+              names={names}
               canEdit={canEdit}
               busy={busy || clearBusy}
               onClear={() => {
@@ -293,7 +323,14 @@ export function MarksPanel({
                 <span className="block text-2xs text-ink-4">
                   <DateTime value={mark.created_at} />
                   {' → снята · '}
-                  <DateTime value={mark.removed_at} />
+                  <DateTime value={mark.removed_at} /> ·{' '}
+                  <MarkAuthor
+                    author={actionAuthor({
+                      created_by_player_id: mark.removed_by_player_id,
+                      created_by_service_account_id: mark.removed_by_service_account_id,
+                    })}
+                    names={names}
+                  />
                   {mark.remove_reason ? ` · «${mark.remove_reason}»` : ''}
                 </span>
               </li>
