@@ -1,0 +1,65 @@
+/**
+ * Events domain: `GET /events` and `GET /players/{id}/events`.
+ * The NDJSON export (`Accept: application/x-ndjson`) waits for a text/accept
+ * option in the shared client (`apiFetch` always asks for JSON).
+ */
+import type { PlayerId } from '@/lib/ids';
+import type { EventRecord, Page } from './dto';
+import { type CallOptions, getJson, type Query } from './transport';
+
+/** Largest `limit` of `GET /events` (`history/service.rs:29`). */
+export const EVENTS_MAX_LIMIT = 1000;
+
+/**
+ * Query of `GET /events` (`history/types.rs:69`). Newest first, always;
+ * without `from` the last 24 hours before `to`; at most 366 days (the
+ * export with `history:export` is unbounded).
+ */
+export interface EventsQuery {
+  readonly serverId?: string;
+  /** `players.id`, `SteamID64` or EOS ID. */
+  readonly playerRef?: string;
+  /** `EVENT_TYPES` values; empty means all. */
+  readonly types?: readonly string[];
+  readonly from?: string;
+  readonly to?: string;
+  readonly cursor?: string | null;
+  readonly limit?: number;
+}
+
+function toQuery(query: EventsQuery): Query {
+  return {
+    server_id: query.serverId,
+    player_id: query.playerRef,
+    types: query.types && query.types.length > 0 ? query.types.join(',') : undefined,
+    from: query.from,
+    to: query.to,
+    cursor: query.cursor,
+    limit: query.limit,
+  };
+}
+
+export function listEvents(
+  query: EventsQuery = {},
+  options?: CallOptions,
+): Promise<Page<EventRecord>> {
+  return getJson<Page<EventRecord>>('/events', toQuery(query), options);
+}
+
+/** `GET /players/{id}/events` — the same rows as `GET /events?player_id=`. */
+export function listPlayerEvents(
+  player: PlayerId | string,
+  query: Omit<EventsQuery, 'playerRef'> = {},
+  options?: CallOptions,
+): Promise<Page<EventRecord>> {
+  return getJson<Page<EventRecord>>(
+    `/players/${encodeURIComponent(String(player))}/events`,
+    toQuery(query),
+    options,
+  );
+}
+
+/** Stable identity of an event row. */
+export function eventKey(event: Pick<EventRecord, 'server_id' | 'id'>): string {
+  return `${event.server_id}:${event.id}`;
+}
