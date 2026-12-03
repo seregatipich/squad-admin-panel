@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
+import type { EventRecord, Page } from '@/lib/data/dto';
+import { eventKey } from '@/lib/data/events';
 import type { ActionView } from '@/lib/data/moderation';
 import { actionAuthor, actionAuthorText } from '@/lib/moderation-actions';
 import { usePlayerNames } from '@/lib/use-player-names';
@@ -11,27 +13,19 @@ import s from './profile.module.css';
 import { activityDetails, activityTag, fmtShortDateTime, type TagTone } from './profile-format';
 import { ChevronIcon } from './profile-icons';
 
-/** Activity filter values; `admin` is offered only for members of the administration. */
-export type ActivityFilter = 'punish' | 'all' | 'joins' | 'squads' | 'admin';
+/** Activity filter values: the moderation journal, or the player's events of a kind. */
+export type ActivityFilter = 'punish' | 'all' | 'joins' | 'squads';
 
-const ADMIN_KINDS = {
-  all: ['moderation.ban', 'moderation.unban', 'moderation.kick', 'moderation.warn'],
-  ban: ['moderation.ban'],
-  unban: ['moderation.unban'],
-  kick: ['moderation.kick'],
-  warn: ['moderation.warn'],
-} as const;
-type AdminFilter = keyof typeof ADMIN_KINDS;
+/** `GET /players/{id}/events?types=` per filter; an empty list means every type. */
+const EVENT_FILTER_TYPES: Record<Exclude<ActivityFilter, 'punish'>, readonly string[]> = {
+  all: [],
+  joins: ['PLAYER_CONNECTED', 'PLAYER_DISCONNECTED'],
+  squads: ['PLAYER_SQUAD_CHANGED', 'SQUAD_CREATED', 'SQUAD_DISBANDED'],
+};
 
 const EVENT_LIMIT = 50;
-
-interface EventRow {
-  event_id: string;
-  occurred_at: string;
-  kind: string;
-  server_name: string | null;
-  server_slug: string | null;
-}
+/** Without `from` the backend returns only the last 24 hours. */
+const EVENT_WINDOW_DAYS = 30;
 
 const TONE_CLASS: Record<TagTone, string> = {
   ban: s.tgBan ?? '',
@@ -41,21 +35,19 @@ const TONE_CLASS: Record<TagTone, string> = {
   off: s.tgOff ?? '',
 };
 
-function eventTag(kind: string): { label: string; tone: TagTone } {
-  if (kind === 'player.connected') return { label: 'Вход', tone: 'ok' };
-  if (kind === 'player.disconnected') return { label: 'Выход', tone: 'off' };
-  if (kind.startsWith('squad.')) return { label: 'Сквад', tone: 'off' };
-  if (kind === 'moderation.ban') return { label: 'Бан', tone: 'ban' };
-  if (kind === 'moderation.unban') return { label: 'Разбан', tone: 'ok' };
-  if (kind === 'moderation.kick') return { label: 'Кик', tone: 'off' };
-  if (kind === 'moderation.warn') return { label: 'Варн', tone: 'off' };
+function eventTag(type: string): { label: string; tone: TagTone } {
+  if (type === 'PLAYER_CONNECTED') return { label: 'Вход', tone: 'ok' };
+  if (type === 'PLAYER_DISCONNECTED') return { label: 'Выход', tone: 'off' };
+  if (type === 'PLAYER_SQUAD_CHANGED' || type.startsWith('SQUAD_')) {
+    return { label: 'Сквад', tone: 'off' };
+  }
   return { label: 'Событие', tone: 'off' };
 }
 
-function eventsPath(playerId: string, kinds: readonly string[]): string {
-  const params = new URLSearchParams({ playerId, limit: String(EVENT_LIMIT) });
-  for (const kind of kinds) params.append('kind', kind);
-  return `/api/v1/events?${params.toString()}`;
+function eventsPath(playerId: string, types: readonly string[], from: string): string {
+  const params = new URLSearchParams({ from, limit: String(EVENT_LIMIT) });
+  if (types.length > 0) params.set('types', types.join(','));
+  return `/api/v1/players/${encodeURIComponent(playerId)}/events?${params.toString()}`;
 }
 
 function Row({
@@ -81,22 +73,18 @@ function Row({
 
 /**
  * «Активность»: by default only moderator decisions on the player (the moderation journal);
- * the header select switches to the event journal (all, joins, squads) and — for a
- * member of the administration — the moderation actions they issued, with a type sub-filter.
- * «Весь лог →» opens the event journal filtered by the player's name.
+ * the header select switches to the player's events of the last 30 days (all, joins, squads,
+ * `GET /players/{id}/events`). «Весь лог →» opens the event journal filtered by the player.
  */
 export function ActivityCard({
   playerId,
-  playerName,
   actions,
   actionsError,
   activeBanIds,
   serverNames,
-  isStaff,
   canViewEvents,
 }: {
   playerId: string;
-  playerName: string;
   /** Moderation journal of the player; `undefined` while loading. */
   actions: readonly ActionView[] | undefined;
   actionsError: string | null;
@@ -104,31 +92,23 @@ export function ActivityCard({
   activeBanIds: ReadonlySet<number>;
   /** `server_id` → display name; a missing server prints nothing. */
   serverNames: ReadonlyMap<string, string>;
-  isStaff: boolean;
   canViewEvents: boolean;
 }) {
   const [filter, setFilter] = useState<ActivityFilter>('punish');
-  const [adminFilter, setAdminFilter] = useState<AdminFilter>('all');
+  const [eventsFrom] = useState(() =>
+    new Date(Date.now() - EVENT_WINDOW_DAYS * 86_400_000).toISOString(),
+  );
   const filterId = useId();
   const authorIds = (actions ?? []).flatMap((a) => {
     const author = actionAuthor(a);
     return author.kind === 'player' ? [author.id] : [];
   });
   const authorNames = usePlayerNames(authorIds);
-  const adminId = useId();
 
-  const eventKinds: readonly string[] | null =
-    filter === 'all'
-      ? []
-      : filter === 'joins'
-        ? ['player.connected', 'player.disconnected']
-        : filter === 'squads'
-          ? ['squad.created', 'squad.leader_changed', 'squad.disbanded']
-          : filter === 'admin'
-            ? ADMIN_KINDS[adminFilter]
-            : null;
-  const events = useApiResource<{ items: EventRow[] }>(
-    eventKinds !== null && canViewEvents ? eventsPath(playerId, eventKinds) : null,
+  const events = useApiResource<Page<EventRecord>>(
+    filter !== 'punish' && canViewEvents
+      ? eventsPath(playerId, EVENT_FILTER_TYPES[filter], eventsFrom)
+      : null,
   );
 
   function body() {
@@ -176,18 +156,19 @@ export function ActivityCard({
     if (events.data.items.length === 0) return <div className={s.empty}>Событий нет</div>;
     return (
       <ul className={s.list} aria-label="События игрока">
-        {events.data.items.map((event) => (
-          <Row
-            key={event.event_id}
-            time={fmtShortDateTime(event.occurred_at)}
-            tag={eventTag(event.kind)}
-          >
-            <b>{kindLabel(event.kind)}</b>
-            {event.server_name || event.server_slug ? (
-              <span className={s.nil}> · {event.server_name ?? event.server_slug}</span>
-            ) : null}
-          </Row>
-        ))}
+        {events.data.items.map((event) => {
+          const server = serverNames.get(event.server_id);
+          return (
+            <Row
+              key={eventKey(event)}
+              time={fmtShortDateTime(event.event_at)}
+              tag={eventTag(event.event_type)}
+            >
+              <b>{kindLabel(event.event_type)}</b>
+              {server ? <span className={s.nil}> · {server}</span> : null}
+            </Row>
+          );
+        })}
       </ul>
     );
   }
@@ -211,34 +192,11 @@ export function ActivityCard({
               <option value="all">Все события</option>
               <option value="joins">Входы</option>
               <option value="squads">Сквады</option>
-              {isStaff ? <option value="admin">Админ</option> : null}
             </select>
             <ChevronIcon />
           </span>
-          {filter === 'admin' ? (
-            <>
-              <label htmlFor={adminId} className={s.sr}>
-                Действия админа: тип
-              </label>
-              <span className={`${s.sel} ${s.wAdmin}`}>
-                <select
-                  id={adminId}
-                  className={s.in}
-                  value={adminFilter}
-                  onChange={(event) => setAdminFilter(event.target.value as AdminFilter)}
-                >
-                  <option value="all">Все действия</option>
-                  <option value="ban">Баны</option>
-                  <option value="unban">Разбаны</option>
-                  <option value="kick">Кики</option>
-                  <option value="warn">Предупреждения</option>
-                </select>
-                <ChevronIcon />
-              </span>
-            </>
-          ) : null}
         </div>
-        <Link className={s.lk} href={`/events?q=${encodeURIComponent(playerName)}`}>
+        <Link className={s.lk} href={`/events?q=${encodeURIComponent(playerId)}`}>
           Весь лог →
         </Link>
       </div>

@@ -200,12 +200,10 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           <div id={ANCHOR.punishments} className={PROFILE_ANCHOR}>
             <ActivityCard
               playerId={playerId}
-              playerName={name}
               actions={actionRows}
               actionsError={actions.errorMessage}
               activeBanIds={activeBanIds}
               serverNames={serverNames}
-              isStaff={roleNames.length > 0}
               canViewEvents={hasPermission(me, 'events:view')}
             />
           </div>
