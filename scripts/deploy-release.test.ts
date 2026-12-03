@@ -71,6 +71,9 @@ function setup() {
   writeFileSync(path.join(app, '.env.stand'), 'SECRET=kept\n');
   writeFileSync(path.join(app, '.release.env'), 'RELEASE_SHA=old\n');
   writeFileSync(path.join(app, 'stale-file'), 'removed by the sync\n');
+  // The stand host keeps the data of earlier releases (databases, game files, backups) here.
+  mkdirSync(path.join(app, 'data/postgres'), { recursive: true });
+  writeFileSync(path.join(app, 'data/postgres/PG_VERSION'), '18\n');
   const docker = path.join(bin, 'docker');
   writeFileSync(
     docker,
@@ -170,6 +173,12 @@ describe('deploy-release.sh', () => {
     assert.equal(readFileSync(path.join(run.app, '.release.env'), 'utf8'), 'RELEASE_SHA=old\n');
     assert.throws(() => readFileSync(path.join(run.app, 'stale-file')));
     assert.throws(() => readFileSync(path.join(run.app, '.git/HEAD')));
+  });
+
+  it('never deletes the data directory of the stand host', () => {
+    const run = release({});
+    assert.equal(run.status, 0, run.output);
+    assert.equal(readFileSync(path.join(run.app, 'data/postgres/PG_VERSION'), 'utf8'), '18\n');
   });
 
   it('refuses a release commit other than the checkout', () => {
