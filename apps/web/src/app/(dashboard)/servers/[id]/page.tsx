@@ -1,6 +1,5 @@
 'use client';
 import { use } from 'react';
-import { AdminsCfgDriftBanner } from '@/components/AdminsCfgDriftBanner';
 import {
   Button,
   formatClock,
@@ -66,8 +65,6 @@ export default function ServerDetail({ params }: { params: Promise<{ id: string 
           }
         />
       ) : null}
-
-      <AdminsCfgDriftBanner serverId={server.id} canSync={overview.canSyncAdminsCfg} />
 
       {server.maintenance ? (
         <InlineBanner

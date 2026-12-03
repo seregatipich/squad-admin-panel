@@ -1,0 +1,37 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+let isRouteHidden: typeof import('./features').isRouteHidden;
+let nav: typeof import('./nav');
+
+beforeAll(async () => {
+  vi.stubEnv('SAP_SHOW_ALL_SECTIONS', '');
+  vi.resetModules();
+  ({ isRouteHidden } = await import('./features'));
+  nav = await import('./nav');
+});
+
+describe('isRouteHidden', () => {
+  it('hides a section and the pages under it, not its neighbours', () => {
+    expect(isRouteHidden('/clans')).toBe(true);
+    expect(isRouteHidden('/clans/42?tab=roster')).toBe(true);
+    expect(isRouteHidden('/clansx')).toBe(false);
+    expect(isRouteHidden('/servers')).toBe(false);
+    expect(isRouteHidden('/dashboard')).toBe(false);
+  });
+
+  it('matches server sections of any server id', () => {
+    expect(isRouteHidden('/servers/01a2/settings')).toBe(true);
+    expect(isRouteHidden('/servers/01a2/settings/x')).toBe(true);
+    expect(isRouteHidden('/servers/01a2')).toBe(false);
+    expect(isRouteHidden('/servers/01a2/configs')).toBe(false);
+  });
+
+  it('keeps hidden sections out of the nav tree, ⌘K and the settings columns', () => {
+    const hrefs = [
+      ...nav.flattenNavItems(nav.NAV_ALL),
+      ...nav.SETTINGS_COLUMNS.flatMap((column) => column.children ?? [column]),
+    ].flatMap((item) => (item.href ? [item.href] : []));
+    expect(hrefs.length).toBeGreaterThan(0);
+    expect(hrefs.filter(isRouteHidden)).toEqual([]);
+  });
+});

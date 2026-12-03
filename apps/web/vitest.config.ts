@@ -59,6 +59,8 @@ export default defineConfig({
     // (src/test-setup.ts checks `typeof document`), so node-environment files
     // never load testing-library or react-dom.
     setupFiles: ['./src/test-setup.ts'],
+    // Suites of the full nav tree see every section; src/lib/features.test.ts turns the gate on.
+    env: { SAP_SHOW_ALL_SECTIONS: '1' },
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json-summary'],

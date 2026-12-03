@@ -12,6 +12,7 @@
 
 import { ru } from '@/i18n/dictionaries/ru';
 import type { TranslationKey } from '@/i18n/translate';
+import { isRouteHidden } from './features';
 
 /** Translation keys used for navigation labels (the `nav.*` namespace). */
 type NavLabelKey = Extract<TranslationKey, `nav.${string}`>;
@@ -378,16 +379,25 @@ function resolveItem(item: RawNavItem): NavItem {
     ...rest,
     label: ru[item.labelKey],
     ...(item.hintKey ? { hint: ru[item.hintKey] } : {}),
-    ...(children ? { children: children.map(resolveItem) } : {}),
+    ...(children ? { children: children.filter(isShown).map(resolveItem) } : {}),
   };
 }
 
+/** Sections not yet on garnison-backend ({@link isRouteHidden}) are left out of every list. */
+function isShown(item: RawNavItem): boolean {
+  return item.href === undefined || !isRouteHidden(item.href);
+}
+
 function resolveGroup(group: RawNavGroup): NavGroup {
+  const action = group.action && isShown(group.action) ? group.action : undefined;
   return {
     ...(group.labelKey ? { labelKey: group.labelKey, label: ru[group.labelKey] } : {}),
     ...(group.collapsible ? { collapsible: true } : {}),
-    ...(group.action ? { action: resolveItem(group.action) } : {}),
-    items: group.items.map(resolveItem),
+    ...(action ? { action: resolveItem(action) } : {}),
+    items: group.items
+      .filter(isShown)
+      .map(resolveItem)
+      .filter((item) => item.href !== undefined || (item.children?.length ?? 0) > 0),
   };
 }
 
@@ -401,7 +411,7 @@ export const NAV_EXTRA: NavGroup[] = RAW_NAV_EXTRA.map(resolveGroup);
 export const NAV_ALL: NavGroup[] = [...NAV_GROUPS, ...NAV_EXTRA];
 
 /** Settings columns (Панель · Модерация · Игра · Автоматика) with their pages. */
-export const SETTINGS_COLUMNS: NavItem[] = RAW_SETTINGS_COLUMNS.map(resolveItem);
+export const SETTINGS_COLUMNS: NavItem[] = RAW_SETTINGS_COLUMNS.filter(isShown).map(resolveItem);
 
 /**
  * Drops items the session cannot open. A column whose children are all hidden
