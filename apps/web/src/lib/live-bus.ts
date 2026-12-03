@@ -5,32 +5,9 @@ import {
   type WsServerFrame,
   type WsSubscription,
 } from '@squad/api-client';
-import type { LiveEvent } from '@squad/shared-types';
 import { apiResult } from './api';
 import { notifyAuthFailure } from './auth-failure';
 import { jitteredBackoffMs } from './ws-backoff';
-
-export type { LiveEvent } from '@squad/shared-types';
-
-/** Event kinds log-ingest stores when a match starts or ends. */
-const MATCH_BOUNDARY_KINDS: readonly string[] = ['match.started', 'match.ended'];
-
-/**
- * Whether a `server.events.appended` batch announces a match start or end.
- *
- * The API publishes no dedicated match frame: log-ingest stores the boundary
- * in `events`, and the events feed announces it with its kind.
- *
- * @param batch `data` of the `server.events.appended` frame.
- * @param serverId When given, the batch must also belong to this server.
- */
-export function announcesMatchBoundary(
-  batch: { server_id: string | null; kinds: string[] },
-  serverId?: string,
-): boolean {
-  if (serverId !== undefined && batch.server_id !== serverId) return false;
-  return batch.kinds.some((kind) => MATCH_BOUNDARY_KINDS.includes(kind));
-}
 
 export type {
   ChatChannel,
@@ -41,13 +18,6 @@ export type {
 type LiveBusState = 'connecting' | 'open' | 'closed';
 
 export interface LiveBusHandle {
-  /**
-   * Legacy (Fastify panel) event stream. garnison-backend sends no such frames,
-   * so these callbacks are not called; they keep the connection alive and their
-   * consumers keep their HTTP data. Each consumer moves to {@link subscribeChannel}
-   * with its feature's phase.
-   */
-  subscribe(cb: (event: LiveEvent) => void, eventType?: LiveEvent['type']): () => void;
   /**
    * Subscribe to a channel of `GET /api/v1/ws` and receive its frames
    * (`event`, `alert`, `job`, `resync_required`; filter by `server_id`). The
@@ -72,7 +42,6 @@ const SESSION_PROBE_AFTER_ATTEMPTS = 3;
 let singleton: LiveBusHandle | null = null;
 
 function makeLiveBus(): LiveBusHandle {
-  const eventSubs = new Set<(event: LiveEvent) => void>();
   const frameSubs = new Set<(frame: WsServerFrame) => void>();
   const stateSubs = new Set<(state: LiveBusState) => void>();
   /** Channel subscriptions by target key; the server is told on 0→1 and 1→0. */
@@ -324,7 +293,7 @@ function makeLiveBus(): LiveBusHandle {
   };
 
   function refCount(): number {
-    return eventSubs.size + frameSubs.size + stateSubs.size + retainCount;
+    return frameSubs.size + stateSubs.size + retainCount;
   }
 
   const scheduleIdleClose = (): void => {
@@ -369,14 +338,6 @@ function makeLiveBus(): LiveBusHandle {
         release();
       };
     },
-    subscribe(cb) {
-      eventSubs.add(cb);
-      retain();
-      return () => {
-        eventSubs.delete(cb);
-        release();
-      };
-    },
     subscribeChannel(target, cb) {
       frameSubs.add(cb);
       addChannelRef(target);
@@ -407,7 +368,6 @@ function makeLiveBus(): LiveBusHandle {
 export function getLiveBus(): LiveBusHandle {
   if (typeof window === 'undefined') {
     return {
-      subscribe: () => () => {},
       subscribeChannel: () => () => {},
       state: () => 'closed',
       onStateChange: () => () => {},

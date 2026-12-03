@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatDto, PlayerSummary } from '@/lib/data/dto';
@@ -14,11 +14,8 @@ vi.mock('next/navigation', () => ({
   usePathname: vi.fn(() => '/chat'),
   useSearchParams: vi.fn(() => navigation.searchParams),
 }));
-vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
 
 import { clearPlayerNames } from '@/lib/data/players';
-import type { ChatMessage } from '@/lib/live-bus';
-import { useLiveSubscription } from '@/lib/use-live-bus';
 import ChatPage from './page';
 
 const S1 = '019a7c3e-5b10-7a21-9c4d-1f2e3a4b5c61';
@@ -60,24 +57,31 @@ interface Mock {
   search?: PlayerSummary[];
 }
 
+/** Holds back `GET /chat` answers while set (a request that never finishes). */
+const chatGate: { hold: Promise<void> | null } = { hold: null };
+
 const NAMES: Record<number, string> = { 1001: 'Krovlin', 1002: 'Медведь' };
 
 /** Answers like garnison-backend: `/chat` cursor pages, `/players/{id}`, `/players?q=`, `/servers`. */
 function mockFetch(mock: Mock = {}) {
   const urls: URL[] = [];
+  const signals: (AbortSignal | null | undefined)[] = [];
   const pages = mock.pages ?? [
     [msg(2, 'гг'), msg(1, 'нужен медик', { player_id: 1002, is_flagged: true })],
   ];
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://panel.test');
     urls.push(url);
+    if (url.pathname === '/api/v1/chat') signals.push(init?.signal);
     const reply = (body: unknown, status = 200) =>
       Promise.resolve(new Response(JSON.stringify(body), { status }));
     if (url.pathname === '/api/v1/chat') {
       if (mock.chatStatus) return reply(mock.chatError, mock.chatStatus);
       const index = Number(url.searchParams.get('cursor') ?? '0');
       const items = pages[index] ?? [];
-      return reply({ items, next_cursor: index + 1 < pages.length ? String(index + 1) : null });
+      const answer = () =>
+        reply({ items, next_cursor: index + 1 < pages.length ? String(index + 1) : null });
+      return chatGate.hold ? chatGate.hold.then(answer) : answer();
     }
     if (url.pathname === '/api/v1/players')
       return reply({ items: mock.search ?? [], next_cursor: null });
@@ -106,11 +110,17 @@ function mockFetch(mock: Mock = {}) {
     return Promise.reject(new Error(`unexpected ${url.pathname}`));
   });
   vi.stubGlobal('fetch', fetchMock);
-  return { urls, chatCalls: () => urls.filter((u) => u.pathname === '/api/v1/chat') };
+  return {
+    urls,
+    pages,
+    signals,
+    chatCalls: () => urls.filter((u) => u.pathname === '/api/v1/chat'),
+  };
 }
 
 beforeEach(() => {
   clearPlayerNames();
+  chatGate.hold = null;
 });
 
 afterEach(() => {
@@ -118,7 +128,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   navigation.replace.mockReset();
   navigation.searchParams = new URLSearchParams();
-  vi.mocked(useLiveSubscription).mockReset();
+  vi.useRealTimers();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 });
 
 describe('ChatArchive on GET /chat', () => {
@@ -238,34 +249,85 @@ describe('ChatArchive on GET /chat', () => {
     expect(await screen.findByText(/366/)).toBeTruthy();
   });
 
-  it('prepends live frames that pass the filters while the live feed is on', async () => {
-    mockFetch();
-    render(<ChatPage />);
-    await screen.findByText('Krovlin');
-    await userEvent.click(screen.getAllByLabelText('Живой поток')[0] as HTMLElement);
+  describe('live feed (poll of the head page)', () => {
+    async function liveOn() {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await userEvent
+        .setup({ advanceTimers: () => {} })
+        .click(screen.getAllByLabelText('Живой поток')[0] as HTMLElement);
+    }
 
-    const frame: ChatMessage = {
-      id: 'live-1',
-      server_id: S1,
-      ts: '2026-12-03T05:59:00Z',
-      channel: 'ChatTeam',
-      player_id: '1003',
-      player_name: 'Сапёр_Вася',
-      steam_id64: null,
-      eos_id: null,
-      message: 'живое сообщение',
-      source: 'log',
-    };
-    const handler = vi.mocked(useLiveSubscription).mock.calls.at(-1)?.[1] as (event: {
-      type: 'chat.message';
-      data: ChatMessage;
-    }) => void;
-    act(() => handler({ type: 'chat.message', data: frame }));
-    const line = (await screen.findByText('живое сообщение')).closest('li') as HTMLElement;
-    expect(within(line).getByText('Сапёр_Вася')).toBeTruthy();
-    expect(within(line).getByRole('link', { name: 'Сапёр_Вася' }).getAttribute('href')).toBe(
-      '/players/1003',
-    );
+    it('re-reads GET /chat every 3 s and puts only new lines on top, without repeats', async () => {
+      const api = mockFetch();
+      render(<ChatPage />);
+      await screen.findByText('Krovlin');
+      await liveOn();
+      await waitFor(() => expect(api.chatCalls()).toHaveLength(2));
+
+      api.pages[0] = [msg(3, 'свежее сообщение'), ...(api.pages[0] ?? [])];
+      vi.advanceTimersByTime(3000);
+      expect(await screen.findByText('свежее сообщение')).toBeTruthy();
+      expect(screen.getAllByText('гг')).toHaveLength(1);
+      expect(screen.getAllByRole('listitem')[0]?.textContent).toContain('свежее сообщение');
+      expect(api.chatCalls()[2]?.searchParams.get('cursor')).toBeNull();
+    });
+
+    it('does not start a request while the previous one is unfinished', async () => {
+      const api = mockFetch();
+      render(<ChatPage />);
+      await screen.findByText('Krovlin');
+      let release: () => void = () => {};
+      chatGate.hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await liveOn();
+      await waitFor(() => expect(api.chatCalls()).toHaveLength(2));
+      vi.advanceTimersByTime(9000);
+      expect(api.chatCalls()).toHaveLength(2);
+      chatGate.hold = null;
+      release();
+      await waitFor(() => expect(api.chatCalls()).toHaveLength(2));
+      vi.advanceTimersByTime(3000);
+      await waitFor(() => expect(api.chatCalls()).toHaveLength(3));
+    });
+
+    it('waits while the tab is hidden and reads at once when it is visible again', async () => {
+      const api = mockFetch();
+      render(<ChatPage />);
+      await screen.findByText('Krovlin');
+      await liveOn();
+      await waitFor(() => expect(api.chatCalls()).toHaveLength(2));
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+      vi.advanceTimersByTime(9000);
+      expect(api.chatCalls()).toHaveLength(2);
+
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => expect(api.chatCalls()).toHaveLength(3));
+    });
+
+    it('stops polling and aborts the request on unmount', async () => {
+      const api = mockFetch();
+      const view = render(<ChatPage />);
+      await screen.findByText('Krovlin');
+      chatGate.hold = new Promise<void>(() => {});
+      await liveOn();
+      await waitFor(() => expect(api.chatCalls()).toHaveLength(2));
+      view.unmount();
+      expect(api.signals.at(-1)?.aborted).toBe(true);
+      vi.advanceTimersByTime(9000);
+      expect(api.chatCalls()).toHaveLength(2);
+    });
+
+    it('does not poll while the live feed is off', async () => {
+      const api = mockFetch();
+      render(<ChatPage />);
+      await screen.findByText('Krovlin');
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      vi.advanceTimersByTime(9000);
+      expect(api.chatCalls()).toHaveLength(1);
+    });
   });
 
   it('labels server-wide lines without a player as «Сервер» and offers no profile link', async () => {

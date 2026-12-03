@@ -65,7 +65,7 @@ export function MeProvider({ initialMe, children }: { initialMe: Me; children: R
       setMe((current) => (isDeepEqual(current, fresh) ? current : fresh));
     } catch {
       // A failed revalidation keeps the permissions already on screen; an
-      // expired session is handled by ForcedLogout and the connection banner.
+      // expired session is handled by the live bus (WS close 4003 / session probe) and the connection banner.
     }
   }, [startRequest]);
 

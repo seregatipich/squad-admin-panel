@@ -1,17 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { announcesMatchBoundary, getLiveBus } from './live-bus';
+import { getLiveBus } from './live-bus';
 
 describe('getLiveBus (SSR / no-window environment)', () => {
   it('returns a handle with state() === closed', () => {
     const bus = getLiveBus();
     expect(bus.state()).toBe('closed');
-  });
-
-  it('subscribe returns a callable unsubscribe function', () => {
-    const bus = getLiveBus();
-    const unsub = bus.subscribe(() => {});
-    expect(typeof unsub).toBe('function');
-    expect(() => unsub()).not.toThrow();
   });
 
   it('onStateChange returns a callable unsubscribe function', () => {
@@ -33,29 +26,6 @@ describe('getLiveBus (SSR / no-window environment)', () => {
     const b = getLiveBus();
     expect(a.state()).toBe('closed');
     expect(b.state()).toBe('closed');
-  });
-});
-
-describe('announcesMatchBoundary', () => {
-  it('is true when the batch carries a match start or end', () => {
-    expect(announcesMatchBoundary({ server_id: 'srv-1', kinds: ['match.started'] })).toBe(true);
-    expect(
-      announcesMatchBoundary({ server_id: 'srv-1', kinds: ['combat_death', 'match.ended'] }),
-    ).toBe(true);
-  });
-
-  it('is false for batches without a match boundary', () => {
-    expect(announcesMatchBoundary({ server_id: 'srv-1', kinds: ['player.joined'] })).toBe(false);
-    expect(announcesMatchBoundary({ server_id: 'srv-1', kinds: [] })).toBe(false);
-  });
-
-  it('checks the server when one is given', () => {
-    const batch = { server_id: 'srv-1', kinds: ['match.started'] };
-    expect(announcesMatchBoundary(batch, 'srv-1')).toBe(true);
-    expect(announcesMatchBoundary(batch, 'srv-2')).toBe(false);
-    expect(announcesMatchBoundary({ server_id: null, kinds: ['match.started'] }, 'srv-1')).toBe(
-      false,
-    );
   });
 });
 
@@ -100,8 +70,7 @@ describe('getLiveBus in a browser', () => {
   it('keeps the socket open past the idle delay while it is retained', async () => {
     const bus = await freshBus();
     const release = bus.retain();
-    const unsubscribe = bus.subscribe(() => {});
-    unsubscribe();
+    bus.subscribeChannel({ channel: 'alerts' }, () => {})();
 
     vi.advanceTimersByTime(10_000);
     expect(FakeWebSocket.instances[0]!.readyState).not.toBe(3);
@@ -153,21 +122,18 @@ describe('getLiveBus in a browser', () => {
   describe('frame validation (#830)', () => {
     async function received(frames: unknown[]) {
       const bus = await freshBus();
-      const legacy: unknown[] = [];
       const frameLog: unknown[] = [];
-      bus.subscribe((event) => legacy.push(event));
       bus.subscribeChannel({ channel: 'alerts' }, (frame) => frameLog.push(frame));
       const socket = FakeWebSocket.instances[0];
       for (const frame of frames) socket?.onmessage?.({ data: JSON.stringify(frame) });
-      return { legacy, frames: frameLog };
+      return { frames: frameLog };
     }
 
     const alert = { type: 'alert', alert_event_id: 1, alert_type: 'x', server_id: null };
 
-    it('hands garnison-backend frames to channel subscribers, none to legacy ones', async () => {
+    it('hands garnison-backend frames to channel subscribers', async () => {
       const got = await received([alert]);
       expect(got.frames).toEqual([alert]);
-      expect(got.legacy).toEqual([]);
     });
 
     it.each([

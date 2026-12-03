@@ -8,20 +8,6 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
   useSearchParams: () => mockUseSearchParams(),
 }));
-type LiveHandler = (event: { type: string; ts: string; data: Record<string, unknown> }) => void;
-const liveHandlers = new Map<string, LiveHandler>();
-vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: vi.fn((type: string, handler: LiveHandler) => {
-    liveHandlers.set(type, handler);
-  }),
-}));
-
-function emit(type: string, data: Record<string, unknown>) {
-  act(() => {
-    liveHandlers.get(type)?.({ type, ts: new Date().toISOString(), data });
-  });
-}
-
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
@@ -37,11 +23,11 @@ function respondWith(items: unknown[]) {
 }
 
 /**
- * Fakes only the timers, so the bar's 500 ms refresh debounce is driven by hand
+ * Fakes only the timers, so the bar's 5 s poll is driven by hand
  * while the mocked fetches and React keep running on real microtasks.
  */
 function fakeTimers() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 }
 
 function advance(ms: number) {
@@ -73,7 +59,6 @@ afterEach(() => {
   mockUsePathname.mockReturnValue('/servers/a1');
   mockUseSearchParams.mockReturnValue(new URLSearchParams());
   fetchMock.mockReset();
-  liveHandlers.clear();
 });
 
 describe('ServerBar', () => {
@@ -162,94 +147,81 @@ describe('ServerBar', () => {
     expect(document.documentElement.style.getPropertyValue('--chrome-h')).toBe('');
   });
 
-  it('ignores rcon.status without refetching the server list', async () => {
+  it('re-reads the list every 5 s while the tab is visible', async () => {
+    fakeTimers();
     respondWith(SERVERS);
     renderBar();
     await screen.findByRole('button', { name: /^Переключатель серверов/ });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    fakeTimers();
 
-    emit('rcon.status', { server_id: 'a1', state: 'connected', player_count: 91 });
-
-    await advance(700);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await advance(5000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(5000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('ignores live events on pages where the bar is hidden', async () => {
-    mockUsePathname.mockReturnValue('/settings/account');
-    respondWith(SERVERS);
+  it('does not poll in a hidden tab', async () => {
     fakeTimers();
+    respondWith(SERVERS);
+    renderBar();
+    await screen.findByRole('button', { name: /^Переключатель серверов/ });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    try {
+      await advance(15000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    }
+  });
+
+  it('neither fetches nor polls on pages where the bar is hidden', async () => {
+    mockUsePathname.mockReturnValue('/settings/account');
+    fakeTimers();
+    respondWith(SERVERS);
     renderBar();
 
-    emit('server.status', { server_id: 'a1', status: 'stopped', source: 'reconciler' });
-    emit('rcon.status', { server_id: 'a1', state: 'connected', player_count: 5 });
-
-    await advance(700);
+    await advance(15000);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('coalesces a burst of status events into one refetch', async () => {
-    respondWith(SERVERS);
-    renderBar();
-    await screen.findByRole('button', { name: /^Переключатель серверов/ });
+  it('keeps the switcher when a later poll fails', async () => {
     fakeTimers();
-
-    for (let i = 0; i < 5; i += 1) {
-      emit('server.status', { server_id: 'a1', status: 'running', source: 'reconciler' });
-    }
-
-    await advance(1000);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    await advance(700);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps the switcher when a later refresh fails', async () => {
     respondWith(SERVERS);
     renderBar();
     await openSwitcher();
     expect(menuItem(/Main #1/)).toBeInTheDocument();
-    fakeTimers();
 
     fetchMock.mockResolvedValue(new Response('nope', { status: 500 }));
-    emit('server.status', { server_id: 'a1', status: 'running', source: 'reconciler' });
-    await advance(1000);
+    await advance(5000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await advance(50);
 
     expect(menuItem(/Main #1/)).toBeInTheDocument();
   });
 
-  it('never lets an older response overwrite a newer one', async () => {
+  it('does not start a new request while the previous one is unfinished', async () => {
+    fakeTimers();
+    respondWith(SERVERS);
+    renderBar();
+    await openSwitcher();
+
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    await advance(5000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await advance(15000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the fresh list after a poll', async () => {
+    fakeTimers();
     respondWith(SERVERS);
     renderBar();
     await openSwitcher();
     expect(menuItem(/Seed #2/)).toBeInTheDocument();
-    fakeTimers();
 
-    const pending: Array<(items: unknown[]) => void> = [];
-    fetchMock.mockImplementation(
-      () =>
-        new Promise<Response>((resolve) => {
-          pending.push((items) =>
-            resolve(new Response(JSON.stringify({ items }), { status: 200 })),
-          );
-        }),
-    );
-    emit('server.deleted', { server_id: 'b2', deleted_at: '', by: null });
-    await advance(1000);
-    expect(pending).toHaveLength(1);
-    emit('server.status', { server_id: 'a1', status: 'stopped', source: 'reconciler' });
-    await advance(1000);
-    expect(pending).toHaveLength(2);
-
-    const newest = [{ id: 'a1', display_name: 'Main #1', status: 'stopped', player_count: 0 }];
-    await act(async () => {
-      pending[1]?.(newest);
-      await vi.advanceTimersByTimeAsync(20);
-      pending[0]?.(SERVERS);
-      await vi.advanceTimersByTimeAsync(20);
-    });
+    respondWith([{ id: 'a1', display_name: 'Main #1', status: 'stopped', player_count: 0 }]);
+    await advance(5000);
+    await advance(50);
 
     expect(screen.queryByRole('menuitem', { name: /Seed #2/, hidden: true })).toBeNull();
     expect(menuItem(/Main #1/)).toBeInTheDocument();

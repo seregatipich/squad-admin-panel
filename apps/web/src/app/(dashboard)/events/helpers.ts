@@ -210,35 +210,15 @@ export function shortServerName(name: string): string {
   return tail || name;
 }
 
-/** Payload of the `server.events.appended` live frame. */
-export interface EventsAppendedBatch {
-  server_id: string | null;
-  kinds: string[];
-}
-
 /**
- * Можно ли ждать новых строк вверху открытого списка после кадра `server.events.appended`.
- * Окна, которые уже закончились, и фильтры, исключающие сервер или все объявленные типы,
- * не трогаются — занятый сервер не заставляет перечитывать чужие списки.
+ * Можно ли ждать новых строк вверху открытого списка. Окна, которые уже закончились
+ * («вчера» и прошедший интервал), не опрашиваются.
  */
-export function eventsBatchAffectsList(
-  batch: EventsAppendedBatch,
-  filters: EventFilters,
-  lockedServerId?: string,
-  now: Date = new Date(),
-): boolean {
+export function eventsWindowIsLive(filters: EventFilters, now: Date = new Date()): boolean {
   if (filters.preset === 'yesterday') return false;
   if (filters.preset === 'custom') {
     const { dateTo } = resolveDateRange(filters, now);
     if (dateTo && dateTo.getTime() < now.getTime()) return false;
-  }
-  const server = lockedServerId ?? filters.servers[0];
-  if (server && batch.server_id !== server) return false;
-  if (
-    filters.kinds.length > 0 &&
-    !batch.kinds.some((kind) => (filters.kinds as string[]).includes(kind))
-  ) {
-    return false;
   }
   return true;
 }

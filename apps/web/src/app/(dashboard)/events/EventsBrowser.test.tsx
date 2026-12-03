@@ -11,13 +11,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: vi.fn(() => mockSearchParams),
 }));
 
-const liveHandlers = new Map<string, (event: unknown) => void>();
-vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: (type: string, handler: (event: unknown) => void) => {
-    liveHandlers.set(type, handler);
-  },
-}));
-
 import { EventsBrowser } from './EventsBrowser';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -40,13 +33,28 @@ function eventsFetch(list: (url: string) => Response | Promise<Response>) {
   });
 }
 
+/** Faked clock for the 3 s poll only: fetches, React and `findBy*` keep running on real timers. */
+function fakePollClock() {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+}
+
+const LIVE_POLL_MS = 3000;
+const pollOnce = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(LIVE_POLL_MS);
+  });
+
+function setVisibility(value: 'visible' | 'hidden') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value });
+}
+
 function mockFetch() {
   return eventsFetch(() => pageOf([]));
 }
 
 afterEach(() => {
   cleanup();
-  liveHandlers.clear();
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
   vi.useRealTimers();
   vi.unstubAllGlobals();
   replaceMock.mockClear();
@@ -151,8 +159,9 @@ function listCalls(fetchMock: ReturnType<typeof listFetch>): number {
   }).length;
 }
 
-describe('EventsBrowser — живая лента', () => {
-  it('подтягивает новое событие сверху, как только API сообщил о вставке', async () => {
+describe('EventsBrowser — живая лента (опрос первой страницы)', () => {
+  it('подтягивает новое событие сверху при опросе раз в 3 с', async () => {
+    fakePollClock();
     const fetchMock = listFetch([
       [eventItem('evt00001')],
       [eventItem('evt00002'), eventItem('evt00001')],
@@ -161,187 +170,119 @@ describe('EventsBrowser — живая лента', () => {
     render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByTitle('ID события 1');
     expect(screen.queryByTitle('ID события 2')).not.toBeInTheDocument();
+    expect(listCalls(fetchMock)).toBe(1);
 
-    await act(async () => {
-      liveHandlers.get('server.events.appended')?.({
-        type: 'server.events.appended',
-        ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
-      });
-    });
-    expect(await screen.findByTitle('ID события 2', {}, { timeout: 2000 })).toBeInTheDocument();
+    await pollOnce();
+    expect(await screen.findByTitle('ID события 2')).toBeInTheDocument();
     expect(screen.getByTitle('ID события 1')).toBeInTheDocument();
     expect(listCalls(fetchMock)).toBe(2);
   });
 
-  it('не перечитывает список, если событие не с этого сервера', async () => {
+  it('молчит в скрытой вкладке и перечитывает сразу при возврате', async () => {
+    fakePollClock();
     const fetchMock = listFetch([[eventItem('evt00001')]]);
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
+    await screen.findByTitle('ID события 1');
 
-    // Time is faked only after the first load, so the wait is a clock advance past LIVE_REFRESH_MS.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    try {
-      await act(async () => {
-        liveHandlers.get('server.events.appended')?.({
-          type: 'server.events.appended',
-          ts: '2026-09-25T10:00:01.000Z',
-          data: { server_id: 'srv-other', kinds: ['PLAYER_CONNECTED'] },
-        });
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(6000);
-      });
-      expect(listCalls(fetchMock)).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    setVisibility('hidden');
+    await pollOnce();
+    await pollOnce();
+    expect(listCalls(fetchMock)).toBe(1);
+
+    setVisibility('visible');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => expect(listCalls(fetchMock)).toBe(2));
   });
 
-  it('склеивает пачку уведомлений в одно перечитывание', async () => {
-    const fetchMock = listFetch([
-      [eventItem('evt00001')],
-      [eventItem('evt00002'), eventItem('evt00001')],
-    ]);
+  it('не начинает новый запрос, пока предыдущий не завершён', async () => {
+    fakePollClock();
+    let call = 0;
+    let release: (() => void) | undefined;
+    const fetchMock = eventsFetch(() => {
+      call += 1;
+      if (call === 1) return pageOf([eventItem('evt00001')]);
+      if (call === 2) {
+        return new Promise<Response>((resolve) => {
+          release = () => resolve(pageOf([eventItem('evt00002'), eventItem('evt00001')]));
+        });
+      }
+      return pageOf([eventItem('evt00003'), eventItem('evt00002'), eventItem('evt00001')]);
+    });
     vi.stubGlobal('fetch', fetchMock);
     render(<EventsBrowser lockedServerId="srv-1" />);
-    await waitFor(() => expect(listCalls(fetchMock)).toBe(1));
+    await screen.findByTitle('ID события 1');
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    try {
-      await act(async () => {
-        for (let i = 0; i < 20; i++) {
-          liveHandlers.get('server.events.appended')?.({
-            type: 'server.events.appended',
-            ts: '2026-09-25T10:00:01.000Z',
-            data: { server_id: 'srv-1', kinds: ['combat_damage'] },
-          });
-        }
-      });
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(1);
-      });
-      expect(listCalls(fetchMock)).toBe(2);
+    await pollOnce();
+    await pollOnce();
+    await pollOnce();
+    expect(call).toBe(2);
 
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(6000);
-      });
-      expect(listCalls(fetchMock)).toBe(2);
-    } finally {
-      vi.useRealTimers();
-    }
+    await act(async () => {
+      release?.();
+    });
+    expect(await screen.findByTitle('ID события 2')).toBeInTheDocument();
+    await pollOnce();
+    expect(await screen.findByTitle('ID события 3')).toBeInTheDocument();
+    expect(call).toBe(3);
   });
 
-  /*
-   * EVENTS-551: без сброса `liveTimerRef.current` в колбэке повторного таймера первый кадр «again»
-   * навсегда блокирует дальнейшие живые обновления.
-   */
-  it('продолжает живые обновления после кадра, пришедшего во время первого перечитывания', async () => {
-    let resolveFirst: (() => void) | undefined;
+  it('снимает запрос и таймер при размонтировании', async () => {
+    fakePollClock();
+    const signals: Array<AbortSignal | null | undefined> = [];
     let call = 0;
     vi.stubGlobal(
       'fetch',
-      eventsFetch(() => {
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.startsWith('/api/v1/servers'))
+          return Promise.resolve(json({ items: [], next_cursor: null }));
         call += 1;
-        if (call === 1) return pageOf([eventItem('evt00001')]);
-        if (call === 2) {
-          // The refresh triggered by the first live frame stays in flight while a second frame arrives.
-          return new Promise<Response>((resolve) => {
-            resolveFirst = () => resolve(pageOf([eventItem('evt00002'), eventItem('evt00001')]));
-          });
-        }
-        return pageOf([eventItem('evt00003'), eventItem('evt00002'), eventItem('evt00001')]);
+        signals.push(init?.signal);
+        return call === 1
+          ? Promise.resolve(pageOf([eventItem('evt00001')]))
+          : new Promise<Response>(() => {});
       }),
     );
-    render(<EventsBrowser lockedServerId="srv-1" />);
+    const view = render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByTitle('ID события 1');
+    await pollOnce();
+    expect(call).toBe(2);
 
-    const LIVE_REFRESH_MS = 5000;
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    try {
-      const advance = (ms: number) =>
-        act(async () => {
-          await vi.advanceTimersByTimeAsync(ms);
-        });
-      const frame = (ts: string) =>
-        act(async () => {
-          liveHandlers.get('server.events.appended')?.({
-            type: 'server.events.appended',
-            ts,
-            data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
-          });
-        });
-
-      await frame('2026-09-25T10:00:01.000Z');
-      await advance(1);
-      expect(call).toBe(2);
-
-      // Second frame while the refresh is in flight: schedules its own timer.
-      await frame('2026-09-25T10:00:01.500Z');
-
-      // Let that timer fire before the first refresh resolves: it calls refreshHead reentrantly while
-      // `live.inFlight` is true, which sets `live.again = true`.
-      await advance(LIVE_REFRESH_MS + 1);
-      expect(call).toBe(2);
-
-      await act(async () => {
-        resolveFirst?.();
-        await Promise.resolve();
-      });
-      expect(screen.getByTitle('ID события 2')).toBeInTheDocument();
-      await advance(LIVE_REFRESH_MS + 1);
-      expect(call).toBe(3);
-
-      // A further frame after the retry fired must still trigger a refresh.
-      await frame('2026-09-25T10:00:03.000Z');
-      await advance(LIVE_REFRESH_MS + 1);
-      expect(call).toBeGreaterThan(3);
-    } finally {
-      vi.useRealTimers();
-    }
+    view.unmount();
+    expect(signals[1]?.aborted).toBe(true);
+    await pollOnce();
+    expect(call).toBe(2);
   });
-});
 
-/*
- * EVENTS-553: `loadMore`/`refreshHead` не защищены счётчиком поколений от своего старого запроса.
- */
-describe('EventsBrowser — EVENTS-553 устаревшие ответы после смены фильтра', () => {
-  it('отбрасывает ответ подгрузки, начатой до смены фильтра', async () => {
-    let resolveStaleLoadMore: (() => void) | undefined;
-    vi.stubGlobal(
-      'fetch',
-      eventsFetch((url) => {
-        if (url.includes('cursor=cursor-1')) {
-          return new Promise<Response>((resolve) => {
-            resolveStaleLoadMore = () => resolve(pageOf([eventItem('evt09001')]));
-          });
-        }
-        if (url.includes('types=PLAYER_DISCONNECTED')) {
-          return pageOf([eventItem('evt09002', 'PLAYER_DISCONNECTED')]);
-        }
-        return pageOf([eventItem('evt00001')], 'cursor-1');
-      }),
-    );
-
-    const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события 1');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Показать ещё' }));
-    await waitFor(() => expect(resolveStaleLoadMore).toBeDefined());
-
-    mockSearchParams = new URLSearchParams('kinds=PLAYER_DISCONNECTED');
-    rerender(<EventsBrowser lockedServerId="srv-1" />);
-    await screen.findByTitle('ID события 9002');
-
-    // The stale loadMore resolves: it must not be spliced onto the filtered list.
-    await act(async () => {
-      resolveStaleLoadMore?.();
-      await Promise.resolve();
+  it('не опрашивает, пока грузится первая страница', async () => {
+    fakePollClock();
+    let listCall = 0;
+    let resolveFirst: (() => void) | undefined;
+    const fetchMock = eventsFetch(() => {
+      listCall += 1;
+      if (listCall > 1) return pageOf([eventItem('evt00002'), eventItem('evt00001')]);
+      return new Promise<Response>((resolve) => {
+        resolveFirst = () => resolve(pageOf([eventItem('evt00001')]));
+      });
     });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<EventsBrowser lockedServerId="srv-1" />);
+    await waitFor(() => expect(resolveFirst).toBeDefined());
 
-    expect(screen.queryByTitle('ID события 9001')).not.toBeInTheDocument();
-    expect(screen.getByTitle('ID события 9002')).toBeInTheDocument();
+    await pollOnce();
+    await pollOnce();
+    expect(listCall).toBe(1);
+
+    await act(async () => {
+      resolveFirst?.();
+    });
+    await screen.findByTitle('ID события 1');
+    await pollOnce();
+    expect(await screen.findByTitle('ID события 2')).toBeInTheDocument();
+    expect(listCall).toBe(2);
   });
 });
 
@@ -351,6 +292,7 @@ describe('EventsBrowser — EVENTS-553 устаревшие ответы пос�
  */
 describe('EventsBrowser — EVENTS-1336 догонка более одной страницы', () => {
   it('запрашивает следующую страницу, если первая страница не пересекается с уже известными строками', async () => {
+    fakePollClock();
     let firstPageCalls = 0;
     const fetchMock = eventsFetch((url) => {
       if (url.includes('cursor=page-2')) {
@@ -369,13 +311,7 @@ describe('EventsBrowser — EVENTS-1336 догонка более одной с�
     render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByTitle('ID события 1');
 
-    await act(async () => {
-      liveHandlers.get('server.events.appended')?.({
-        type: 'server.events.appended',
-        ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['combat_damage'] },
-      });
-    });
+    await pollOnce();
 
     expect(await screen.findByTitle('ID события 5051')).toBeInTheDocument();
     expect(screen.getByTitle('ID события 1')).toBeInTheDocument();
@@ -507,90 +443,42 @@ describe('EventsBrowser — смена фильтра во время подгр
 });
 
 describe('EventsBrowser — живое обновление и смена фильтра', () => {
-  it('не подмешивает строки старого фильтра, если отложенное обновление сработало после смены фильтра', async () => {
+  it('не подмешивает строки старого фильтра, если опрос завершился после смены фильтра', async () => {
+    fakePollClock();
     let unfilteredCalls = 0;
+    let resolveStale: (() => void) | undefined;
     const fetchMock = eventsFetch((url) => {
       if (url.includes('types=PLAYER_DISCONNECTED')) {
         return pageOf([eventItem('evt09002', 'PLAYER_DISCONNECTED')]);
       }
       unfilteredCalls += 1;
-      return pageOf(
-        unfilteredCalls === 1
-          ? [eventItem('evt00001')]
-          : [eventItem(`evtold0${unfilteredCalls}`), eventItem('evt00001')],
-      );
+      if (unfilteredCalls === 1) return pageOf([eventItem('evt00001')]);
+      return new Promise<Response>((resolve) => {
+        resolveStale = () => resolve(pageOf([eventItem('evtold02'), eventItem('evt00001')]));
+      });
     });
     vi.stubGlobal('fetch', fetchMock);
     const { rerender } = render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByTitle('ID события 1');
 
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
-    try {
-      const advance = (ms: number) =>
-        act(async () => {
-          await vi.advanceTimersByTimeAsync(ms);
-        });
-      const frame = () =>
-        act(async () => {
-          liveHandlers.get('server.events.appended')?.({
-            type: 'server.events.appended',
-            ts: '2026-09-25T10:00:01.000Z',
-            data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED', 'PLAYER_DISCONNECTED'] },
-          });
-        });
+    await pollOnce();
+    expect(unfilteredCalls).toBe(2);
 
-      await frame();
-      await advance(1);
-      expect(unfilteredCalls).toBe(2);
-
-      // A second frame inside the throttle window schedules a refresh ~5 s out.
-      await frame();
-      mockSearchParams = new URLSearchParams('kinds=PLAYER_DISCONNECTED');
-      rerender(<EventsBrowser lockedServerId="srv-1" />);
-      await advance(1);
-      expect(screen.getByTitle('ID события 9002')).toBeInTheDocument();
-
-      await advance(6000);
-      expect(unfilteredCalls).toBe(2);
-      expect(screen.queryByTitle('ID события 6002')).not.toBeInTheDocument();
-      expect(screen.queryByTitle('ID события 6003')).not.toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('перечитывает начало списка, если кадр пришёл, пока грузилась первая страница', async () => {
-    let listCall = 0;
-    let resolveFirst: (() => void) | undefined;
-    const fetchMock = eventsFetch(() => {
-      listCall += 1;
-      if (listCall > 1) return pageOf([eventItem('evt00002'), eventItem('evt00001')]);
-      return new Promise<Response>((resolve) => {
-        resolveFirst = () => resolve(pageOf([eventItem('evt00001')]));
-      });
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    render(<EventsBrowser lockedServerId="srv-1" />);
-    await waitFor(() => expect(resolveFirst).toBeDefined());
+    mockSearchParams = new URLSearchParams('kinds=PLAYER_DISCONNECTED');
+    rerender(<EventsBrowser lockedServerId="srv-1" />);
+    expect(await screen.findByTitle('ID события 9002')).toBeInTheDocument();
 
     await act(async () => {
-      liveHandlers.get('server.events.appended')?.({
-        type: 'server.events.appended',
-        ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
-      });
+      resolveStale?.();
     });
-    expect(listCall).toBe(1);
-
-    await act(async () => {
-      resolveFirst?.();
-      await Promise.resolve();
-    });
-    expect(await screen.findByTitle('ID события 2', {}, { timeout: 2000 })).toBeInTheDocument();
-    expect(listCall).toBe(2);
+    await pollOnce();
+    expect(unfilteredCalls).toBe(2);
+    expect(screen.getByTitle('ID события 9002')).toBeInTheDocument();
+    expect(screen.queryByTitle('ID события 2')).not.toBeInTheDocument();
   });
 
   it('заменяет список началом ленты, когда догонка не дошла до известных строк (без тихого разрыва)', async () => {
+    fakePollClock();
     let headCalls = 0;
     const fetchMock = eventsFetch((url) => {
       const cursorMatch = /cursor=page-(\d+)/.exec(url);
@@ -608,13 +496,7 @@ describe('EventsBrowser — живое обновление и смена фил
     render(<EventsBrowser lockedServerId="srv-1" />);
     await screen.findByTitle('ID события 1');
 
-    await act(async () => {
-      liveHandlers.get('server.events.appended')?.({
-        type: 'server.events.appended',
-        ts: '2026-09-25T10:00:01.000Z',
-        data: { server_id: 'srv-1', kinds: ['PLAYER_CONNECTED'] },
-      });
-    });
+    await pollOnce();
     expect(await screen.findByTitle('ID события 70100', {}, { timeout: 3000 })).toBeInTheDocument();
     // Ten pages were walked without meeting the old head: it is dropped and paging resumes after the last fetched page.
     expect(screen.queryByTitle('ID события 1')).not.toBeInTheDocument();
