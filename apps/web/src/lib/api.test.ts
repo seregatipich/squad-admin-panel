@@ -528,6 +528,15 @@ describe('garnison-backend error envelope', () => {
     expect(error.requestId()).toBe('01a23a9a-bcf2-75e3-8330-bd222973223f');
   });
 
+  it('reads a string `code` from a body that is not the full envelope', () => {
+    const error = new ApiError('/api/v1/x', 409, '{"code":"config_conflict","message":"stale"}');
+    expect(error.errorCode()).toBe('config_conflict');
+    expect(new ApiError('/api/v1/x', 400, '{"code":"x_y"}').errorCode()).toBe('x_y');
+    expect(new ApiError('/api/v1/x', 400, '{"code":42}').errorCode()).toBeUndefined();
+    expect(new ApiError('/api/v1/x', 400, '"code"').errorCode()).toBeUndefined();
+    expect(new ApiError('/api/v1/x', 502, '<html>').errorCode()).toBeUndefined();
+  });
+
   it('still reads the old `{error}` body', () => {
     const error = new ApiError('/api/v1/x', 409, '{"error":"conflict"}');
     expect(error.errorCode()).toBe('conflict');
