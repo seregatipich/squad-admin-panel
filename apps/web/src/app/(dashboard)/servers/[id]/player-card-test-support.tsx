@@ -63,7 +63,7 @@ export type Route = (url: string, init?: RequestInit) => Response | undefined;
 
 const DEFAULT_BODIES: Array<[string, unknown]> = [
   ['/dossier', DOSSIER],
-  ['/presence/daily', { series: [] }],
+  ['/presence/daily', []],
   ['active=true', { items: [], next_cursor: null }],
   ['/moderation-actions', { items: [], next_cursor: null }],
   ['/marks', { items: [] }],

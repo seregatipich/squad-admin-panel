@@ -8,7 +8,7 @@ import {
   PRESENCE_DEFAULT_RANGE,
   playerChatPath,
   prefetchPlayerCard,
-  presenceDailyPath,
+  presenceRangePath,
 } from './player-card-prefetch';
 
 beforeEach(() => {
@@ -30,9 +30,10 @@ describe('player card paths', () => {
     expect(activeBansPath('p1')).toBe('/api/v1/bans?player_id=p1&active=true&limit=20');
   });
 
-  it('builds the presence path from the range', () => {
-    expect(presenceDailyPath('p1', PRESENCE_DEFAULT_RANGE)).toBe(
-      '/api/v1/players/p1/presence/daily?range=30',
+  it('builds the presence path from the range as a from = Moscow midnight window', () => {
+    vi.setSystemTime(new Date('2026-03-10T06:00:00Z'));
+    expect(presenceRangePath('p1', PRESENCE_DEFAULT_RANGE)).toBe(
+      '/api/v1/players/p1/presence/daily?from=2026-02-09T00%3A00%3A00%2B03%3A00',
     );
   });
 });
@@ -47,7 +48,7 @@ describe('prefetchPlayerCard', () => {
     const paths = warmedPaths();
     expect(paths).toContain('/api/v1/players/p-view/dossier');
     expect(paths).toContain(activeBansPath('p-view'));
-    expect(paths).toContain(presenceDailyPath('p-view', PRESENCE_DEFAULT_RANGE));
+    expect(paths).toContain(presenceRangePath('p-view', PRESENCE_DEFAULT_RANGE));
     expect(paths.some((path) => path.endsWith('/chat?limit=50'))).toBe(false);
   });
 

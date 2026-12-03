@@ -171,16 +171,14 @@ describe('activity rows', () => {
 });
 
 describe('daily chart', () => {
-  it('fills days without rows with zero and sums online, boost and seed', () => {
-    const hours = dailyHours(
-      [{ day: '2026-10-02', online_seconds: 3600, boost_seconds: 1800, seed_seconds: 1800 }],
-      '2026-10-01',
-      '2026-10-03',
-    );
+  it('sums play, seed and boost minutes into hours per day', () => {
+    const hours = dailyHours([
+      { day: '2026-10-01', play_minutes: 0, seed_minutes: 0, boost_minutes: 0 },
+      { day: '2026-10-02', play_minutes: 60, seed_minutes: 30, boost_minutes: 30 },
+    ]);
     expect(hours).toEqual([
       { day: '2026-10-01', hours: 0 },
       { day: '2026-10-02', hours: 2 },
-      { day: '2026-10-03', hours: 0 },
     ]);
   });
 

@@ -1,4 +1,5 @@
 import { playerActiveBansPath } from '@/lib/data/bans';
+import { presenceDailyPath } from '@/lib/presence-daily';
 import { cachedApiGet } from '@/lib/read-cache';
 
 /*
@@ -8,8 +9,9 @@ import { cachedApiGet } from '@/lib/read-cache';
  */
 
 export const PRESENCE_DEFAULT_RANGE = '30';
-export const presenceDailyPath = (playerId: string, range: string) =>
-  `/api/v1/players/${playerId}/presence/daily?range=${range}`;
+/** График карточки за `range` дней; путь стабилен в пределах московских суток. */
+export const presenceRangePath = (playerId: string, range: string) =>
+  presenceDailyPath(playerId, Number(range), Date.now());
 /** `GET /players/{id}/chat` (last 24 h): one path for the card and the prefetch. */
 export const playerChatPath = (playerId: string) =>
   `/api/v1/players/${encodeURIComponent(playerId)}/chat?limit=50`;
@@ -31,7 +33,7 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
       activeBansPath(playerId),
       `/api/v1/players/${playerId}/moderation-actions?limit=50`,
       `/api/v1/players/${playerId}/marks?all=true`,
-      presenceDailyPath(playerId, PRESENCE_DEFAULT_RANGE),
+      presenceRangePath(playerId, PRESENCE_DEFAULT_RANGE),
       `/api/v1/players/${playerId}/presence`,
     );
   }

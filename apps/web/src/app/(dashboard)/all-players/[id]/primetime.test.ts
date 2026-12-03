@@ -1,51 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { parsePrimetime, primetimeUrl } from './primetime';
 
-const valid = {
-  window: { from: '2026-06-01', to: '2026-06-30', days: 30 },
-  timezone: 'Europe/Moscow',
-  offset_minutes: 180,
-  total_seconds: 7200,
-  histogram: Array.from({ length: 24 }, (_, hour) => hour * 10),
-  rolling_average: Array.from({ length: 24 }, () => 0),
-  primetime: {
-    label: '19:00–23:00',
-    start_minutes: 1140,
-    end_minutes: 1380,
-    start_hour: 19,
-    end_hour: 22,
-  },
-};
+const week = (value: (day: number, hour: number) => number) =>
+  Array.from({ length: 7 }, (_, day) => Array.from({ length: 24 }, (_, hour) => value(day, hour)));
 
 describe('parsePrimetime', () => {
-  it('keeps the fields the section renders from a well-formed body', () => {
-    expect(parsePrimetime(valid)).toEqual({
-      window: valid.window,
-      timezone: 'Europe/Moscow',
-      offset_minutes: 180,
-      histogram: valid.histogram,
-      primetime: { label: '19:00–23:00', start_hour: 19, end_hour: 22 },
-    });
+  it('folds minutes[weekday][hour] into one 24-hour histogram', () => {
+    const parsed = parsePrimetime({ minutes: week((day, hour) => (hour === 20 ? day + 1 : 0)) });
+    expect(parsed?.byHour).toHaveLength(24);
+    expect(parsed?.byHour[20]).toBe(28);
+    expect(parsed?.byHour[0]).toBe(0);
   });
 
-  it('accepts an absent primetime and an unset timezone', () => {
-    expect(parsePrimetime({ ...valid, primetime: null, timezone: null })).toMatchObject({
-      primetime: null,
-      timezone: null,
-    });
-  });
-
-  // Regression (#456): `Math.max(1, ...data.histogram)` threw on a null
-  // histogram and took the whole «Присутствие» card down.
-  it('rejects a missing, short or non-numeric histogram', () => {
-    expect(parsePrimetime({ ...valid, histogram: null })).toBeNull();
-    expect(parsePrimetime({ ...valid, histogram: [1, 2, 3] })).toBeNull();
-    expect(parsePrimetime({ ...valid, histogram: [...valid.histogram.slice(1), 'x'] })).toBeNull();
-  });
-
-  it('rejects a malformed window or primetime range', () => {
-    expect(parsePrimetime({ ...valid, window: { days: 'x' } })).toBeNull();
-    expect(parsePrimetime({ ...valid, primetime: { label: 1 } })).toBeNull();
+  it('rejects the old histogram body, a short week and non-numeric cells', () => {
+    expect(parsePrimetime({ histogram: Array.from({ length: 24 }, () => 0) })).toBeNull();
+    expect(parsePrimetime({ minutes: week(() => 0).slice(1) })).toBeNull();
+    const broken: unknown[][] = week(() => 0);
+    broken[2] = [...(broken[2] ?? []).slice(1), 'x'];
+    expect(parsePrimetime({ minutes: broken })).toBeNull();
     expect(parsePrimetime(null)).toBeNull();
   });
 });

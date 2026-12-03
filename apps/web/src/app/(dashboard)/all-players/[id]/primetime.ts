@@ -1,67 +1,39 @@
-import { isArrayOf, isFiniteNumber, isNullableString, isRecord } from '@/lib/json-guards';
-
-/** The peak range as the section renders it: a label plus its hour bounds. */
-interface PrimetimeRange {
-  label: string;
-  start_hour: number;
-  end_hour: number;
-}
+import { isArrayOf, isFiniteNumber, isRecord } from '@/lib/json-guards';
 
 /**
- * The part of `GET /api/v1/players/:id/primetime` the section renders. The
- * API also sends `total_seconds`, `rolling_average` and the minute bounds of
- * the range; the card does not draw them, so they are not read.
+ * `GET /players/{id}/primetime` (`players/types.rs` `Primetime`): `minutes[weekday][hour]`,
+ * Monday first, `Europe/Moscow` hours, over the backend's default window of
+ * {@link PRIMETIME_WINDOW_DAYS} days. The backend sends no peak range, so the card draws none.
  */
 export interface PrimetimeResponse {
-  window: { from: string; to: string; days: number };
-  timezone: string | null;
-  offset_minutes: number;
-  /** Seconds played per hour of the day, exactly 24 entries. */
-  histogram: number[];
-  primetime: PrimetimeRange | null;
+  /** Online minutes per hour of the day, all weekdays together: exactly 24 entries. */
+  byHour: number[];
 }
+
+/** `DEFAULT_PRIMETIME_PERIOD` of the backend (the card sends no `from`/`to`). */
+export const PRIMETIME_WINDOW_DAYS = 90;
+/** The hours are `Europe/Moscow` (UTC+3, no DST). */
+export const PRIMETIME_OFFSET_MINUTES = 180;
 
 export function primetimeUrl(playerId: string): string {
   return `/api/v1/players/${encodeURIComponent(playerId)}/primetime`;
 }
 
-function parseRange(value: unknown): PrimetimeRange | null | undefined {
-  if (value === null) return null;
-  if (
-    !isRecord(value) ||
-    typeof value.label !== 'string' ||
-    !isFiniteNumber(value.start_hour) ||
-    !isFiniteNumber(value.end_hour)
-  ) {
-    return undefined;
-  }
-  return { label: value.label, start_hour: value.start_hour, end_hour: value.end_hour };
-}
+const isHourRow = (row: unknown): row is number[] =>
+  isArrayOf(row, isFiniteNumber) && row.length === 24;
 
 /**
- * Validates a decoded primetime body; `null` on shape mismatch so a drifted response renders as
- * an error instead of throwing inside `Math.max(...histogram)`.
+ * Validates a decoded primetime body (7 rows of 24 numbers) and folds the weekdays into one
+ * 24-hour histogram; `null` on shape mismatch so a drifted response renders as an error.
  */
 export function parsePrimetime(json: unknown): PrimetimeResponse | null {
-  if (!isRecord(json)) return null;
-  const { window, timezone, offset_minutes: offsetMinutes, histogram } = json;
-  if (
-    !isRecord(window) ||
-    typeof window.from !== 'string' ||
-    typeof window.to !== 'string' ||
-    !isFiniteNumber(window.days)
-  ) {
+  if (!isRecord(json) || !isArrayOf(json.minutes, isHourRow) || json.minutes.length !== 7) {
     return null;
   }
-  if (!isNullableString(timezone) || !isFiniteNumber(offsetMinutes)) return null;
-  if (!isArrayOf(histogram, isFiniteNumber) || histogram.length !== 24) return null;
-  const primetime = parseRange(json.primetime);
-  if (primetime === undefined) return null;
+  const rows = json.minutes;
   return {
-    window: { from: window.from, to: window.to, days: window.days },
-    timezone,
-    offset_minutes: offsetMinutes,
-    histogram,
-    primetime,
+    byHour: Array.from({ length: 24 }, (_, hour) =>
+      rows.reduce((sum, row) => sum + (row[hour] ?? 0), 0),
+    ),
   };
 }

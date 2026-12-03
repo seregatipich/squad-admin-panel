@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { moscowDayKey, presenceDailyPath } from '@/lib/presence-daily';
 import { invalidateReadCache } from '@/lib/read-cache';
 
 import PlayerDetailPage from './page';
@@ -117,7 +118,6 @@ interface Scenario {
   chat?: Array<{ id: number; scope: string; message: string; sentAt: string }>;
   notes?: unknown[];
   /** First and last day of the presence chart; three days by default. */
-  dailyRange?: [string, string];
 }
 
 const posts: Array<{ url: string; body: unknown }> = [];
@@ -244,27 +244,25 @@ function stubFetch(scenario: Scenario = {}) {
           week: { from: '', to: '' },
         });
       case `/api/v1/players/${PLAYER_ID}/presence/daily`:
-        return json({
-          range: 30,
-          from: scenario.dailyRange?.[0] ?? `${YEAR}-10-01`,
-          to: scenario.dailyRange?.[1] ?? `${YEAR}-10-03`,
-          series: [
-            {
-              day: `${YEAR}-10-02`,
-              online_seconds: 5400,
-              boost_seconds: 0,
-              queue_seconds: 0,
-              seed_seconds: 0,
-            },
-          ],
-        });
+        return json([
+          {
+            day: moscowDayKey(Date.now() - 86_400_000),
+            server_id: 'srv-1',
+            play_minutes: 60,
+            seed_minutes: 0,
+            boost_minutes: 0,
+          },
+          {
+            day: moscowDayKey(Date.now() - 86_400_000),
+            server_id: 'srv-2',
+            play_minutes: 20,
+            seed_minutes: 10,
+            boost_minutes: 0,
+          },
+        ]);
       case `/api/v1/players/${PLAYER_ID}/primetime`:
         return json({
-          window: { from: '', to: '', days: 90 },
-          timezone: null,
-          offset_minutes: 180,
-          histogram: Array.from({ length: 24 }, (_, h) => h),
-          primetime: { label: '18:00–22:00', start_hour: 18, end_hour: 22 },
+          minutes: Array.from({ length: 7 }, () => Array.from({ length: 24 }, (_, h) => h)),
         });
       case '/api/v1/chat/messages':
         return json({
@@ -370,26 +368,18 @@ describe('player profile page', () => {
     expect(urls.some((url) => url.includes('/media'))).toBe(false);
   });
 
-  // Three days for five axis slots used to place the same day under several slots.
-  it('labels each day of a short presence series once', async () => {
+  it('asks presence/daily for 30 Moscow days via from and labels each axis day once', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    stubFetch();
+    const fetchMock = stubFetch();
     await renderPage();
-    expect(await screen.findAllByText('01.10')).toHaveLength(1);
-    expect(screen.getAllByText('02.10')).toHaveLength(1);
-    expect(screen.getAllByText('03.10')).toHaveLength(1);
+    expect(await screen.findByText('1ч 30м')).toBeTruthy();
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).toContain(presenceDailyPath(PLAYER_ID, 30, Date.now()));
     const keyWarnings = consoleError.mock.calls.filter((call) =>
       String(call[0]).includes('same key'),
     );
     consoleError.mockRestore();
     expect(keyWarnings).toEqual([]);
-  });
-
-  it('draws no day axis for a one-day presence series', async () => {
-    stubFetch({ dailyRange: [`${YEAR}-10-02`, `${YEAR}-10-02`] });
-    await renderPage();
-    expect(await screen.findByRole('heading', { level: 3, name: 'Праймтайм' })).toBeTruthy();
-    expect(screen.queryByText('02.10')).toBeNull();
   });
 
   it.each(['not-an-id', '76561198000000001', '0'])(
@@ -727,11 +717,10 @@ describe('player profile page', () => {
     expect(writeText).toHaveBeenCalledWith(`AdminTeleportToPlayer ${STEAM_ID}`);
   });
 
-  it('draws the online card with the total played and the primetime range', async () => {
+  it('draws the online card with the total played and the primetime window', async () => {
     stubFetch();
     await renderPage();
     expect(await screen.findByText('1ч 30м')).toBeTruthy();
-    expect(screen.getByText('18:00–22:00')).toBeTruthy();
     expect(screen.getByText('за 90 дней')).toBeTruthy();
     expect(screen.getByText('UTC+03:00')).toBeTruthy();
   });

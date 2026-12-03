@@ -1,6 +1,7 @@
 import type { ActiveBan } from '@/lib/data/dto';
 import type { ActionView } from '@/lib/data/moderation';
 import { actionResultNote, moderationActionLabel } from '@/lib/moderation-actions';
+import type { PresenceDayTotals } from '@/lib/presence-daily';
 
 /**
  * Formatting and mapping rules of the player profile page, kept apart from the JSX so they
@@ -168,36 +169,14 @@ export function activeBanLine(
   };
 }
 
-/** One day of `GET /api/v1/players/:id/presence/daily`. */
-export interface DailyPresencePoint {
-  day: string;
-  online_seconds: number;
-  boost_seconds: number;
-  seed_seconds: number;
-}
-
-/**
- * Hours played per day from `from` to `to` inclusive (UTC day keys), with days that have no
- * row filled with zero, so the chart always shows the whole range.
- */
+/** Hours per chart day: play, seed and boost minutes of all servers together. */
 export function dailyHours(
-  series: DailyPresencePoint[],
-  from: string,
-  to: string,
+  days: readonly PresenceDayTotals[],
 ): Array<{ day: string; hours: number }> {
-  const byDay = new Map(
-    series.map((point) => [
-      point.day,
-      (point.online_seconds + point.boost_seconds + point.seed_seconds) / 3600,
-    ]),
-  );
-  const result: Array<{ day: string; hours: number }> = [];
-  const end = Date.parse(`${to}T00:00:00Z`);
-  for (let cursor = Date.parse(`${from}T00:00:00Z`); cursor <= end; cursor += 86_400_000) {
-    const day = new Date(cursor).toISOString().slice(0, 10);
-    result.push({ day, hours: byDay.get(day) ?? 0 });
-  }
-  return result;
+  return days.map((day) => ({
+    day: day.day,
+    hours: (day.play_minutes + day.seed_minutes + day.boost_minutes) / 60,
+  }));
 }
 
 /** Y-axis top of the daily chart: 10 h, or the next even hour above the busiest day. */

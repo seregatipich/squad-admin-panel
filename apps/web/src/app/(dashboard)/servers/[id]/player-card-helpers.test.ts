@@ -5,48 +5,11 @@ import {
   banScopeText,
   describeMarkError,
   describeUnbanError,
-  fillPresenceDays,
   formatKd,
   isStaleMarkError,
   pickActiveBan,
   sendUnban,
 } from './player-card-helpers';
-
-describe('fillPresenceDays', () => {
-  it('ends on the UTC day of `now` and counts back exactly dayCount days', () => {
-    const days = fillPresenceDays([], 3, new Date('2026-03-10T23:30:00.000Z'));
-    expect(days.map((entry) => entry.day)).toEqual(['2026-03-08', '2026-03-09', '2026-03-10']);
-  });
-
-  it('keys days in UTC even when the local clock is already on the next day', () => {
-    // 23:59 UTC is already tomorrow in UTC+3; the API's days stay UTC.
-    const days = fillPresenceDays([], 2, new Date('2026-06-30T23:59:59.000Z'));
-    expect(days.map((entry) => entry.day)).toEqual(['2026-06-29', '2026-06-30']);
-  });
-
-  it('crosses month and leap-day boundaries without skipping or repeating a day', () => {
-    const days = fillPresenceDays([], 4, new Date('2028-03-02T00:00:00.000Z'));
-    expect(days.map((entry) => entry.day)).toEqual([
-      '2028-02-28',
-      '2028-02-29',
-      '2028-03-01',
-      '2028-03-02',
-    ]);
-  });
-
-  it('places the API rows by day and zero-fills the rest', () => {
-    const days = fillPresenceDays(
-      [{ day: '2026-03-09', online_seconds: 3600, boost_seconds: 600 }],
-      3,
-      new Date('2026-03-10T12:00:00.000Z'),
-    );
-    expect(days).toEqual([
-      { day: '2026-03-08', online_seconds: 0, boost_seconds: 0 },
-      { day: '2026-03-09', online_seconds: 3600, boost_seconds: 600 },
-      { day: '2026-03-10', online_seconds: 0, boost_seconds: 0 },
-    ]);
-  });
-});
 
 describe('formatKd', () => {
   it('shows a dash when there are no deaths instead of the kill count', () => {

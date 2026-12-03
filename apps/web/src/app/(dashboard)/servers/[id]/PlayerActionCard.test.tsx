@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { moscowDayKey, presenceDailyPath } from '@/lib/presence-daily';
 import { json } from '@/test-support';
 import { PlayerActionCard } from './PlayerActionCard';
 import { prefetchPlayerCard } from './player-card-prefetch';
@@ -46,8 +47,9 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
       const response = route(url, init);
       if (response) return Promise.resolve(response);
     }
-    if (url.includes('/presence/daily')) {
-      return Promise.resolve(json({ series: [], live: { online: true, since: '2026-07-01' } }));
+    if (url.includes('/presence/daily')) return Promise.resolve(json([]));
+    if (url.endsWith(`/api/v1/players/${PLAYER_ID}`)) {
+      return Promise.resolve(json({ online_servers: [SERVER_ID] }));
     }
     if (url.includes('active=true')) return Promise.resolve(json({ items: [], next_cursor: null }));
     if (url.includes('/moderation-actions'))
@@ -110,12 +112,12 @@ afterEach(() => {
 });
 
 describe('PlayerActionCard — график активности', () => {
-  it('просит у API допустимый диапазон 30 и не предлагает недельный', async () => {
+  it('просит у API окно 30 дней через from и не предлагает недельный', async () => {
     const fetchMock = stubCardApi();
     await renderCard();
 
     const dailyUrls = urlsOf(fetchMock).filter((url) => url.includes('/presence/daily'));
-    expect(dailyUrls).toEqual([`/api/v1/players/${PLAYER_ID}/presence/daily?range=30`]);
+    expect(dailyUrls).toEqual([presenceDailyPath(PLAYER_ID, 30, Date.now())]);
     expect(screen.queryByText('7д')).not.toBeInTheDocument();
     expect(screen.getByText('30д')).toBeInTheDocument();
     expect(screen.getByText(/сейчас в игре/)).toBeInTheDocument();
@@ -146,16 +148,15 @@ describe('PlayerActionCard — график активности', () => {
       [
         '/presence/daily',
         () =>
-          json({
-            series: [
-              {
-                day: new Date().toISOString().slice(0, 10),
-                online_seconds: 7200,
-                boost_seconds: 0,
-              },
-            ],
-            live: { online: false, since: null },
-          }),
+          json([
+            {
+              day: moscowDayKey(Date.now()),
+              server_id: SERVER_ID,
+              play_minutes: 90,
+              seed_minutes: 30,
+              boost_minutes: 0,
+            },
+          ]),
       ],
     ]);
     await renderCard();
@@ -636,7 +637,7 @@ describe('prefetchPlayerCard', () => {
     expect(urls.some((url) => url.includes('/chat?'))).toBe(false);
     expect(urls.some((url) => url.includes('/combat?'))).toBe(false);
     expect(urls.some((url) => url.includes('range=7'))).toBe(false);
-    expect(urls).toContain('/api/v1/players/p-view/presence/daily?range=30');
+    expect(urls).toContain(presenceDailyPath('p-view', 30, Date.now()));
   });
 
   it('чат прогревается только с events:view', async () => {

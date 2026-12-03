@@ -1,11 +1,16 @@
 'use client';
 
 import { useState } from 'react';
+import { parseDailyPresence, presenceDailyPath, presenceDays } from '@/lib/presence-daily';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { parsePrimetime, primetimeUrl } from './primetime';
+import {
+  PRIMETIME_OFFSET_MINUTES,
+  PRIMETIME_WINDOW_DAYS,
+  parsePrimetime,
+  primetimeUrl,
+} from './primetime';
 import s from './profile.module.css';
 import {
-  type DailyPresencePoint,
   dailyAxisMax,
   dailyHours,
   fmtDayLabel,
@@ -16,12 +21,6 @@ import {
 
 type Range = 30 | 90;
 const X_LABELS = 6;
-
-interface DailyResponse {
-  from: string;
-  to: string;
-  series: DailyPresencePoint[];
-}
 
 /** Axis labels spread over `count` slots, the outer ones pinned to the edges. */
 function AxisLabels({ labels, total }: { labels: Array<[number, string]>; total: number }) {
@@ -46,17 +45,19 @@ function AxisLabels({ labels, total }: { labels: Array<[number, string]>; total:
 
 /**
  * «Онлайн»: hours played per day over 30 or 90 days (hover or ←/→ shows a day) with the
- * total, and the primetime histogram by hour of day with the peak hours in amber.
+ * total (`Europe/Moscow` days, servers summed), and the primetime histogram by hour of day over
+ * the backend's 90-day window.
  */
 export function OnlineCard({ playerId }: { playerId: string }) {
   const [range, setRange] = useState<Range>(30);
   const [selected, setSelected] = useState(-1);
-  const daily = useApiResource<DailyResponse>(
-    `/api/v1/players/${encodeURIComponent(playerId)}/presence/daily?range=${range}`,
-  );
+  const now = Date.now();
+  const daily = useApiResource(presenceDailyPath(playerId, range, now), {
+    parse: parseDailyPresence,
+  });
   const primetime = useApiResource(primetimeUrl(playerId), { parse: parsePrimetime });
 
-  const days = daily.data ? dailyHours(daily.data.series, daily.data.from, daily.data.to) : [];
+  const days = daily.data ? dailyHours(presenceDays(daily.data, range, now)) : [];
   const axisMax = dailyAxisMax(days.map((day) => day.hours));
   const ticks = Array.from({ length: axisMax / 2 + 1 }, (_, index) => index * 2);
   const totalHours = days.reduce((sum, day) => sum + day.hours, 0);
@@ -76,9 +77,8 @@ export function OnlineCard({ playerId }: { playerId: string }) {
     ? `${fmtDayLabel(selectedDay.day)} · ${selectedDay.hours > 0 ? fmtHm(selectedDay.hours * 3600) : 'не играл'}`
     : '';
 
-  const hist = primetime.data?.histogram ?? [];
+  const hist = primetime.data?.byHour ?? [];
   const histMax = Math.max(1, ...hist);
-  const peak = primetime.data?.primetime ?? null;
 
   function pickFromPointer(clientX: number, element: HTMLElement) {
     const rect = element.getBoundingClientRect();
@@ -191,16 +191,11 @@ export function OnlineCard({ playerId }: { playerId: string }) {
           <div className={s.ph}>
             <h3>Праймтайм</h3>
             <span className={s.nil} title="Часовой пояс">
-              {primetime.data ? fmtUtcOffset(primetime.data.offset_minutes) : ''}
+              {fmtUtcOffset(PRIMETIME_OFFSET_MINUTES)}
             </span>
           </div>
           <div className={s.psum}>
-            <span>
-              <span className={`${s.bdg} ${s.tgTk}`}>{peak ? peak.label : '—'}</span>
-            </span>
-            <span className={s.nil}>
-              {primetime.data ? `за ${primetime.data.window.days} дней` : ''}
-            </span>
+            <span className={s.nil}>за {PRIMETIME_WINDOW_DAYS} дней</span>
           </div>
           <div className={s.pcw}>
             {primetime.errorMessage ? (
@@ -210,16 +205,11 @@ export function OnlineCard({ playerId }: { playerId: string }) {
                 <div className={`${s.yax} ${s.yaxNone}`} aria-hidden="true" />
                 <div className={s.plot}>
                   <div className={`${s.bars} ${s.hrs}`} aria-hidden="true">
-                    {hist.map((seconds, hour) => (
+                    {hist.map((minutes, hour) => (
                       <i
                         // biome-ignore lint/suspicious/noArrayIndexKey: the histogram is a fixed 24-hour axis
                         key={hour}
-                        className={
-                          peak && hour >= peak.start_hour && hour <= peak.end_hour
-                            ? s.pt
-                            : undefined
-                        }
-                        style={{ height: `${(seconds / histMax) * 100}%` }}
+                        style={{ height: `${(minutes / histMax) * 100}%` }}
                       />
                     ))}
                   </div>

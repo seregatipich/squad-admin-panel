@@ -2,45 +2,6 @@ import { ApiError, apiFetch } from '@/lib/api';
 import { type BanView, revokeBanPath } from '@/lib/data/bans';
 import { describeLoadError } from '@/lib/load-error';
 
-const DAY_MS = 86_400_000;
-
-/** Сутки активности из `GET /api/v1/players/:id/presence/daily` (день — UTC). */
-export interface PresenceDay {
-  day: string;
-  online_seconds: number;
-  boost_seconds: number;
-}
-
-/**
- * Дополняет серию активности нулевыми днями: ровно `dayCount` суток, заканчивая
- * сегодняшними. Ключи дней — UTC, как у API (`YYYY-MM-DD`): локальные
- * `setDate`/`toISOString` сдвигали бы день у восточных часовых поясов.
- *
- * @param series Строки, которые вернул API; отсутствующие дни считаются нулевыми.
- * @param dayCount Сколько суток показывает график.
- * @param now Момент «сегодня»; параметр нужен тестам.
- * @returns Серия от самого раннего дня к сегодняшнему.
- */
-export function fillPresenceDays(
-  series: readonly PresenceDay[],
-  dayCount: number,
-  now: Date = new Date(),
-): PresenceDay[] {
-  const byDay = new Map(series.map((entry) => [entry.day, entry]));
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  const days: PresenceDay[] = [];
-  for (let offset = dayCount - 1; offset >= 0; offset--) {
-    const key = new Date(todayUtc - offset * DAY_MS).toISOString().slice(0, 10);
-    const row = byDay.get(key);
-    days.push({
-      day: key,
-      online_seconds: row?.online_seconds ?? 0,
-      boost_seconds: row?.boost_seconds ?? 0,
-    });
-  }
-  return days;
-}
-
 /**
  * K/D для плашки. При нуле смертей API отдаёт `kd = kills`
  * (`packages/db/src/leaderboard/aggregate.ts`), и «12.00» выглядело бы как
@@ -77,6 +38,8 @@ export interface PlayerProfileBody {
   eos_id: string | null;
   first_seen_at: string;
   last_seen_at: string;
+  /** Серверы, где игрок сейчас онлайн. */
+  online_servers?: string[];
 }
 
 /** `GET /players/{id}/dossier` — секции, которые читает карточка. */
@@ -127,8 +90,8 @@ export function formatPlayedHours(seconds: number): string {
 
 /**
  * Диапазоны графика активности; «год» — 365 дней. Набор совпадает с тем,
- * что принимает `GET /api/v1/players/:id/presence/daily` (`30 | 90 | 365`):
- * любое другое значение API отвергает с 400.
+ * что карточка запрашивает у `GET /api/v1/players/:id/presence/daily` через `from`
+ * (бэкенд принимает окно до 366 дней).
  */
 export const PRESENCE_RANGES = [
   { value: '30', label: '30д' },
