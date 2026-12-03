@@ -1,24 +1,25 @@
 'use client';
 
 import { Suspense } from 'react';
-import { Card, PageContainer, Skeleton } from '@/components/ui';
+import { Card, PageContainer, PageHeader, SkeletonTable } from '@/components/ui';
 import { LeaderboardsBrowser } from './LeaderboardsBrowser';
 
 export default function LeaderboardsPage() {
   return (
-    <Suspense
-      fallback={
-        // Заголовок страницы приходит вместе с содержимым: второго `<h1>` на
-        // время загрузки быть не должно.
-        <PageContainer>
-          <Skeleton variant="text" width="10rem" label="Загрузка лидербордов" />
-          <Card padding="sm">
-            <Skeleton variant="row" count={10} />
+    <PageContainer>
+      <PageHeader
+        title="Лидерборды"
+        subtitle="Сто лучших игроков по выбранному показателю за период: день, неделя, месяц, сезон или всё время."
+      />
+      <Suspense
+        fallback={
+          <Card padding="none">
+            <SkeletonTable rows={10} cols={3} label="Загружаем таблицу лидеров" />
           </Card>
-        </PageContainer>
-      }
-    >
-      <LeaderboardsBrowser />
-    </Suspense>
+        }
+      >
+        <LeaderboardsBrowser />
+      </Suspense>
+    </PageContainer>
   );
 }

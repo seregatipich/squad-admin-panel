@@ -15,11 +15,9 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   '/servers/*/schedule',
   '/clans',
   '/logs',
-  // Screens still on the old API (offset paging, per-player rows, `/options`, `metric=online`):
-  // garnison-backend has `GET /external-bans` (cursor, source_id, player_id, active)
-  // and `GET /leaderboards` (period, metric, server_id, season_id, period_start) with other shapes.
+  // Still on the old API (offset paging, `/ban-sources/options`): garnison-backend has
+  // `GET /external-bans` (cursor, source_id, player_id, active) with another shape.
   '/external-bans',
-  '/leaderboards',
   // Evidence upload page: multipart + timecodes; the backend takes a raw body with an `X-Upload-Token` header.
   '/upload',
   '/users',
