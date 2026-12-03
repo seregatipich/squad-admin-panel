@@ -53,6 +53,41 @@ afterEach(() => {
   mockSearchParams = new URLSearchParams();
 });
 
+describe('EventsBrowser — экспорт', () => {
+  it('выгружает NDJSON с теми же фильтрами, без курсора и лимита', async () => {
+    const accepts: Array<[string, string | null]> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.startsWith('/api/v1/events')) {
+          const accept = new Headers(init?.headers).get('accept');
+          accepts.push([url, accept]);
+          return Promise.resolve(
+            accept === 'application/x-ndjson'
+              ? new Response('{"id":1}\n', { headers: { 'content-type': 'application/x-ndjson' } })
+              : pageOf([]),
+          );
+        }
+        return Promise.resolve(json({ items: [], next_cursor: null }));
+      }),
+    );
+    const createUrl = vi.fn(() => 'blob:x');
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() }),
+    );
+    mockSearchParams = new URLSearchParams('kinds=PLAYER_DIED');
+    render(<EventsBrowser />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Экспорт NDJSON' }));
+
+    await waitFor(() => expect(createUrl).toHaveBeenCalledOnce());
+    const exported = accepts.find(([, accept]) => accept === 'application/x-ndjson');
+    expect(exported?.[0]).toBe('/api/v1/events?types=PLAYER_DIED');
+  });
+});
+
 describe('EventsBrowser — заголовки', () => {
   it('не рендерит собственный <h1>: на верхнем уровне его даёт страница', async () => {
     vi.stubGlobal('fetch', mockFetch());

@@ -4,7 +4,7 @@
  * (owned by the client/auth workstream); swapping it for the typed
  * `@squad/api-client` client later changes this file only.
  */
-import { apiFetch, apiSend } from '@/lib/api';
+import { apiFetch, apiSend, apiStream } from '@/lib/api';
 
 /** A path under the backend's `/api/v1` base. */
 export type ApiPath = `/${string}`;
@@ -60,6 +60,18 @@ export function sendEmpty(
   body?: unknown,
 ): Promise<void> {
   return apiSend(apiPath(path), body === undefined ? { method } : { method, json: body });
+}
+
+/**
+ * `GET` with `Accept: application/x-ndjson`: the unread `Response` (one JSON object per line).
+ * No read timeout — the caller passes `signal`.
+ */
+export function getNdjson(
+  path: ApiPath,
+  query?: Query,
+  options: CallOptions = {},
+): Promise<Response> {
+  return apiStream(apiPath(path, query), { signal: options.signal });
 }
 
 /** A backend `Page<T>` in the shape `useCursorList` pages with. */

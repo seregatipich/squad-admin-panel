@@ -21,7 +21,7 @@ import {
 } from '@/components/ui';
 import { classifyLoadFailure } from '@/lib/data/access';
 import type { EventRecord, PlayerSummary, ServerRef } from '@/lib/data/dto';
-import { listEvents } from '@/lib/data/events';
+import { exportEvents, listEvents } from '@/lib/data/events';
 import { type PlayerRefResolution, playerLabel, resolvePlayerId } from '@/lib/data/players';
 import { listServerRefs } from '@/lib/data/servers';
 import { mergeById, useCursorList } from '@/lib/use-cursor-list';
@@ -104,6 +104,35 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   const listBlocked = player.kind !== 'none' && player.kind !== 'ref';
   // «Идентификатор» — колонка шума, по умолчанию скрыта в «Колонки ▾» (§2.D, P2-10); только вид.
   const [showId, setShowId] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+
+  /** NDJSON of the filtered window (`GET /events`, `Accept: application/x-ndjson`). */
+  const exportJournal = useCallback(async () => {
+    setExporting(true);
+    setExportFailed(false);
+    try {
+      const {
+        cursor: _cursor,
+        limit: _limit,
+        ...query
+      } = eventsQuery(filters, {
+        lockedServerId,
+        playerId,
+      });
+      const blob = await exportEvents(query);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `events-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.ndjson`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setExportFailed(true);
+    } finally {
+      setExporting(false);
+    }
+  }, [filters, lockedServerId, playerId]);
 
   // Live-refresh bookkeeping. A new first page cancels the pending refresh of the previous query.
   const liveRef = useRef({ inFlight: false, again: false, lastAt: 0 });
@@ -302,6 +331,14 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         />
       ) : null}
 
+      {exportFailed ? (
+        <InlineBanner
+          tone="crit"
+          title="Не удалось выгрузить события"
+          description="Выгрузка за выбранный период не удалась. Сузьте период или повторите."
+        />
+      ) : null}
+
       <Toolbar
         search={
           <SearchField
@@ -334,6 +371,15 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         }
         actions={
           <>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="max-md:hidden"
+              disabled={exporting || listBlocked}
+              onClick={() => void exportJournal()}
+            >
+              {exporting ? 'Выгрузка…' : 'Экспорт NDJSON'}
+            </Button>
             {/* На телефоне — лента без колонок, меню там не нужно. */}
             <DropdownMenu>
               <DropdownMenuTrigger

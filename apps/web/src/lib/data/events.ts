@@ -5,7 +5,7 @@
  */
 import type { PlayerId } from '@/lib/ids';
 import type { EventRecord, Page } from './dto';
-import { type CallOptions, getJson, type Query } from './transport';
+import { type CallOptions, getJson, getNdjson, type Query } from './transport';
 
 /** Largest `limit` of `GET /events` (`history/service.rs:29`). */
 export const EVENTS_MAX_LIMIT = 1000;
@@ -44,6 +44,19 @@ export function listEvents(
   options?: CallOptions,
 ): Promise<Page<EventRecord>> {
   return getJson<Page<EventRecord>>('/events', toQuery(query), options);
+}
+
+/**
+ * `GET /events` with `Accept: application/x-ndjson` — every row of the window, one JSON
+ * object per line, no paging (`history/routes.rs:82`). `cursor` and `limit` do not apply.
+ * The backend does not bound it: callers keep the window to what the operator filtered.
+ */
+export async function exportEvents(
+  query: Omit<EventsQuery, 'cursor' | 'limit'> = {},
+  options?: CallOptions,
+): Promise<Blob> {
+  const response = await getNdjson('/events', toQuery(query), options);
+  return new Blob([await response.arrayBuffer()], { type: 'application/x-ndjson' });
 }
 
 /** `GET /players/{id}/events` — the same rows as `GET /events?player_id=`. */
