@@ -44,6 +44,24 @@ export interface StateTeam {
   tickets?: number | null;
 }
 
+/**
+ * `ServerInfoData` — `bridge-proto/src/events.rs:916` (`SNAPSHOT_SERVER_INFO`). Read by Dev A's
+ * `server-model.ts` (`toServerLive`) for the map widget and server overview.
+ */
+export interface StateServerInfo {
+  name: string;
+  /** Current layer, e.g. `Narva_RAAS_v1`. */
+  layer: string;
+  /** Absent when no next layer is set. */
+  next_layer?: string | null;
+  players: number;
+  max_players: number;
+  public_queue: number;
+  reserved_queue: number;
+  /** Match play time in seconds. */
+  play_time_s: number;
+}
+
 /** `ServerStateResponse` — `history/types.rs:43`, `GET /servers/{id}/state`. */
 export interface ServerStateResponse {
   server_id: string;
@@ -51,7 +69,7 @@ export interface ServerStateResponse {
   stale: boolean;
   last_event_id: number | null;
   match_id: string | null;
-  info: unknown | null;
+  info: StateServerInfo | null;
   teams: StateTeam[];
   squads: StateSquad[];
   players: StatePlayerRow[];
