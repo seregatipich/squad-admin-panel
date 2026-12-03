@@ -14,7 +14,6 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   '/servers/*/monitoring',
   '/servers/*/schedule',
   '/clans',
-  '/logs',
   // Evidence upload page: multipart + timecodes; the backend takes a raw body with an `X-Upload-Token` header.
   '/upload',
   '/users',
