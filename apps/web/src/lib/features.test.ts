@@ -23,6 +23,7 @@ describe('isRouteHidden', () => {
     expect(isRouteHidden('/servers/01a2/settings')).toBe(false);
     expect(isRouteHidden('/servers/01a2/monitoring')).toBe(false);
     expect(isRouteHidden('/servers/01a2/schedule')).toBe(false);
+    expect(isRouteHidden('/servers/new')).toBe(false);
     expect(isRouteHidden('/servers/01a2/settings/x')).toBe(false);
     expect(isRouteHidden('/servers/01a2')).toBe(false);
     expect(isRouteHidden('/servers/01a2/configs')).toBe(false);

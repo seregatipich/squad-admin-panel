@@ -8,7 +8,6 @@
  * tab of every server.
  */
 export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
-  '/servers/new',
   '/servers/archive',
   // Evidence upload page: multipart + timecodes; the backend takes a raw body with an `X-Upload-Token` header.
   '/upload',
