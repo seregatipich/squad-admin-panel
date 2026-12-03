@@ -223,3 +223,52 @@ describe('PlayerActionCard — баны и разбан', () => {
     await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
   });
 });
+
+describe('PlayerActionCard — заходы', () => {
+  it('читает GET /players/{id}/sessions (Page<SessionDto>) и подписывает сервер по /servers', async () => {
+    const fetchMock = stubApi([
+      [
+        '/sessions?',
+        () =>
+          json({
+            items: [
+              {
+                id: 2,
+                server_id: 'srv-1',
+                match_id: null,
+                connected_at: '2026-07-02T10:00:00Z',
+                disconnected_at: null,
+                close_reason: null,
+              },
+              {
+                id: 1,
+                server_id: 'srv-2',
+                match_id: null,
+                connected_at: '2026-07-01T10:00:00Z',
+                disconnected_at: '2026-07-01T10:45:00Z',
+                close_reason: 'disconnect',
+              },
+            ],
+            next_cursor: null,
+          }),
+      ],
+      [
+        '/api/v1/servers',
+        (url) =>
+          url.endsWith('/api/v1/servers')
+            ? json({ items: [{ id: 'srv-1', display_name: 'Гарнизон #1' }] })
+            : undefined,
+      ],
+    ]);
+    await renderCard();
+    fireEvent.click(screen.getByRole('tab', { name: /Заходы/ }));
+
+    const list = await screen.findByRole('list', { name: 'Сессии игрока' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent('Гарнизон #1');
+    expect(rows[0]).toHaveTextContent('онлайн');
+    expect(rows[1]).toHaveTextContent('сервер');
+    expect(rows[1]).toHaveTextContent('45 мин');
+    expect(urlsOf(fetchMock)).toContain(`/api/v1/players/${PLAYER_ID}/sessions?limit=50`);
+  });
+});

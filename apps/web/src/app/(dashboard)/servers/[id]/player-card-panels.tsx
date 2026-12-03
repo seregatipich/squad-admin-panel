@@ -1,4 +1,5 @@
 'use client';
+import type { ServerListResponse } from '@squad/shared-types';
 import { useEffect, useState } from 'react';
 import { GameAssetIcon } from '@/components/GameAssetIcon';
 import { Button, DateTime, Skeleton, Spinner, Switch } from '@/components/ui';
@@ -19,7 +20,7 @@ import {
 } from '@/lib/moderation-actions';
 import { usePlayerNames } from '@/lib/use-player-names';
 import { useCachedResource } from '@/lib/use-polled-resource';
-import { playerChatPath } from './player-card-prefetch';
+import { playerChatPath, sessionsPath } from './player-card-prefetch';
 
 /**
  * Вкладки карточки игрока: каждая лениво грузит свой узкий список (чат,
@@ -208,10 +209,10 @@ export function CombatPanel({ playerId, kind }: { playerId: string; kind: Combat
 
 /* ------------------------------ Заходы ------------------------------ */
 
+/** `SessionDto` (`players/types.rs`): одна сессия, новые первыми. */
 interface SessionRow {
-  id: string;
-  server_name: string | null;
-  mode: string | null;
+  id: number;
+  server_id: string;
   connected_at: string;
   disconnected_at: string | null;
 }
@@ -222,12 +223,18 @@ function sessionMinutes(s: SessionRow): number | null {
   return Number.isFinite(ms) ? Math.max(0, Math.round(ms / 60_000)) : null;
 }
 
+/** Вкладка «Заходы»: `GET /players/{id}/sessions` (`Page<SessionDto>`), имя сервера — из `/servers`. */
 export function JoinsPanel({ playerId }: { playerId: string }) {
-  const state = usePanelData(playerId, `/api/v1/players/${playerId}/presence`, (body) =>
-    ((body as { sessions?: SessionRow[] }).sessions ?? []).slice().reverse(),
+  const state = usePanelData(
+    playerId,
+    sessionsPath(playerId),
+    (body) => (body as Page<SessionRow>).items ?? [],
   );
+  const servers = useCachedResource<ServerListResponse>('/api/v1/servers').data;
+  const serverName = (id: string) =>
+    servers?.items.find((server) => server.id === id)?.display_name ?? 'сервер';
   return (
-    <PanelBody state={state} emptyText="Заходов за неделю не записано.">
+    <PanelBody state={state} emptyText="Заходов не записано.">
       {(sessions) => (
         <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Сессии игрока">
           {sessions.map((s) => {
@@ -238,8 +245,7 @@ export function JoinsPanel({ playerId }: { playerId: string }) {
                 className="flex items-baseline justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
               >
                 <span className="min-w-0 truncate text-[13px] text-ink">
-                  {s.server_name ?? '—'}
-                  {s.mode ? <span className="text-ink-3"> · {s.mode}</span> : null}
+                  {serverName(s.server_id)}
                 </span>
                 <span className="shrink-0 text-2xs tabular-nums text-ink-4">
                   {fmt(s.connected_at)}
