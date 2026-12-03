@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { ApiError, apiFetch } from '@/lib/api';
+import { getServerState } from '@/lib/data/servers';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { toAuditRows } from './audit-row';
 import { loadServerRows } from './server-rows';
@@ -44,7 +45,7 @@ export function useDashboardData() {
     'dashboard:servers',
     async (signal) => ({
       items: await loadServerRows(await fetchJson('/api/v1/servers', signal), (id) =>
-        fetchJson(`/api/v1/servers/${id}/state`, signal),
+        getServerState(id, { signal }),
       ),
     }),
     { intervalMs: SERVERS_POLL_MS },

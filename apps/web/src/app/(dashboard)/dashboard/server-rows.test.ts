@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ServerStateResponse } from '@/lib/data/servers';
 
 import { loadServerRows, seedingOf } from './server-rows';
 
@@ -33,7 +34,7 @@ describe('loadServerRows', () => {
       async (id) => {
         reads.push(id);
         if (id === 'c') throw new Error('500');
-        return state;
+        return state as unknown as ServerStateResponse;
       },
     );
     expect(reads).toEqual(['a', 'c']);

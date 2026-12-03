@@ -6,6 +6,8 @@
  * state snapshot are the real fields.
  */
 
+import type { ServerStateResponse } from './data/servers';
+
 export interface ServerPorts {
   game: number;
   query: number;
@@ -72,24 +74,23 @@ export function aliasServerBody(path: string, body: unknown): unknown {
   return body;
 }
 
-/** Reads a `GET /servers/{id}/state` body; `null` when it has no server info. */
-export function toServerLive(raw: unknown): ServerLive | null {
-  if (!isRecord(raw) || !isRecord(raw.info)) return null;
-  const info = raw.info;
-  const teams = Array.isArray(raw.teams) ? raw.teams : [];
+/**
+ * The live part of a `GET /servers/{id}/state` snapshot ({@link ServerStateResponse}, read with
+ * `getServerState` from `lib/data/servers.ts`); `null` when the bridge has not reported the
+ * server info yet.
+ */
+export function toServerLive(state: ServerStateResponse | null | undefined): ServerLive | null {
+  const info = state?.info;
+  if (!state || !info) return null;
   return {
-    layer: typeof info.layer === 'string' ? info.layer : '',
-    next_layer: typeof info.next_layer === 'string' ? info.next_layer : null,
-    players: Number(info.players ?? 0) || 0,
-    max_players: Number(info.max_players ?? 0) || 0,
-    public_queue: Number(info.public_queue ?? 0) || 0,
-    reserved_queue: Number(info.reserved_queue ?? 0) || 0,
-    play_time_s: Number(info.play_time_s ?? 0) || 0,
-    stale: raw.stale === true,
-    teams: teams.flatMap((team) =>
-      isRecord(team) && typeof team.team_id === 'number' && typeof team.faction === 'string'
-        ? [{ team_id: team.team_id, faction: team.faction }]
-        : [],
-    ),
+    layer: info.layer ?? '',
+    next_layer: info.next_layer ?? null,
+    players: info.players ?? 0,
+    max_players: info.max_players ?? 0,
+    public_queue: info.public_queue ?? 0,
+    reserved_queue: info.reserved_queue ?? 0,
+    play_time_s: info.play_time_s ?? 0,
+    stale: state.stale === true,
+    teams: (state.teams ?? []).map(({ team_id, faction }) => ({ team_id, faction })),
   };
 }

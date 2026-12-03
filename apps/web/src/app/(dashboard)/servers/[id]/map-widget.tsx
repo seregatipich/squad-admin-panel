@@ -12,6 +12,7 @@ import {
   SearchField,
 } from '@/components/ui';
 import { apiFetch, apiResult } from '@/lib/api';
+import { getServerState, type ServerStateResponse } from '@/lib/data/servers';
 import { toServerLive } from '@/lib/server-model';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import {
@@ -81,7 +82,7 @@ function sideOf(layer: string | null | undefined): MapSide | null {
 }
 
 /** `GET /servers/{id}/state` → the card's current/next layer and match start. */
-export function toMapResponse(body: unknown, now = Date.now()): MapResponse {
+export function toMapResponse(body: ServerStateResponse, now = Date.now()): MapResponse {
   const live = toServerLive(body);
   if (!live) return { current: null, next: null, match_started_at: null };
   return {
@@ -143,8 +144,7 @@ export const MapWidget = memo(function MapWidget({
   // current and next layer and the match play time.
   const mapResource = usePolledResource<MapResponse>(
     `server-map:${serverId}`,
-    async (signal) =>
-      toMapResponse(await apiFetch<unknown>(`/api/v1/servers/${serverId}/state`, { signal })),
+    async (signal) => toMapResponse(await getServerState(serverId, { signal })),
     { intervalMs: REFRESH_INTERVAL_MS },
   );
   const data = mapResource.data ?? null;

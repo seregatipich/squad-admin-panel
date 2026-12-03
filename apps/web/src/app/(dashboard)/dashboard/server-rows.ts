@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api';
+import { getServerState, type ServerStateResponse } from '@/lib/data/servers';
 import { type ServerLive, type ServerPorts, toServerLive } from '@/lib/server-model';
 import type { ServerRow } from './types';
 
@@ -56,7 +57,7 @@ export const MAX_LIVE_READS = 24;
  */
 export async function loadServerRows(
   body: unknown,
-  readState: (serverId: string) => Promise<unknown>,
+  readState: (serverId: string) => Promise<ServerStateResponse>,
 ): Promise<ServerRow[]> {
   const items = isRecord(body) && Array.isArray(body.items) ? body.items : [];
   let reads = 0;
@@ -78,8 +79,6 @@ export async function loadServerRows(
 export async function fetchServerRows(signal: AbortSignal): Promise<{ items: ServerRow[] }> {
   const body = await apiFetch<unknown>('/api/v1/servers?limit=200', { signal });
   return {
-    items: await loadServerRows(body, (id) =>
-      apiFetch<unknown>(`/api/v1/servers/${id}/state`, { signal }),
-    ),
+    items: await loadServerRows(body, (id) => getServerState(id, { signal })),
   };
 }
