@@ -15,14 +15,12 @@ import {
 import type { Dossier, Page, PlayerIp } from '@/lib/data/dto';
 import type { ActionView } from '@/lib/data/moderation';
 import { playerDossierPath, playerIpsPath, playerLabel } from '@/lib/data/players';
-import { isFeatureEnabled } from '@/lib/features';
 import { parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
 import { ActivityCard } from './ActivityCard';
 import { ChatCard } from './ChatCard';
-import { EvidenceSection } from './EvidenceSection';
 import { CoplayCard, NotesCard, RolesCard } from './MainCards';
 import { OnlineCard } from './OnlineCard';
 import { ProfileHeader } from './ProfileHeader';
@@ -36,25 +34,20 @@ const ANCHOR = {
   overview: 'overview',
   punishments: 'punishments',
   notes: 'notes',
-  evidence: 'evidence',
   chat: 'chat',
   online: 'online',
 } as const;
 
 /** Ряд «вкладок» профиля (§2.C); «Чат» — только с правом читать события, как и сам блок. */
-function profileSections(
-  canViewChat: boolean,
-  counts: { notes?: number; evidence?: number },
-): ProfileSection[] {
+function profileSections(canViewChat: boolean, counts: { notes?: number }): ProfileSection[] {
   return [
     { id: ANCHOR.overview, label: 'Обзор' },
     { id: ANCHOR.punishments, label: 'Наказания' },
     ...(canViewChat ? [{ id: ANCHOR.chat, label: 'Чат' }] : []),
     { id: ANCHOR.online, label: 'Онлайн' },
     { id: ANCHOR.notes, label: 'Заметки', count: counts.notes },
-    ...(isFeatureEnabled('playerEvidence')
-      ? [{ id: ANCHOR.evidence, label: 'Доказательства', count: counts.evidence }]
-      : []),
+    // No «Доказательства»: the old section called /players/{id}/media and /media/{id}/stream, which
+    // garnison-backend lacks (TeamLead: hidden until ported to /media?entity_type&entity_id).
   ];
 }
 
@@ -65,7 +58,7 @@ const ACTIONS_LIMIT = 50;
 
 /**
  * Player profile (`/all-players/<players.id>`): one `GET /players/{id}/dossier` feeds the header,
- * the in-game strip, roles and identification; the journal, chat, online, notes and evidence
+ * the in-game strip, roles and identification; the journal, chat, online and notes
  * cards load their own routes. A wide main column and a narrow sticky side column.
  */
 export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -80,7 +73,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const ips = useApiResource<PlayerIp[]>(id !== null && canViewIps ? playerIpsPath(id) : null);
   const servers = useCachedResource<ServerListResponse>(id === null ? null : '/api/v1/servers');
   const [notesTotal, setNotesTotal] = useState<number | undefined>(undefined);
-  const [evidenceCount, setEvidenceCount] = useState<number | undefined>(undefined);
   const actions = useApiResource<Page<ActionView>>(
     id === null ? null : `/api/v1/players/${id}/moderation-actions?limit=${ACTIONS_LIMIT}`,
   );
@@ -191,7 +183,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
       <ProfileSectionNav
         sections={profileSections(hasPermission(me, 'events:view'), {
           notes: notesTotal,
-          evidence: evidenceCount,
         })}
       />
       <div id={ANCHOR.overview} className={`${s.mn} ${PROFILE_ANCHOR}`}>
@@ -221,11 +212,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           <div id={ANCHOR.notes} className={PROFILE_ANCHOR}>
             <NotesCard playerId={playerId} onTotal={setNotesTotal} />
           </div>
-          {isFeatureEnabled('playerEvidence') ? (
-            <div id={ANCHOR.evidence} className={PROFILE_ANCHOR}>
-              <EvidenceSection playerId={playerId} onCount={setEvidenceCount} />
-            </div>
-          ) : null}
         </div>
         <div className={`${s.center} ${s.side}`}>
           <div className={s.idSlot}>

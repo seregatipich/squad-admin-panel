@@ -16,7 +16,9 @@ const CHANNEL_LABELS = new Map([
  * backend filters by period only: there is no channel or text filter.
  */
 export function playerChatHistoryPath(playerId: string, fromIso: string, limit: number): string {
-  const params = new URLSearchParams({ from: fromIso, limit: String(limit) });
+  const params = new URLSearchParams();
+  params.set('from', fromIso);
+  params.set('limit', String(limit));
   return `/api/v1/players/${encodeURIComponent(playerId)}/chat?${params.toString()}`;
 }
 

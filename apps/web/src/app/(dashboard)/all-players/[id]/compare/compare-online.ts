@@ -44,7 +44,10 @@ export interface CompareOnlineResponse {
 
 /** `GET /players/compare-online?players=a,b&from&to` (2–10 players, at most 31 days). */
 export function compareOnlinePath(a: PlayerId, b: PlayerId, from: string, to: string): string {
-  const params = new URLSearchParams({ players: `${a},${b}`, from, to });
+  const params = new URLSearchParams();
+  params.set('players', `${a},${b}`);
+  params.set('from', from);
+  params.set('to', to);
   return `/api/v1/players/compare-online?${params.toString()}`;
 }
 
