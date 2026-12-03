@@ -22,14 +22,19 @@ describe('root pnpm-lock.yaml security-patched transitive versions', () => {
     }
   });
 
-  it('resolves @babel/core to a single version >= 7.29.6 (GHSA-4x5r-pxfx-6jf8, #245)', () => {
+  it('resolves every @babel/core to a patched version (7.x >= 7.29.6, or 8.x) (GHSA-4x5r-pxfx-6jf8, #245)', () => {
+    // Stryker's instrumenter pulls the 8.x line next to the 7.x one, so more than one major is fine;
+    // what must never be locked is a 7.x release below the patched floor.
     const versions = [
       ...new Set([...LOCKFILE.matchAll(/'@babel\/core@([\d.]+)'/g)].map((m) => m[1])),
     ];
-    expect(versions).toHaveLength(1);
-    const [major = Number.NaN, minor = Number.NaN, patch = Number.NaN] = defined(versions[0])
-      .split('.')
-      .map(Number);
-    expect(major > 7 || (major === 7 && (minor > 29 || (minor === 29 && patch >= 6)))).toBe(true);
+    expect(versions.length).toBeGreaterThan(0);
+    for (const version of versions) {
+      const [major = Number.NaN, minor = Number.NaN, patch = Number.NaN] = defined(version)
+        .split('.')
+        .map(Number);
+      const patched = major > 7 || (major === 7 && (minor > 29 || (minor === 29 && patch >= 6)));
+      expect(patched, `@babel/core@${version} is below the patched floor`).toBe(true);
+    }
   });
 });

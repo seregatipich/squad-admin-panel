@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, describe, it } from 'node:test';
 // @ts-expect-error -- plain ESM script with no declaration file; tsx runs it as is.
-import { expandReferences, missingSecrets, resolveDevEnvironment } from './dev-app.mjs';
+import { expandReferences, missingSettings, resolveDevEnvironment } from './dev-app.mjs';
 
 const REPOSITORY_ROOT = path.resolve(path.dirname(process.argv[1] ?? process.cwd()), '..');
 const roots: string[] = [];
@@ -24,15 +24,7 @@ function rootWith(files: Record<string, string>): string {
   return root;
 }
 
-const COMPOSE_ENV = [
-  'POSTGRES_PASSWORD=pgsecret',
-  'REDIS_PASSWORD=redissecret',
-  'APP_ENCRYPTION_KEY=encryptionkeyencryptionkey1234567890',
-  'SESSION_SECRET=sessionsecretsessionsecret1234567890',
-  'PANEL_PUBLIC_URL=https://panel.example',
-  'DATABASE_URL=postgres://admin:${POSTGRES_PASSWORD}@postgres:5432/admin',
-  '',
-].join('\n');
+const BACKEND_ENV = 'API_URL=https://garnison.example\n';
 
 describe('expandReferences', () => {
   it('replaces references, applies :- fallbacks and resolves chains', () => {
@@ -57,132 +49,64 @@ describe('expandReferences', () => {
 });
 
 describe('resolveDevEnvironment', () => {
-  it('runs the api on 3001 and the web dev server on 3000, wired to each other', () => {
-    const result = resolveDevEnvironment({ rootDir: rootWith({ '.env': COMPOSE_ENV }), shell: {} });
+  it('runs the web dev server on 3000 with its public origin following the port', () => {
+    const result = resolveDevEnvironment({ rootDir: rootWith({ '.env': BACKEND_ENV }), shell: {} });
 
     assert.deepEqual(result.files, ['.env']);
-    assert.equal(result.apiPort, '3001');
     assert.equal(result.webPort, '3000');
-    assert.equal(result.overrides.API_PORT, '3001');
-    assert.equal(result.overrides.API_URL, 'http://localhost:3001');
-    assert.equal(result.overrides.PANEL_PUBLIC_URL, 'http://localhost:3000');
-  });
-
-  it('replaces the compose-internal URLs of .env with host-reachable ones', () => {
-    const result = resolveDevEnvironment({ rootDir: rootWith({ '.env': COMPOSE_ENV }), shell: {} });
-
-    assert.equal(result.overrides.DATABASE_URL, 'postgres://admin:pgsecret@127.0.0.1:5432/admin');
-    assert.equal(result.overrides.REDIS_URL, 'redis://:redissecret@127.0.0.1:6379');
-    assert.equal(result.overrides.APP_ENCRYPTION_KEY, 'encryptionkeyencryptionkey1234567890');
-  });
-
-  it('follows the published host ports of a second stack', () => {
-    const env = `${COMPOSE_ENV}POSTGRES_HOST_PORT=15432\nREDIS_HOST_PORT=16379\n`;
-    const result = resolveDevEnvironment({ rootDir: rootWith({ '.env': env }), shell: {} });
-
-    assert.equal(result.overrides.DATABASE_URL, 'postgres://admin:pgsecret@127.0.0.1:15432/admin');
-    assert.equal(result.overrides.REDIS_URL, 'redis://:redissecret@127.0.0.1:16379');
+    assert.equal(result.overrides.API_URL, 'https://garnison.example');
+    assert.equal(result.overrides.APP_ORIGIN, 'http://localhost:3000');
   });
 
   it('lets .env.local override .env, with references expanded against both', () => {
     const local = [
       'WEB_PORT=4000',
-      'API_PORT=4001',
-      'DATABASE_URL=postgres://dev:${POSTGRES_PASSWORD}@db.internal:6432/devdb',
+      'API_URL=${API_HOST}/api',
+      'API_HOST=http://127.0.0.1:8080',
       '',
     ].join('\n');
     const result = resolveDevEnvironment({
-      rootDir: rootWith({ '.env': COMPOSE_ENV, '.env.local': local }),
+      rootDir: rootWith({ '.env': BACKEND_ENV, '.env.local': local }),
       shell: {},
     });
 
     assert.deepEqual(result.files, ['.env', '.env.local']);
     assert.equal(result.webPort, '4000');
-    assert.equal(result.apiPort, '4001');
-    assert.equal(result.overrides.API_URL, 'http://localhost:4001');
-    assert.equal(result.overrides.PANEL_PUBLIC_URL, 'http://localhost:4000');
-    assert.equal(result.overrides.DATABASE_URL, 'postgres://dev:pgsecret@db.internal:6432/devdb');
+    assert.equal(result.overrides.APP_ORIGIN, 'http://localhost:4000');
+    assert.equal(result.overrides.API_URL, 'http://127.0.0.1:8080/api');
   });
 
   it('lets variables already set in the shell win over both files', () => {
     const result = resolveDevEnvironment({
-      rootDir: rootWith({ '.env': COMPOSE_ENV, '.env.local': 'API_PORT=4001\n' }),
-      shell: {
-        API_PORT: '5001',
-        DATABASE_URL: 'postgres://admin:isolated@127.0.0.1:5432/test_slug',
-        POSTGRES_PASSWORD: '',
-      },
+      rootDir: rootWith({ '.env': BACKEND_ENV, '.env.local': 'WEB_PORT=4000\n' }),
+      shell: { WEB_PORT: '5000', API_URL: 'http://localhost:9999' },
     });
 
-    assert.equal(result.apiPort, '5001');
-    assert.equal(result.overrides.API_URL, 'http://localhost:5001');
-    assert.equal(
-      result.overrides.DATABASE_URL,
-      'postgres://admin:isolated@127.0.0.1:5432/test_slug',
-    );
-    assert.equal(result.overrides.POSTGRES_PASSWORD, 'pgsecret');
+    assert.equal(result.webPort, '5000');
+    assert.equal(result.overrides.APP_ORIGIN, 'http://localhost:5000');
+    assert.equal(result.overrides.API_URL, 'http://localhost:9999');
   });
 
-  it('works without .env.local and reports no files when there is no .env either', () => {
+  it('works without any dotenv file', () => {
     const result = resolveDevEnvironment({ rootDir: rootWith({}), shell: {} });
 
     assert.deepEqual(result.files, []);
-    assert.equal(result.apiPort, '3001');
-  });
-
-  it('agrees with the local-development block documented in .env.example', () => {
-    const documented: Record<string, string> = {};
-    for (const line of readFileSync(path.join(REPOSITORY_ROOT, '.env.example'), 'utf8').split(
-      '\n',
-    )) {
-      const match = /^# (DATABASE_URL|REDIS_URL|API_PORT|WEB_PORT)=(.*)$/.exec(line);
-      if (match?.[1] && match[2] !== undefined) documented[match[1]] = match[2];
-    }
-    const result = resolveDevEnvironment({ rootDir: rootWith({ '.env': COMPOSE_ENV }), shell: {} });
-
-    assert.deepEqual(Object.keys(documented).sort(), [
-      'API_PORT',
-      'DATABASE_URL',
-      'REDIS_URL',
-      'WEB_PORT',
-    ]);
-    assert.deepEqual(
-      expandReferences(documented, {
-        POSTGRES_PASSWORD: 'pgsecret',
-        REDIS_PASSWORD: 'redissecret',
-      }),
-      {
-        API_PORT: result.overrides.API_PORT,
-        WEB_PORT: result.overrides.WEB_PORT,
-        DATABASE_URL: result.overrides.DATABASE_URL,
-        REDIS_URL: result.overrides.REDIS_URL,
-      },
-    );
+    assert.equal(result.webPort, '3000');
   });
 });
 
-describe('missingSecrets', () => {
-  it('is empty once the secrets and passwords are filled in', () => {
+describe('missingSettings', () => {
+  it('is empty once API_URL is set', () => {
     const { overrides } = resolveDevEnvironment({
-      rootDir: rootWith({ '.env': COMPOSE_ENV }),
+      rootDir: rootWith({ '.env': BACKEND_ENV }),
       shell: {},
     });
-    assert.deepEqual(missingSecrets(overrides), []);
+    assert.deepEqual(missingSettings(overrides), []);
   });
 
-  it('names what a fresh copy of .env.example still lacks', () => {
-    const { overrides } = resolveDevEnvironment({
-      rootDir: rootWith({
-        '.env': readFileSync(path.join(REPOSITORY_ROOT, '.env.example'), 'utf8'),
-      }),
-      shell: {},
-    });
-    assert.deepEqual(missingSecrets(overrides), [
-      'APP_ENCRYPTION_KEY',
-      'SESSION_SECRET',
-      'POSTGRES_PASSWORD',
-      'REDIS_PASSWORD',
-    ]);
+  it('names API_URL when nothing sets it', () => {
+    const { overrides } = resolveDevEnvironment({ rootDir: rootWith({}), shell: {} });
+    assert.deepEqual(missingSettings(overrides), ['API_URL']);
   });
 });
 
@@ -201,39 +125,23 @@ describe('dev:app command line', () => {
     });
   }
 
-  it('prints the resolved settings with the passwords masked and starts nothing', () => {
-    const result = runPrint({ '.env': COMPOSE_ENV });
+  it('prints the resolved settings and starts nothing', () => {
+    const result = runPrint({ '.env': BACKEND_ENV });
 
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), {
       files: ['.env'],
-      api: 'http://127.0.0.1:3001',
       web: 'http://localhost:3000',
-      API_URL: 'http://localhost:3001',
-      PANEL_PUBLIC_URL: 'http://localhost:3000',
-      DATABASE_URL: 'postgres://admin:***@127.0.0.1:5432/admin',
-      REDIS_URL: 'redis://:***@127.0.0.1:6379',
+      API_URL: 'https://garnison.example',
+      APP_ORIGIN: 'http://localhost:3000',
     });
-    assert.doesNotMatch(result.stdout, /pgsecret|redissecret/);
   });
 
-  it('fails with the next step when .env is missing', () => {
+  it('fails naming API_URL when no file or shell variable sets it', () => {
     const result = runPrint({});
 
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /cp \.env\.example \.env/);
-  });
-
-  it('fails naming the blank secrets', () => {
-    const result = runPrint({
-      '.env': COMPOSE_ENV.replace(
-        'SESSION_SECRET=sessionsecretsessionsecret1234567890',
-        'SESSION_SECRET=',
-      ),
-    });
-
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /fill in SESSION_SECRET in \.env/);
+    assert.match(result.stderr, /set API_URL in \.env or \.env\.local/);
   });
 });
 
@@ -251,14 +159,9 @@ describe('dev:app wiring', () => {
     assert.equal(scripts['dev:all'], 'turbo run dev --parallel');
   });
 
-  it('resolves workspace packages to source in the api watcher', () => {
-    assert.match(readJson('apps/api/package.json').scripts.dev ?? '', /--conditions=development/);
-  });
-
-  it('lets PORT move the web dev server and keeps 3000 as the default', () => {
-    assert.match(
-      readJson('apps/web/package.json').scripts.dev ?? '',
-      /next dev --webpack --port \$\{PORT:-3000\}/,
-    );
+  it('lets PORT move the web dev server: next dev reads PORT itself and no script hard-codes one', () => {
+    const dev = readJson('apps/web/package.json').scripts.dev ?? '';
+    assert.match(dev, /next dev --webpack/);
+    assert.doesNotMatch(dev, /--port/);
   });
 });

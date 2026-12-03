@@ -2,13 +2,13 @@
 
 | Name | Required | Default | Environment | Description | Sensitive |
 |---|---:|---|---|---|---|
-| `API_URL` | no | `http://api:3000` | server | Base URL of the API for server-side fetches and the dev rewrites below. | no |
+| `API_URL` | yes | none (compose requires it) | server | Base URL of garnison-backend: server-side fetches in `src/lib/api.ts` and the `/api/*` and `/health` rewrites below. | no |
 | `NODE_ENV` | no | `production` (in image) | server | Production mode of the standalone server; also switches the CSP (below). | no |
 
 - **Tailwind 4:** `@tailwindcss/postcss` via [`postcss.config.mjs`](../../../apps/web/postcss.config.mjs); no `tailwind.config`, tokens are the `@theme` block in [`globals.css`](../../../apps/web/src/styles/globals.css).
-- **Port:** `node server.js` (Next `output: 'standalone'`, `HOSTNAME=0.0.0.0`, port 3000). Caddy proxies `/` (except `/api/*` and WebSocket upgrade routes) to it over the compose network.
-- **API rewrites:** `rewrites()` in [`next.config.mjs`](../../../apps/web/next.config.mjs) forwards `/api/*` and `/health` to `API_URL` for `pnpm dev:app`, where the browser reaches only the web server. In compose, Caddy routes those paths straight to the api, so the rewrites carry no production traffic (Caddy passes `Host` through unchanged and overwrites any client `X-Forwarded-Host` with it, so the api's `request.host` equals `Host` there; behind the rewrite it is the browser's host, taken from `X-Forwarded-Host` because the peer passes `TRUST_PROXY`). `next build` freezes the `API_URL` it saw into `routes-manifest.json`; changing `API_URL` at container start affects only server-side fetches in `src/lib/api.ts`, not these rules.
-- **Live bus:** the browser socket URL is derived from `window.location`; no env var, Caddy already forwards the upgrade.
+- **Port:** `node server.js` (Next `output: 'standalone'`, `HOSTNAME=0.0.0.0`, port 3000). Caddy proxies every path, WebSocket upgrades included, to it over the compose network.
+- **API rewrites:** `rewrites()` in [`next.config.mjs`](../../../apps/web/next.config.mjs) forwards `/api/*` and `/health` (to `${API_URL}/api/v1/health`) to `API_URL`. They carry all browser traffic to the backend, in `pnpm dev:app` and behind Caddy alike, since the panel has no api container of its own. `next build` freezes the `API_URL` it saw into `routes-manifest.json`; changing `API_URL` at container start affects only the server-side fetches in `src/lib/api.ts`, not these rules, so a stand build must see the right `API_URL`.
+- **Live bus:** the browser socket URL is derived from `window.location`; no env var. Caddy forwards the upgrade to web, whose rewrite hands it to the backend.
 
 ## Security headers and CSP
 

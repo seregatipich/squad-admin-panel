@@ -25,7 +25,7 @@ The loop is: branch, implement with tests, merge into `dev`. Pushing `dev` and p
    git switch dev && git pull origin dev
    git merge --no-ff feature/<slug>
    ```
-   Do not run `pnpm test:cov`, a full `typecheck` or `biome check .` by hand first: the pre-push checklist covers what changed and `ci` covers the rest. For changes under `apps/bridge`: `go vet ./... && go test -race -count=1 ./...` (Linux only).
+   Do not run `pnpm test:cov`, a full `typecheck` or `biome check .` by hand first: the pre-push checklist covers what changed and `ci` covers the rest. 
 4. Delete the merged work branch.
 
 **Commits: few, whole, checked before they exist.** One commit per logical change, made after the affected tests, `typecheck` and Biome pass locally; a follow-up correction to an unpushed commit is `git commit --amend` (or `git reset --soft <base>` and one new commit), never a `fixup!`/`wip` commit. Progress and bookkeeping files ride with the code they describe: at most one state-only commit per push, and never a push of state alone. The `commit-hygiene` pre-push check enforces this ([agent-harness.md](../docs/development/agent-harness.md)).
@@ -34,10 +34,8 @@ The loop is: branch, implement with tests, merge into `dev`. Pushing `dev` and p
 
 - **Every change must be covered by tests.** Code without tests is not done and must not be merged into `dev`.
 - **Bug fixes must include a regression test** that reproduces the bug — failing before the fix, passing after it.
-- **New modules and features must include integration tests** that exercise the module wired into the system end-to-end (API route → service → database, worker → queue, etc.), not only unit tests.
+- **New pages and features must include tests that exercise them wired into the app**: a rendered page test with a stubbed `fetch`, and a mocked Playwright spec for a browser flow, not only unit tests of the helpers.
 - Never skip, disable, `.skip`, or weaken existing tests to get CI green. Fix the code or fix the test's legitimate expectation.
-- **Migrations must stay compatible with the previous release** so a rollback can run against the new schema. Every `dev` push applies new migrations to the stand database automatically (see "Dev stand and promotion"), so this holds from the first push, not from a release.
-- **Local test setup.** The Postgres password is not `admin` (it is `POSTGRES_PASSWORD` in `.env`, host `127.0.0.1`), and DB-backed tests read two env vars. Run `eval "$(bash scripts/new-test-db.sh <slug>)"` before any DB-backed test; API tests that mutate `players`/`roles`/`panel_meta` must scope by `steamId64`. Full facts, including the route-registration rule: [local-test-setup.md](../docs/development/local-test-setup.md).
 
 ## Definition of done
 
@@ -51,8 +49,8 @@ A task — issue, fix, feature, or module — counts as **done** only when ALL o
 2. **Requirements** — re-read the original task/issue and walk it point by point; nothing silently narrowed, reinterpreted, or dropped. If scope changed, say so instead of claiming done.
 3. **Tests prove the change** — a fix's regression test fails without the fix (revert, watch it fail, restore); a feature's integration tests exercise the real wiring, not mocks of it.
 4. **Diff self-review** — read `git diff origin/dev...HEAD` end to end before merging: no debug leftovers, unrelated or generated files, scope creep, or secrets.
-5. **Runtime behavior — only when the change is observable at runtime** (route, worker, page, migration, script): exercise it for real and capture the output. Refactors, test-only, docs-only and CI/config-only changes skip this; say so in the report.
-6. **Docs & config** — README/runbooks/`.env.example`/migration notes updated wherever behavior, setup, or operations changed.
+5. **Runtime behavior — only when the change is observable at runtime** (page, route handler, script, deploy): exercise it for real and capture the output. Refactors, test-only, docs-only and CI/config-only changes skip this; say so in the report.
+6. **Docs & config** — README/runbooks/`.env.example` updated wherever behavior, setup, or operations changed.
 7. **Evidence** — every claim is backed by command output (test counts, run IDs, responses); "should work" is not done.
 
 If any check cannot be satisfied, the task stays in progress and the blocker must be reported — never report around it.
@@ -61,7 +59,7 @@ If any check cannot be satisfied, the task stays in progress and the blocker mus
 
 When an orchestrator integrates many parallel work branches serially, a task agent's terminal state is a *pushed feature branch*, not a dev merge: done = implemented + tested + committed + pushed, verified with `bash scripts/verify-done.sh --feature` (the default mode does not apply). The judgment checks above still apply in full, the agent posts a `Feature-branch handoff evidence — not yet 100% complete` issue comment, and the orchestrator later merges, promotes, and posts the final completion evidence; a handoff comment never substitutes for it. Required comment contents: [completion-evidence.md](../docs/development/completion-evidence.md).
 
-Task agents of a wave share the stand host with CI. Each agent works only in its own worktree, never in the shared checkout. Benchmarks, load or stress loops and full suites wait while `gh run list --status in_progress` shows a run, and any measurement records the load average next to it. Heavy local runs (`tsc`, `vitest`, `biome`, builds) go through `bash scripts/heavy-slot.sh <command>`, which lets at most two of them run on the host at once, whichever session starts them ([local-test-setup.md](../docs/development/local-test-setup.md#heavy-runs)).
+Task agents of a wave share the stand host with CI. Each agent works only in its own worktree, never in the shared checkout. Benchmarks, load or stress loops and full suites wait while `gh run list --status in_progress` shows a run, and any measurement records the load average next to it. Heavy local runs (`tsc`, `vitest`, `biome`, builds) go through `bash scripts/heavy-slot.sh <command>`, which lets at most two of them run on the host at once, whichever session starts them.
 
 ## CI gate
 
@@ -70,12 +68,12 @@ Task agents of a wave share the stand host with CI. Each agent works only in its
 - Every job runs on the self-hosted runners on the stand host (`runs-on: [self-hosted, squad-ci]`, the deploy on `[self-hosted, squad-deploy]`; installed by `infrastructure/operations/install-ci-runner.sh`), never on GitHub-hosted VMs: they cost money and lose every cache between runs.
 - Workflows run only on trusted pushes and explicit dispatches — never `pull_request`: a runner on the stand host must never execute code from outside the repository.
 - Every `uses:` line under `.github/workflows/` must be pinned to a 40-hex commit SHA; `actionlint` and `zizmor` enforce this and the rest of the workflow hygiene in the `checks` job.
-- `test:cov` and `lint:types` are Turbo tasks: every package with a `test` / `lint:types` script is picked up with nothing to register, and CI replays a package whose inputs did not change from the persistent Turbo cache. The Go bridge runs in the `checks` job.
+- `test:cov` and `lint:types` are Turbo tasks: every package with a `test` / `lint:types` script is picked up with nothing to register, and CI replays a package whose inputs did not change from the persistent Turbo cache. 
 
 ## Dev stand and promotion
 
 - Every push to `dev` deploys the development stand (nothing is tested on that path); promotion, which the owner requests, is by **fast-forwarding `master`** only (`git push origin origin/dev:master`) — never merge commits, cherry-picks, or direct commits onto `master`.
-- Roll back or redeploy with `gh workflow run deploy.yml --ref dev -f sha=<sha>`. That never undoes migrations, so every migration must stay compatible with the release before it.
+- Roll back or redeploy with `gh workflow run deploy.yml --ref dev -f sha=<sha>`.
 
 Full procedure: [deployment.md](../docs/operations/deployment.md#dev-stand); CI pipeline and runners: [ci.md](../docs/development/ci.md).
 
@@ -95,7 +93,7 @@ Every issue carries the decided fix, not just the symptom: the root cause found 
 
 - Never commit secrets; keep sensitive configuration in environment variables and document required vars in `.env.example`.
 - Keep the repository root to the files a tool only finds there; the list, and where every other config goes (`.config/`, `.claude/`), is in [conventions.md](../docs/development/conventions.md#config-files). The only `.md` files at the root are `README.md` and the `AGENTS.md` pointer to this file. Planning notes, roadmaps, handoffs, and other artifacts go in `docs/`.
-- Update README/runbooks/migration notes when behavior, setup, or operations change.
+- Update README/runbooks when behavior, setup, or operations change.
 - Write documentation in English; only quoted product UI strings (the web UI is Russian-only) and literals emitted by the code stay Russian.
 
 ## Commands
@@ -104,28 +102,26 @@ Node >=26 (`node -v` shows v26: Claude Code shells already have `~/.local/node26
 
 ```bash
 pnpm --filter <pkg> exec vitest run <path>        # one test file; prefer it over `pnpm turbo run test`, which builds every package
-pnpm turbo run test:unit                          # only the suites that need no Postgres/Redis
-pnpm test:scripts                                 # every scripts/*.test.ts; needs DB + Redis URLs
-bash scripts/test-repo-contracts.sh               # git-harness shell suites (branch guard, commit hygiene, verify-done, pre-push, migration lint); needs gitleaks
-pnpm db:generate <slug> [--custom]                # every migration comes from here (see docs/operations/migrations.md)
+pnpm turbo run test                               # every package suite; none needs a database or service
+pnpm test:scripts                                 # every scripts/*.test.ts (deploy, compose, workflow, harness); needs a Linux shell, on Windows use WSL
+bash scripts/test-repo-contracts.sh               # git-harness shell suites (branch guard, commit hygiene, verify-done, pre-push); needs gitleaks and jq
+pnpm --filter @squad/web test:e2e:mocked            # browser specs against a stub API (needs `playwright install chromium` once)
 ```
 
 ## Architecture invariants
 
-A control plane for Squad servers on one Linux host, one Docker Compose stack. Read [map.md](../docs/architecture/map.md) and [data-flow.md](../docs/architecture/data-flow.md) for the structure; these are the rules a change breaks without noticing:
+The web frontend of the Squad admin panel, deployed as `web` + `caddy` from one Docker Compose stack. **It has no backend of its own**: all data and actions go through [garnison-backend](https://github.com/deadline-squad/garnison-backend) at `API_URL`. Never add a database, queue, worker, host bridge or API route here; that code lives in the backend repository. Read [map.md](../docs/architecture/map.md) for the structure; these are the rules a change breaks without noticing:
 
-- `apps/bridge` (Go, root) is the only privileged component; its RPC allowlist stays in lockstep across `packages/shared-config/src/bridge-methods.ts`, `packages/bridge-client/src/client.ts` and `apps/bridge/internal/handlers/handlers.go`, arguments are allowlisted in `apps/bridge/internal/validate/`, and bridge clients run as `user: "<uid>:${PANEL_GID}"` (never `group_add`: it breaks the `SO_PEERCRED` check).
-- API: plugin registration order in `src/server.ts` is hook order; a new route file is registered in `src/routes/index.ts`; every route carries `config.permissions` and every mutating route `config.audit` (`audit-coverage.test.ts`).
-- Workers never import each other (`test/worker-boundaries.test.ts`); stream consumers dedupe through `dedup:<group>:<event_id>` and `XACK` only after the side effect commits.
-- `audit_log` and `config_versions` are append-only (DB triggers); migrations are forward-only and compatible with the previous release.
+- The backend contract is pinned from this side: a route or query key the web calls that garnison-backend lacks fails `apps/web/src/lib/api-contract.test.ts`, and the live-bus frames are pinned by `apps/web/test/live-bus-parity.test.ts`. `packages/shared-types` and `packages/shared-config` mirror backend rules; the backend is the authority.
+- The stack is exactly `web` and `caddy` (`scripts/infra.test.ts`); the workspace holds `apps/web` and frontend packages only (`scripts/toolchain.test.ts`); CI starts no service containers. The stand needs `API_URL` in `.env.stand`, and `next build` freezes it into the rewrites.
 - Web: no raw `fetch(` outside tests (`src/raw-fetch-ratchet.test.ts`); every user-visible string is Russian.
 
 ## Where to find more
 
 - [docs/README.md](../docs/README.md) — table of contents for all docs (architecture, components, operations, development).
-- [local-test-setup.md](../docs/development/local-test-setup.md), [testing.md](../docs/development/testing.md), [local-development.md](../docs/development/local-development.md) — databases, test tiers, running the stack.
+- [testing.md](../docs/development/testing.md), [local-development.md](../docs/development/local-development.md) — test tiers, running the app.
 - [ci.md](../docs/development/ci.md), [deployment.md](../docs/operations/deployment.md#dev-stand), [agent-harness.md](../docs/development/agent-harness.md) — CI pipeline, runners and pre-check; stand deploy and rollback; branch-model enforcement.
 - [completion-evidence.md](../docs/development/completion-evidence.md) — issue evidence comments and the parallel-wave handoff.
 - [issue-writing.md](../docs/development/issue-writing.md) — the issue lifecycle: the four-point analysis, required sections and layout, the executor brief, updating, working on, closing, reverts and reopening.
-- [conventions.md](../docs/development/conventions.md) (bridge-RPC checklist, commit style `<type>(<scope>): <subject>`) and [code-style.md](../docs/development/code-style.md).
+- [conventions.md](../docs/development/conventions.md) (monorepo layout, commit style `<type>(<scope>): <subject>`) and [code-style.md](../docs/development/code-style.md).
 - [solve-issues-parallel.md](../docs/development/solve-issues-parallel.md) — fanning the issue backlog out to Managed Agents.

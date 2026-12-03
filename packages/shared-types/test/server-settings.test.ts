@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   a2sStatus,
@@ -75,24 +72,6 @@ describe('serverSettingsUpdate launch/resource knobs (#53)', () => {
         io_weight: null,
       }).success,
     ).toBe(true);
-  });
-});
-
-describe('resource limit bounds against the bridge (#157)', () => {
-  it('match the bounds validate/server.go enforces', () => {
-    const goSource = readFileSync(
-      path.resolve(
-        path.dirname(fileURLToPath(import.meta.url)),
-        '../../../apps/bridge/internal/validate/server.go',
-      ),
-      'utf8',
-    );
-    const goInt = (name: string) =>
-      Number(new RegExp(`\\b${name}\\s*=\\s*(\\d+)`).exec(goSource)?.[1]);
-    expect(goInt('MinServerMemoryMB')).toBe(SERVER_MEMORY_MB_MIN);
-    expect(goInt('MaxServerMemoryMB')).toBe(SERVER_MEMORY_MB_MAX);
-    expect(goInt('MinServerPids')).toBe(SERVER_PIDS_LIMIT_MIN);
-    expect(goInt('MaxServerPids')).toBe(SERVER_PIDS_LIMIT_MAX);
   });
 });
 

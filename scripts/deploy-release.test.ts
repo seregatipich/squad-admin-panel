@@ -89,7 +89,7 @@ function setup() {
 }
 
 const id = (character: string) => `sha256:${character.repeat(64)}`;
-const ALL_IDS = `api=${id('a')} web=${id('b')} workers=${id('c')} caddy=${id('d')}`;
+const ALL_IDS = `web=${id('b')} caddy=${id('d')}`;
 
 function release(env: {
   sha?: string;
@@ -151,16 +151,14 @@ describe('deploy-release.sh', () => {
     assert.equal(
       run.standEnv,
       [
-        `API_IMAGE=squad-panel/api:img-${'a'.repeat(20)}`,
         `APP_DIR=${run.app}`,
         `CADDY_IMAGE=squad-panel/caddy:img-${'d'.repeat(20)}`,
         `RELEASE_SHA=${run.sha}`,
         `WEB_IMAGE=squad-panel/web:img-${'b'.repeat(20)}`,
-        `WORKERS_IMAGE=squad-panel/workers:img-${'c'.repeat(20)}`,
         '',
       ].join('\n'),
     );
-    assert.ok(run.docker.includes(`tag ${id('a')} squad-panel/api:img-${'a'.repeat(20)}`));
+    assert.ok(run.docker.includes(`tag ${id('b')} squad-panel/web:img-${'b'.repeat(20)}`));
     assert.ok(run.docker.includes(`image rm squad-panel/caddy:${run.sha}`));
   });
 
@@ -199,9 +197,9 @@ describe('deploy-release.sh', () => {
   });
 
   it('stops before the stand when an image was not built', () => {
-    const run = release({ ids: `api=${id('a')} web=${id('b')} caddy=${id('d')}` });
+    const run = release({ ids: `web=${id('b')}` });
     assert.notEqual(run.status, 0);
-    assert.match(run.output, /squad-panel\/workers:[0-9a-f]{40} is not on this host/u);
+    assert.match(run.output, /squad-panel\/caddy:[0-9a-f]{40} is not on this host/u);
     assert.equal(run.standEnv, '');
   });
 

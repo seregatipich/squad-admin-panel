@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-repo-contracts.sh — run the shell suites of the repository harness in one
 # go: the branch guard, the commit hygiene check, the issue-skill hook, the completion verifier, the
-# pre-push checklist with real gitleaks, and the migration lint. Every other
+# pre-push checklist with real gitleaks. Every other
 # script contract is a TypeScript suite of `pnpm test:scripts`. The `checks`
 # job in .github/workflows/ci.yml calls this; locally:
 # `bash scripts/test-repo-contracts.sh`.
@@ -23,7 +23,6 @@ SUITES=(
   test-issue-skill-hook
   test-verify-done
   test-pre-push-checklist
-  test-migration-lint
 )
 
 failed=()

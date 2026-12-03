@@ -8,11 +8,8 @@
 # the push needs ssh keepalives, #298). Any failed item blocks the push;
 # bypass in a genuine emergency with `git push --no-verify`.
 #
-# Nothing that applies to the diff is skipped silently: a step that needs a
-# database fails the push when none can be provisioned, instead of passing with
-# a warning (a "passed" push that ran only biome and gitleaks let a build change
-# reach the stand untested on 2026-10-27). Only steps that do not apply to the
-# diff (no package changed, no scripts changed) are reported as skipped.
+# Nothing that applies to the diff is skipped silently: only steps that do not
+# apply to the diff (no package changed, no scripts changed) are reported as skipped.
 #
 # Wired in via lefthook (`pre-push` → command `checklist`), which starts it on
 # every push; the script itself returns at once for a push that does not update
@@ -33,17 +30,10 @@
 #   4. typecheck and type-aware lint (`lint:types`) of the packages changed since
 #      origin/dev and their dependents, and `pnpm typecheck:scripts` when a
 #      scripts/**/*.ts file or scripts/tsconfig.json changed.
-#   5. tests of the changed packages only, not their dependents. Suites whose
-#      tests read DATABASE_URL or REDIS_URL need a database: DATABASE_URL, or one
-#      provisioned for this worktree (the stack's own via scripts/new-test-db.sh
-#      when `.env` exists, else a memory-capped throwaway Postgres and Redis
-#      container pair). When none can be provisioned the push fails. In apps/api,
-#      the test files the diff touches run against the database, and a change
-#      anywhere in apps/api also runs the service-free half of the suite in full
-#      (`pnpm --filter @squad/api test:unit`).
-#   6. pnpm test:scripts when scripts/, infrastructure/ or .github/ changed (it needs the
-#      database and Redis too); for any other non-empty diff only the three suites
-#      that guard the whole tree (env-docs, images, toolchain), which need no database.
+#   5. tests of the changed packages only, not their dependents.
+#   6. pnpm test:scripts when scripts/, infrastructure/ or .github/ changed; for any other
+#      non-empty diff only the three suites
+#      that guard the whole tree (env-docs, images, toolchain).
 #
 # Only a push that updates `dev` is gated. A work-branch push deploys nothing
 # and the same diff is checked in full when it reaches dev; a master push is the
@@ -60,13 +50,10 @@
 #
 # FULL=1 runs the old full gate instead: full typecheck (packages and the
 # scripts program), `biome check .`, the production build, gitleaks,
-# test:scripts, test:cov and the mutation suite,
-# failing when no database is available. Use it before a promotion you want to
+# test:scripts, test:cov and the mutation suite. Use it before a promotion you want to
 # be confident about.
 #
-# Not run locally: the Go bridge (`apps/bridge` cannot build on macOS — run
-# `go vet ./... && go test -race ./...` there on Linux) and Docker image
-# builds.
+# Not run locally: Docker image builds.
 #
 # Turbo 2.9 already shares one cache between all worktrees of the clone (the
 # main checkout's .turbo/cache), so packages another worktree built or
@@ -166,128 +153,17 @@ scan_secrets() {
   fi
 }
 
-# Resolves a database for the DB-backed suites, at most once per run, and
-# succeeds when one is available. An exported DATABASE_URL wins; otherwise the
-# worktree's own database is provisioned through scripts/new-test-db.sh (Docker
-# stack) or, failing that, created on a native Postgres at 127.0.0.1:5432.
-db_resolved=0
-ensure_db() {
-  if [ "$db_resolved" = 0 ]; then
-    db_resolved=1
-    provision_db
-  fi
-  [ -n "${DATABASE_URL:-}" ]
-}
-
-# An exported DATABASE_URL whose server is down (the local stack stopped, say)
-# would leave every DB-backed suite retrying its connection for minutes; a
-# three-second TCP probe turns that into the same skip as having no database.
-db_reachable() {
-  node -e '
-    const url = new URL(process.argv[1]);
-    const socket = require("node:net").connect(Number(url.port) || 5432, url.hostname);
-    socket.setTimeout(3000, () => process.exit(1));
-    socket.on("connect", () => process.exit(0));
-    socket.on("error", () => process.exit(1));
-  ' "$1" >/dev/null 2>&1
-}
-
-# Without a `.env` (every agent worktree and the stand host's checkouts) there is
-# no stack to borrow a database from, so start a throwaway Postgres and Redis for
-# this worktree, capped in memory like docs/development/local-test-setup.md
-# prescribes (runner-maintenance stops them after 2 idle hours and caps any that
-# lack a limit). They are named after the worktree and reused between pushes; a
-# stopped one is started again, and since the data lives in tmpfs the migration
-# runs on every provisioning. scripts/throwaway-test-db.sh does the work.
-provision_container_db() {
-  local exports status=0
-  exports="$(bash "$(dirname "${BASH_SOURCE[0]}")/throwaway-test-db.sh" prepush)" || status=$?
-  case "$status" in
-    0) eval "$exports" ;;
-    3) fail_step "test-db migration" "pnpm --filter @squad/db migrate failed against the throwaway Postgres — run it by hand to see the error" ;;
-  esac
-  [ "$status" != 0 ] || export APP_ENCRYPTION_KEY="${APP_ENCRYPTION_KEY:-$(openssl rand -base64 32)}"
-}
-
-provision_db() {
-  if [ -n "${DATABASE_URL:-}" ]; then
-    if ! db_reachable "$DATABASE_URL"; then
-      warn "The exported DATABASE_URL does not answer — is the database running? Treating it as no database."
-      unset DATABASE_URL TEST_DATABASE_URL
-      return
-    fi
-    # The API harness reads TEST_DATABASE_URL; left unset it would not follow
-    # the exported database.
-    export TEST_DATABASE_URL="${TEST_DATABASE_URL:-$DATABASE_URL}"
-    return
-  fi
-  if [ ! -f .env ]; then
-    provision_container_db
-    return
-  fi
-
-  if docker ps >/dev/null 2>&1; then
-    # One database per worktree, kept between pushes: a push applies only the
-    # migrations that are new since the previous one, and parallel pushes from
-    # different worktrees never share a database.
-    local slug
-    slug="prepush_$(basename "$PWD" | cut -c1-40)"
-    echo "… provisioning this worktree's test DB via scripts/new-test-db.sh $slug"
-    eval "$(bash scripts/new-test-db.sh "$slug")" ||
-      warn "scripts/new-test-db.sh $slug failed — its error is printed above"
-  fi
-
-  # scripts/new-test-db.sh drives `docker exec`, so the block above only fires
-  # when the stack runs in Docker. A native Postgres on 127.0.0.1:5432 serves
-  # equally well, so fall back to it rather than skipping the suites.
-  if [ -z "${DATABASE_URL:-}" ] && command -v psql >/dev/null 2>&1; then
-    _pw="$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | head -n1 | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'\$//")"
-    if [ -n "$_pw" ] && PGPASSWORD="$_pw" psql -h 127.0.0.1 -U admin -d postgres -tAc 'SELECT 1' >/dev/null 2>&1; then
-      _db="test_prepush_$$"
-      echo "… provisioning an isolated test DB on the native Postgres ($_db)"
-      if PGPASSWORD="$_pw" psql -h 127.0.0.1 -U admin -d postgres -q -c "CREATE DATABASE \"$_db\"" >/dev/null 2>&1; then
-        export DATABASE_URL="postgres://admin:${_pw}@127.0.0.1:5432/${_db}"
-        export TEST_DATABASE_URL="$DATABASE_URL"
-        trap 'PGPASSWORD="$_pw" psql -h 127.0.0.1 -U admin -d postgres -q -c "DROP DATABASE IF EXISTS \"$_db\" WITH (FORCE)" >/dev/null 2>&1 || true' EXIT
-        if ! pnpm --filter @squad/db migrate >/dev/null 2>&1; then
-          # A swallowed migration failure used to leave the DB-backed suites
-          # running against an empty/partial schema and failing with
-          # confusing unrelated errors instead of a clear message here.
-          fail_step "native test-db migration" "pnpm --filter @squad/db migrate failed against ${_db} — run it by hand to see the error"
-          unset DATABASE_URL TEST_DATABASE_URL
-        fi
-      fi
-    fi
-  fi
-}
-
-no_db_hint() {
-  warn "No database for the DB-backed suites. Start the local stack (docker compose up -d postgres redis)"
-  warn "or export DATABASE_URL/TEST_DATABASE_URL (eval \"\$(bash scripts/new-test-db.sh <slug>)\"),"
-  warn "then push again. The push is blocked because these suites apply to this diff (bypass: --no-verify)."
-}
-
-# A package counts as DB-backed when its tests, test helpers or vitest config
-# read a database or Redis URL; such suites fail or skip without one.
-DB_ENV_PATTERN='(DATABASE|REDIS)_URL'
-is_db_backed() { # <package dir>
-  # A worker's contract test only imports apps/workers/test/_shared/contract, which is what reads
-  # the Redis and Postgres URLs, so the contract test itself never names them.
-  grep -rqsE "$DB_ENV_PATTERN|_shared/contract" "$1/test" "$1/tests" "$1"/vitest.config.* ||
-    grep -rqsE --include='*.test.*' "$DB_ENV_PATTERN" "$1/src"
-}
-
 run_changed() {
-  local base listing changed_files name dir file
-  local -a plain=() db_backed=() api_tests=() filters=()
-  local api_changed=0 scripts_changed=0 scripts_ts_changed=0 db_ready=0
+  local base listing changed_files file name
+  local -a filters=()
+  local scripts_changed=0 scripts_ts_changed=0
 
   if ! base="$(git merge-base origin/dev HEAD 2>/dev/null)"; then
     fail_step "changes since origin/dev" "no merge base with origin/dev; run: git fetch origin dev"
     return
   fi
 
-  if ! listing="$(pnpm -s turbo ls --filter="[$base]" --output=json 2>/dev/null |
+  if ! listing="$(pnpm turbo ls --filter="[$base]" --output=json 2>/dev/null |
     node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{for(const p of JSON.parse(s).packages.items)console.log(`${p.name}\t${p.path}`)})')"; then
     fail_step "changes since origin/dev" "turbo ls --filter=[$base] failed"
     return
@@ -302,22 +178,13 @@ run_changed() {
       pnpm turbo run typecheck --filter="...[$base]"
     run_step "lint:types (changed since origin/dev, with dependents)" \
       pnpm turbo run lint:types --filter="...[$base]"
-
-    while IFS=$'\t' read -r name dir; do
-      [ -n "$name" ] || continue
-      if [ "$name" = "@squad/api" ]; then
-        api_changed=1
-      elif is_db_backed "$dir"; then
-        db_backed+=("$name")
-      else
-        plain+=("$name")
-      fi
+    while IFS=$'\t' read -r name _; do
+      [ -n "$name" ] && filters+=("--filter=$name")
     done <<<"$listing"
   fi
 
   while IFS= read -r file; do
     case "$file" in
-      apps/api/*.test.ts | apps/api/*.test.tsx) api_tests+=("${file#apps/api/}") ;;
       scripts/* | infrastructure/* | .github/*) scripts_changed=1 ;;
     esac
     case "$file" in
@@ -325,62 +192,24 @@ run_changed() {
     esac
   done <<<"$changed_files"
 
-  # The scripts program is no workspace package, so the turbo typecheck above
-  # never covers it; it needs no database and resolves @squad/* to src.
+  # The scripts program is no workspace package, so the turbo typecheck above never covers it.
   if [ "$scripts_ts_changed" = 1 ]; then
     run_step "scripts typecheck" pnpm typecheck:scripts
   fi
 
-  if [ ${#db_backed[@]} -gt 0 ] || [ "$api_changed" = 1 ] || [ ${#api_tests[@]} -gt 0 ] || [ "$scripts_changed" = 1 ]; then
-    if ensure_db; then db_ready=1; else no_db_hint; fi
-  fi
-
-  for name in ${plain[@]+"${plain[@]}"}; do filters+=("--filter=$name"); done
-  if [ ${#db_backed[@]} -gt 0 ]; then
-    if [ "$db_ready" = 1 ]; then
-      for name in "${db_backed[@]}"; do filters+=("--filter=$name"); done
-    else
-      fail_step "DB-backed package tests" "no database: ${db_backed[*]}"
-    fi
-  fi
   if [ ${#filters[@]} -gt 0 ]; then
     run_step "package tests (changed since origin/dev)" pnpm turbo run test \
       --concurrency="${PREPUSH_TURBO_CONCURRENCY:-2}" "${filters[@]}"
-  elif [ -n "$listing" ] && [ ${#db_backed[@]} -eq 0 ]; then
-    skip_step "package tests" "no changed package besides @squad/api"
   fi
 
-  if [ "$db_ready" = 1 ] && [ ${#api_tests[@]} -gt 0 ]; then
-    run_step "api tests (changed test files)" \
-      pnpm --filter @squad/api exec vitest run --passWithNoTests "${api_tests[@]}"
-  elif [ "$db_ready" = 1 ] && [ "$api_changed" = 1 ]; then
-    # A database is up but no api test file changed (an api source change, or a root manifest
-    # change that makes turbo list every package): run the service-free set; ci runs the
-    # DB-backed suite in full.
-    run_step "api tests (service-free set)" pnpm --filter @squad/api test:unit
-  elif [ "$api_changed" = 1 ] || [ ${#api_tests[@]} -gt 0 ]; then
-    # Without a database only the service-free half of the API suite can run.
-    # It runs in full rather than file by file because a change anywhere in
-    # apps/api can break it (the source-reading guards in particular), and it is
-    # cheap enough for that.
-    run_step "api tests (service-free set)" pnpm --filter @squad/api test:unit
-    fail_step "api DB-backed tests" "no database${api_tests[*]:+: ${api_tests[*]}}"
-  fi
-
-  if [ "$scripts_changed" = 0 ]; then
-    # The full suite is not worth a database for a diff outside scripts/,
-    # infrastructure/ and .github/, but three of its suites read the whole tree
-    # (undocumented process.env reads, undeclared runtime imports, workspace
-    # policy), and the stand deploy runs no tests: without them such a change
-    # first fails in master ci. They need no database.
-    if [ -n "$changed_files" ]; then
-      run_step "tree-wide script guards" pnpm exec tsx --test \
-        scripts/env-docs.test.ts scripts/images.test.ts scripts/toolchain.test.ts
-    fi
-  elif [ "$db_ready" = 1 ]; then
+  if [ "$scripts_changed" = 1 ]; then
     run_step "operations and verification script tests" pnpm test:scripts
-  else
-    fail_step "operations and verification script tests" "no database"
+  elif [ -n "$changed_files" ]; then
+    # Three suites of the full set read the whole tree (undocumented process.env reads,
+    # undeclared runtime imports, workspace policy), and the stand deploy runs no tests:
+    # without them such a change first fails in master ci.
+    run_step "tree-wide script guards" pnpm exec tsx --test \
+      scripts/env-docs.test.ts scripts/images.test.ts scripts/toolchain.test.ts
   fi
 }
 
@@ -394,26 +223,18 @@ run_full() {
     run_step "build" pnpm turbo run build
   fi
   scan_secrets
-  if ensure_db; then
-    run_step "operations and verification script tests" pnpm test:scripts
-    run_step "tests (full coverage)" pnpm test:cov
-  else
-    fail_step "tests" "no DATABASE_URL and could not auto-provision"
-    echo "   Start the local stack (docker compose up -d postgres redis), run a native Postgres"
-    echo "   on 127.0.0.1:5432 with the .env password, and/or set DATABASE_URL,"
-    echo "   or run: eval \"\$(bash scripts/new-test-db.sh <slug>)\"  then push again."
-    echo "   (Bypass in an emergency with: git push --no-verify)"
-  fi
+  run_step "operations and verification script tests" pnpm test:scripts
+  run_step "tests (full coverage)" pnpm test:cov
   run_step "mutation tests (full)" pnpm turbo run test:mutation
 }
 
-printf '\033[1m=== [checklist] fetch origin dev ===\033[0m\n'
+printf '\n\033[1m=== [checklist] fetch origin dev ===\033[0m\n'
 git fetch -q origin dev || warn "could not fetch origin dev — comparing against the local origin/dev ref"
 
 if [ "${FULL:-0}" = "1" ]; then
   run_full
 else
-  run_step "biome" pnpm exec biome check apps packages scripts infrastructure/docker/rnsquadjs --error-on-warnings
+  run_step "biome" pnpm exec biome check apps packages scripts --error-on-warnings
   scan_secrets
   run_changed
 fi

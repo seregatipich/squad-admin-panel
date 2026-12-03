@@ -10,11 +10,11 @@ All `recommended` rules apply, plus errors for `noUnusedImports`, `noUnusedVaria
 
 ## TypeScript
 
-The shared `.config/tsconfig.base.json` sets `strict` plus `noUncheckedIndexedAccess` (`arr[i]` is `T | undefined`), `noUnusedLocals`/`noUnusedParameters`, `noImplicitOverride` (also set in `apps/web/tsconfig.json`, which does not extend the base), `verbatimModuleSyntax` and `exactOptionalPropertyTypes`. The last is `false` in the base and `true` per package, so an optional property rejects an explicit `undefined`; write `x?: T | undefined` when callers pass a possibly-undefined value. Still at `false`: `@squad/api` (`apps/api/tsconfig.json`); `@squad/web` does not set it. `@squad/workers` sets it for every worker (`apps/workers/tsconfig.json`, `tsconfig.build.json`). To retire one, remove the override and fix what `tsc` reports. Type errors are blockers; test code and `*.config.ts` files are type-checked under the same flags as `src` ([conventions.md](conventions.md#config-files)).
+The shared `.config/tsconfig.base.json` sets `strict` plus `noUncheckedIndexedAccess` (`arr[i]` is `T | undefined`), `noUnusedLocals`/`noUnusedParameters`, `noImplicitOverride` (also set in `apps/web/tsconfig.json`, which does not extend the base), `verbatimModuleSyntax` and `exactOptionalPropertyTypes`. The last is `false` in the base and `true` per package, so an optional property rejects an explicit `undefined`; write `x?: T | undefined` when callers pass a possibly-undefined value. `@squad/web` does not set it. To retire one, remove the override and fix what `tsc` reports. Type errors are blockers; test code and `*.config.ts` files are type-checked under the same flags as `src` ([conventions.md](conventions.md#config-files)).
 
 ## Type-aware lint (typescript-eslint)
 
-Biome has no type checker. `pnpm lint:types` runs typescript-eslint (`projectService`) over `src` of `apps/api`, `apps/web`, `apps/workers` and `packages/*`; run `pnpm turbo run typecheck` once first because it needs declaration output. Config: [`eslint.config.mjs`](../../eslint.config.mjs); CI step: [ci.md](ci.md#type-aware-lint). All rules are `error`:
+Biome has no type checker. `pnpm lint:types` runs typescript-eslint (`projectService`) over `src` of `apps/web` and `packages/*`; run `pnpm turbo run typecheck` once first because it needs declaration output. Config: [`eslint.config.mjs`](../../eslint.config.mjs); CI step: [ci.md](ci.md#type-aware-lint). All rules are `error`:
 
 | Rule | Catches |
 |---|---|
@@ -26,10 +26,6 @@ Biome has no type checker. `pnpm lint:types` runs typescript-eslint (`projectSer
 | `no-unsafe-assignment`, `-member-access`, `-call`, `-return`, `-argument` | `any` leaking from `JSON.parse` and untyped modules: parse into `unknown` and narrow (web: `@/lib/json-guards`), or type the source (`new Array<number>(n)`). |
 
 `no-unnecessary-condition`, `consistent-return`, `require-await` and `no-confusing-void-expression` are off on purpose (noisy, found no defect). An `eslint-disable-next-line` needs the rule name and a reason, and an unused directive is an error. Interfaces whose members are passed around unbound declare them as properties (`name: () => void`), not methods.
-
-## Go (bridge)
-
-`gofmt -s` and `go vet ./...` (pre-commit), doc comments on every exported identifier, errors wrapped with `fmt.Errorf("context: %w", err)`, `CGO_ENABLED=0` static binary. Standard Go naming; acronyms are all-caps (`RCON`, `RPC`, `URL`, `ID`).
 
 ## Naming
 

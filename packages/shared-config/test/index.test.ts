@@ -20,10 +20,8 @@ describe('shared-config index re-exports', () => {
     }
   });
 
-  it('keeps the contract values other packages and the sidecar depend on', () => {
-    expect(Array.isArray(root.BRIDGE_METHODS)).toBe(true);
-    expect(root.DIAG_STREAM_KEY).toBe('diag:queue');
-    expect(root.PANEL_LOGS_STREAM).toBe('panel:logs');
+  it('keeps the contract values the web app depends on', () => {
     expect(Array.isArray(root.PERMISSION_KEYS)).toBe(true);
+    expect(Array.isArray(root.ALLOWED_CONFIG_FILES)).toBe(true);
   });
 });

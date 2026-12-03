@@ -6,10 +6,8 @@
 # them to deploy-stand.sh (deploy-stand.sh keeps them on this host), which
 # recreates only the services that differ, waits for them, and then swaps the
 # two release files, so running it twice returns to where you started. It
-# does not undo migrations: the previous release runs against the current
-# schema, which is why every migration must stay compatible with the release
-# before it (CLAUDE.md). The compose file and Caddyfile stay those of the
-# synced tree.
+# has no migrations to undo (the panel owns no database). The compose file and Caddyfile stay
+# those of the synced tree.
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/apps/squad-admin-panel}"
@@ -35,7 +33,7 @@ release_value() {
 if [[ ! -f "$PREVIOUS_FILE" ]]; then
   fatal "no previous release recorded in $APP_DIR/$PREVIOUS_FILE"
 fi
-for key in RELEASE_SHA API_IMAGE WEB_IMAGE WORKERS_IMAGE CADDY_IMAGE; do
+for key in RELEASE_SHA WEB_IMAGE CADDY_IMAGE; do
   [[ -n "$(release_value "$PREVIOUS_FILE" "$key")" ]] || fatal "$PREVIOUS_FILE records no $key"
 done
 target="$(release_value "$PREVIOUS_FILE" RELEASE_SHA)"

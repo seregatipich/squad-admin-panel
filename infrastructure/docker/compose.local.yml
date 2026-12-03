@@ -1,6 +1,5 @@
-# Local dev override (COMPOSE_FILE in .env). Caddy and Redis keep their data in
-# plain Docker volumes: renames over existing files fail on the Windows 9p bind
-# mount, which broke certificate renewal and Redis snapshots.
+# Local dev override (COMPOSE_FILE in .env). Caddy keeps its data in a plain Docker volume:
+# renames over existing files fail on the Windows 9p bind mount, which broke certificate renewal.
 services:
   # `web` runs `next dev` from the image's builder stage (deps + built workspace
   # packages) with the web sources bind-mounted: saving a file reloads the
@@ -38,6 +37,4 @@ services:
 
 volumes:
   caddy_data:
-    driver_opts: !reset null
-  redis_data:
     driver_opts: !reset null

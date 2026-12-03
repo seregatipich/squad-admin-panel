@@ -48,7 +48,7 @@ if [[ -n "$recorded_caddyfile_sha" && -f "$app_dir/$caddyfile" ]]; then
 fi
 
 declare -A images
-for image in api web workers caddy; do
+for image in web caddy; do
   id="$(docker image inspect --format '{{.Id}}' "squad-panel/${image}:${sha}" 2>/dev/null)" ||
     fatal "squad-panel/${image}:${sha} is not on this host; build it with infrastructure/docker/docker-bake.hcl first"
   [[ "$id" =~ ^sha256:([0-9a-f]{64})$ ]] || fatal "squad-panel/${image}:${sha} has an unexpected id '${id}'"
@@ -61,7 +61,7 @@ echo "==> Syncing ${sha} into ${app_dir}"
 mkdir -p "$app_dir"
 rsync -a --delete \
   --exclude '.git' --exclude 'node_modules' --exclude '.next' \
-  --exclude 'data' --exclude 'dist' --exclude '.env' --exclude '.env.*' \
+  --exclude 'dist' --exclude '.env' --exclude '.env.*' \
   --exclude '.release*' \
   "$src_dir/" "$app_dir/"
 
@@ -69,8 +69,6 @@ cd "$app_dir"
 exec env \
   APP_DIR="$app_dir" \
   RELEASE_SHA="$sha" \
-  API_IMAGE="${images[api]}" \
   WEB_IMAGE="${images[web]}" \
-  WORKERS_IMAGE="${images[workers]}" \
   CADDY_IMAGE="${images[caddy]}" \
   bash infrastructure/operations/deploy-stand.sh

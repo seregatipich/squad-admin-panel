@@ -23,7 +23,6 @@ export default tseslint.config(
       '**/*.d.ts',
       '**/*.test.{ts,tsx}',
       '**/test/**',
-      'packages/db/src/drizzle-client.ts',
     ],
   },
   {

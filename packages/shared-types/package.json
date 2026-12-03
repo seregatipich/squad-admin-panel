@@ -14,10 +14,35 @@
       "development": "./src/events.ts",
       "default": "./dist/events.js"
     },
-    "./api": {
-      "types": "./dist/api.d.ts",
-      "development": "./src/api.ts",
-      "default": "./dist/api.js"
+    "./live-events": {
+      "types": "./dist/live-events.d.ts",
+      "development": "./src/live-events.ts",
+      "default": "./dist/live-events.js"
+    },
+    "./players": {
+      "types": "./dist/players.d.ts",
+      "development": "./src/players.ts",
+      "default": "./dist/players.js"
+    },
+    "./server-settings": {
+      "types": "./dist/server-settings.d.ts",
+      "development": "./src/server-settings.ts",
+      "default": "./dist/server-settings.js"
+    },
+    "./servers": {
+      "types": "./dist/servers.d.ts",
+      "development": "./src/servers.ts",
+      "default": "./dist/servers.js"
+    },
+    "./squad-crowns": {
+      "types": "./dist/squad-crowns.d.ts",
+      "development": "./src/squad-crowns.ts",
+      "default": "./dist/squad-crowns.js"
+    },
+    "./url": {
+      "types": "./dist/url.d.ts",
+      "development": "./src/url.ts",
+      "default": "./dist/url.js"
     }
   },
   "scripts": {
