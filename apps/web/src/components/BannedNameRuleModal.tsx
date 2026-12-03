@@ -22,17 +22,16 @@ import {
 } from '@/components/ui';
 import { ApiError, apiFetch } from '@/lib/api';
 
+/** A `NameRuleView` from `GET/POST/PATCH /banned-names` (moderation/types.rs:369). */
 export interface BannedNameRule {
-  id: string;
+  id: number;
   pattern: string;
-  match_type: BannedNameMatchType;
-  reason: string | null;
+  mode: BannedNameMatchType;
   action: BannedNameAction;
-  is_active: boolean;
-  author_name: string | null;
+  kick_message: string | null;
+  enabled: boolean;
   created_at: string;
-  hit_count: number;
-  last_hit_at: string | null;
+  updated_at: string;
 }
 
 export interface BannedNameRuleFormState {
@@ -66,7 +65,7 @@ export interface BannedNameRuleModalProps {
   /** Whether the modal is rendered. Nothing is rendered (not even a hidden node) when false. */
   open: boolean;
   /** Rule id being edited; `null`/omitted means "create a new rule". */
-  editingId?: string | null;
+  editingId?: number | null;
   /** Prefills the form when the modal opens — e.g. `{ pattern: nick, match_type: 'exact' }`. */
   initial?: Partial<BannedNameRuleFormState>;
   /**
@@ -156,12 +155,13 @@ export function BannedNameRuleModal({
     }
     setSubmitting(true);
     setError(null);
+    // CreateNameRule / UpdateNameRule (moderation/types.rs:391, 410): deny_unknown_fields.
     const payload = {
+      mode: form.match_type,
       pattern: trimmedPattern,
-      match_type: form.match_type,
       action: form.action,
-      reason: form.reason.trim() ? form.reason.trim() : null,
-      is_active: form.is_active,
+      kick_message: form.reason.trim() ? form.reason.trim() : null,
+      enabled: form.is_active,
     };
     try {
       const rule = await apiFetch<BannedNameRule>(
@@ -171,8 +171,11 @@ export function BannedNameRuleModal({
       onSaved(rule);
     } catch (submitError) {
       if (submitError instanceof ApiError) {
-        const body = submitError.jsonBody<Record<string, unknown>>() ?? {};
-        setError(String(body.detail ?? body.error ?? `HTTP ${submitError.status}`));
+        setError(
+          submitError.errorCode() ??
+            submitError.errorBody()?.message ??
+            `HTTP ${submitError.status}`,
+        );
       } else {
         setError((submitError as Error).message);
       }
@@ -275,11 +278,15 @@ export function BannedNameRuleModal({
 
         {liftLocked ? <p className="text-xs text-ink-3">Нужно право на разбан</p> : null}
 
-        <FieldRow label="Причина" htmlFor={reasonId} hint="Необязательно.">
+        <FieldRow
+          label="Сообщение при кике"
+          htmlFor={reasonId}
+          hint="Необязательно, до 200 символов."
+        >
           <TextInput
             id={reasonId}
             value={form.reason}
-            maxLength={512}
+            maxLength={200}
             onChange={(e) => setForm((f) => ({ ...f, reason: e.target.value }))}
           />
         </FieldRow>

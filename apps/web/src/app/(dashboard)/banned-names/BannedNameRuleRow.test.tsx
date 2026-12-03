@@ -8,16 +8,14 @@ import { BannedNameRuleRow } from './BannedNameRuleRow';
 afterEach(cleanup);
 
 const RULE: BannedNameRule = {
-  id: 'rule-row-1',
+  id: 11,
   pattern: 'RowPattern',
-  match_type: 'substring',
-  reason: 'Оскорбление',
+  mode: 'substring',
+  kick_message: 'Оскорбление',
   action: 'alert',
-  is_active: false,
-  author_name: null,
+  enabled: false,
   created_at: '',
-  hit_count: 0,
-  last_hit_at: null,
+  updated_at: '',
 };
 
 function renderRow(rule: BannedNameRule, rights: { canMutate: boolean; canDelete: boolean }) {
@@ -41,11 +39,10 @@ function renderRow(rule: BannedNameRule, rights: { canMutate: boolean; canDelete
 }
 
 describe('BannedNameRuleRow', () => {
-  it('shows a dash for a missing author and creation time, and the reason when there is one', () => {
+  it('shows a dash for a missing creation time, and the kick message when there is one', () => {
     const row = renderRow(RULE, { canMutate: false, canDelete: false });
 
     expect(row.getByText('Оскорбление')).toBeTruthy();
-    // Автор и дата — одной строкой под паттерном: без обоих там один прочерк.
     expect(row.getAllByText('—')).toHaveLength(1);
     expect(row.getByText('отключено')).toBeTruthy();
     expect(row.queryByRole('button')).toBeNull();
