@@ -33,7 +33,7 @@ import {
 } from '@/components/ui';
 import { apiFetch, apiSend } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
-import { hasPermission, useMe } from '@/lib/me-context';
+import { useMe } from '@/lib/me-context';
 import {
   BANNED_NAME_ACTION_LABELS,
   BannedNameRuleRow,
@@ -51,7 +51,7 @@ const PAGE_SIZE = 50;
 
 export default function BannedNamesPage() {
   const { me } = useMe();
-  const canManage = hasPermission(me, 'bans:rules_manage');
+  const canManage = me?.can_manage_ban_sources ?? false;
   const canMutate = canManage;
   const canDelete = canManage;
   const showActions = canManage;
