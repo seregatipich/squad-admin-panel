@@ -1,3 +1,4 @@
+import type { WsEventRecord } from '@squad/api-client';
 import type { BadgeTone } from '@/components/ui';
 import type { ChatDto } from '@/lib/data/dto';
 import type { PlayerId } from '@/lib/ids';
@@ -169,4 +170,48 @@ export function mergeHistoryWithLive(history: FeedItem[], live: FeedItem[]): Fee
   if (!newest) return live;
   const cutoff = Date.parse(feedItemTs(newest));
   return [...history, ...live.filter((item) => Date.parse(feedItemTs(item)) > cutoff)];
+}
+
+/** `CHAT_MESSAGE` payload `channel` (`events.rs:750`, snake_case) to the feed's live channel. */
+function channelFromWs(value: unknown): ChatChannel | null {
+  if (value === 'all') return 'ChatAll';
+  if (value === 'team') return 'ChatTeam';
+  if (value === 'squad') return 'ChatSquad';
+  if (value === 'admin') return 'ChatAdmin';
+  return null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+/**
+ * A `GET /ws` `event` frame of type `CHAT_MESSAGE` as a feed line. The archive
+ * stores the same row as `db:${event.id}`, so a later `GET /chat` does not
+ * double it. `EventCtx` has no `players.id`; the in-game nick is `data.name`.
+ */
+export function chatMessageFromWsEvent(event: WsEventRecord): ChatMessage | null {
+  if (event.event_type !== 'CHAT_MESSAGE') return null;
+  if (!isRecord(event.payload)) return null;
+  const data = event.payload.data;
+  if (!isRecord(data)) return null;
+  const channel = channelFromWs(data.channel);
+  if (channel === null) return null;
+  if (typeof data.message !== 'string' || typeof data.name !== 'string') return null;
+  const ctx = isRecord(event.payload.ctx) ? event.payload.ctx : null;
+  const steamId = ctx && typeof ctx.steam_id === 'string' ? ctx.steam_id : null;
+  const eosId = ctx && typeof ctx.eos_id === 'string' ? ctx.eos_id : null;
+  const playerName = data.name.trim() === '' ? 'Неизвестный игрок' : data.name;
+  return {
+    id: `db:${event.id}`,
+    server_id: event.server_id,
+    ts: event.event_at,
+    channel,
+    player_id: null,
+    player_name: playerName,
+    steam_id64: steamId,
+    eos_id: eosId,
+    message: data.message,
+    source: 'log',
+  };
 }

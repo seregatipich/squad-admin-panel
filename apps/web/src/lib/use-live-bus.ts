@@ -1,3 +1,4 @@
+import type { WsServerFrame, WsSubscription } from '@squad/api-client';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { getLiveBus, type LiveEvent } from './live-bus';
 
@@ -31,6 +32,41 @@ export function useLiveSubscription<T extends LiveEvent['type']>(
       if (event.type === type) handlerRef.current(event as Extract<LiveEvent, { type: T }>);
     }, type);
   }, [type, enabled]);
+}
+
+/**
+ * Subscribes to a garnison-backend `/api/v1/ws` channel while the component is
+ * mounted. The latest `handler` is called without resubscribing (a resubscribe
+ * would tell the server to catch up from `last_event_id` again).
+ *
+ * @param target Channel and, for server channels, `server_id`. `null` keeps
+ *   the tab unsubscribed.
+ * @param handler Receives every frame of the socket (filter by `type` / ids).
+ * @param enabled `false` keeps the tab unsubscribed. Defaults to `true`.
+ */
+export function useLiveChannel(
+  target: WsSubscription | null,
+  handler: (frame: WsServerFrame) => void,
+  enabled = true,
+): void {
+  const handlerRef = useRef(handler);
+  useEffect(() => {
+    handlerRef.current = handler;
+  });
+  const channel = target?.channel ?? null;
+  const serverId = target?.server_id ?? null;
+  const playerId = target?.player_id ?? null;
+  useEffect(() => {
+    if (!enabled || channel === null) return;
+    const subscription: WsSubscription = {
+      channel,
+      ...(serverId ? { server_id: serverId } : {}),
+      ...(playerId != null ? { player_id: playerId } : {}),
+    };
+    return getLiveBus().subscribeChannel(subscription, (frame) => {
+      handlerRef.current(frame);
+    });
+  }, [channel, serverId, playerId, enabled]);
 }
 
 function subscribeToBusState(callback: () => void): () => void {
