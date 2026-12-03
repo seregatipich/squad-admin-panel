@@ -5,7 +5,8 @@ import {
   type MyPermissionsView,
 } from '@squad/api-client';
 import { apiFetch, type RequestOptions } from './api';
-import { type Me, parseMe, toMe } from './session-model';
+import { isRecord } from './json-guards';
+import { type Me, toMe } from './session-model';
 
 /** Throws unless `body` is a `GET /me/permissions` answer. */
 export function parseMyPermissions(body: unknown): MyPermissionsView {
@@ -40,5 +41,8 @@ type MeAnswer =
 
 function parseMeAnswer(body: unknown): MeAnswer {
   if (isMeView(body)) return { kind: 'view', view: body };
-  return { kind: 'legacy', me: parseMe(body) };
+  // The old client read cast this body without checking it; keep that leniency (screen
+  // fixtures send partial bodies) but refuse a non-object.
+  if (!isRecord(body)) throw new TypeError('body must be an object');
+  return { kind: 'legacy', me: body as unknown as Me };
 }
