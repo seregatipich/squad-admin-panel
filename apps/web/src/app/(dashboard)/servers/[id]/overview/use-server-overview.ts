@@ -2,9 +2,10 @@
 
 import { useMemo } from 'react';
 import type { StatusState } from '@/components/ui';
+import { getServerState } from '@/lib/data/servers';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { type ServerLive, type ServerPorts, toServerLive } from '@/lib/server-model';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
 import { currentMapName } from '../a2s-view';
 
 /** From here the overview is the desktop console; below it, the phone tabs. */
@@ -131,10 +132,11 @@ export function useServerOverview(id: string): ServerOverview {
     intervalMs: POLL_INTERVAL_MS,
     pauseWhenHidden: true,
   });
-  const stateResource = useApiResource<unknown>(`/api/v1/servers/${id}/state`, {
-    intervalMs: STATE_POLL_INTERVAL_MS,
-    pauseWhenHidden: true,
-  });
+  const stateResource = usePolledResource(
+    `server-state:${id}`,
+    (signal) => getServerState(id, { signal }),
+    { intervalMs: STATE_POLL_INTERVAL_MS, pauseWhenHidden: true },
+  );
   const { me } = useMe();
   const panelPermissions = me?.permissions ?? NO_PERMISSIONS;
   const canChat =

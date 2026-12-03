@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ServerStateResponse } from './data/servers';
 
 import { aliasServerBody, statusOfObservedState, toServerLive } from './server-model';
 
@@ -43,26 +44,32 @@ describe('aliasServerBody', () => {
 
 describe('toServerLive', () => {
   it('reads the info and teams of a state snapshot', () => {
-    expect(
-      toServerLive({
-        stale: true,
-        info: {
-          layer: 'Narva_RAAS_v1',
-          players: 3,
-          max_players: 80,
-          public_queue: 1,
-          reserved_queue: 0,
-          play_time_s: 9,
-        },
-        teams: [{ team_id: 1, faction: 'USA' }, { nope: 1 }],
-      }),
-    ).toMatchObject({
+    const state: ServerStateResponse = {
+      server_id: 's',
+      at: null,
+      stale: true,
+      last_event_id: null,
+      match_id: null,
+      info: {
+        name: 'Garnison',
+        layer: 'Narva_RAAS_v1',
+        players: 3,
+        max_players: 80,
+        public_queue: 1,
+        reserved_queue: 0,
+        play_time_s: 9,
+      },
+      teams: [{ team_id: 1, faction: 'USA', tickets: 100 }],
+      squads: [],
+      players: [],
+    };
+    expect(toServerLive(state)).toMatchObject({
       layer: 'Narva_RAAS_v1',
       players: 3,
       stale: true,
       teams: [{ team_id: 1, faction: 'USA' }],
     });
-    expect(toServerLive({ info: null })).toBeNull();
+    expect(toServerLive({ ...state, info: null })).toBeNull();
   });
 
   it('maps observed states onto the badge vocabulary', () => {
