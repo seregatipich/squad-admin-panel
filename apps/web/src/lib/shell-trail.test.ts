@@ -20,11 +20,11 @@ describe('shellTrail', () => {
   });
 
   it('keeps a column that has no page of its own', () => {
-    expect(shellTrail('/settings/integrations/discord', NAV_ALL)).toEqual({
+    expect(shellTrail('/settings/integrations/geoip', NAV_ALL)).toEqual({
       leading: [
         { label: 'Настройки', href: '/settings' },
         { label: 'Автоматика' },
-        { label: 'Discord' },
+        { label: 'GeoIP (MaxMind)' },
       ],
       trailing: [],
       serverId: null,

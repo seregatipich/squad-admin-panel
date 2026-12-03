@@ -177,7 +177,7 @@ describe('DashboardShell', () => {
   });
 
   it('names the open page in the header breadcrumb', () => {
-    mockUsePathname.mockReturnValue('/settings/integrations/discord');
+    mockUsePathname.mockReturnValue('/settings/integrations/geoip');
     renderShell(['integration:manage']);
 
     const trail = screen.getByRole('navigation', { name: 'Вы здесь' });
@@ -186,7 +186,7 @@ describe('DashboardShell', () => {
       '/settings',
     );
     expect(within(trail).getByText('Автоматика')).toBeInTheDocument();
-    expect(within(trail).getByText('Discord')).toHaveAttribute('aria-current', 'page');
+    expect(within(trail).getByText('GeoIP (MaxMind)')).toHaveAttribute('aria-current', 'page');
   });
 
   it('puts the server section after the servers crumb', () => {
@@ -255,7 +255,7 @@ describe('DashboardShell', () => {
 
   it('keeps a narrow header to the menu, the mark, the open page and icon actions', () => {
     mockUseIsMobile.mockReturnValue(true);
-    mockUsePathname.mockReturnValue('/settings/integrations/discord');
+    mockUsePathname.mockReturnValue('/settings/integrations/geoip');
     renderShell(['integration:manage']);
 
     const header = document.querySelector('header.sticky') as HTMLElement;
@@ -270,7 +270,7 @@ describe('DashboardShell', () => {
     expect(brand).toHaveClass('border-r');
 
     const trail = within(header).getByRole('navigation', { name: 'Вы здесь' });
-    expect(within(trail).getByText('Discord')).toHaveAttribute('aria-current', 'page');
+    expect(within(trail).getByText('GeoIP (MaxMind)')).toHaveAttribute('aria-current', 'page');
     expect(within(trail).queryByRole('link', { name: 'Настройки' })).not.toBeInTheDocument();
     expect(within(trail).queryByText('Автоматика')).not.toBeInTheDocument();
 
@@ -358,11 +358,11 @@ describe('DashboardShell', () => {
         addListener: () => undefined,
         removeListener: () => undefined,
       }) as unknown as MediaQueryList;
-    mockUsePathname.mockReturnValue('/settings/integrations/discord');
+    mockUsePathname.mockReturnValue('/settings/integrations/geoip');
     try {
       renderShell(['integration:manage']);
       const trail = screen.getByRole('navigation', { name: 'Вы здесь' });
-      expect(within(trail).getByText('Discord')).toHaveAttribute('aria-current', 'page');
+      expect(within(trail).getByText('GeoIP (MaxMind)')).toHaveAttribute('aria-current', 'page');
       expect(within(trail).queryByRole('link', { name: 'Настройки' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Открыть меню' })).not.toBeInTheDocument();
     } finally {
