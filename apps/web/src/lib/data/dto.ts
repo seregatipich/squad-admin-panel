@@ -196,3 +196,132 @@ export interface ServerRef {
   id: Uuid;
   name: string;
 }
+
+/** `CombatSummary` — `features/players/types.rs:248` (fields the profile reads). */
+export interface CombatSummary {
+  matches: number;
+  kills: number;
+  deaths: number;
+  /** Kills per death (kills when there were no deaths). */
+  kd: number;
+  teamkills: number;
+}
+
+/** `SteamProfile` — `features/players/types.rs:480`. */
+export interface SteamProfile {
+  persona_name: string;
+  avatar_url: string;
+  /** `communityvisibilitystate`: 1 private, 3 public. */
+  visibility: number;
+  account_created_at: IsoDateTime | null;
+  vac_bans: number;
+  game_bans: number;
+  days_since_last_ban: number | null;
+  /** `null` when the library is private. */
+  owns_squad: boolean | null;
+  squad_minutes: number | null;
+}
+
+/** `ServerPresence` / `Presence` — `features/players/types.rs:527`. */
+export interface ServerPresence {
+  server_id: Uuid;
+  play_minutes: number;
+  seed_minutes: number;
+  boost_minutes: number;
+}
+
+export interface Presence {
+  play_minutes: number;
+  seed_minutes: number;
+  boost_minutes: number;
+  /** Most played first. */
+  servers: ServerPresence[];
+}
+
+/** `LivePlayer` — `core/live.rs:262` (fields the profile reads). */
+export interface LivePlayer {
+  name: string | null;
+  team_id: number | null;
+  squad_id: number | null;
+  kit: string | null;
+  is_squad_leader: boolean;
+}
+
+/** `LiveServer` — `features/players/types.rs:166`. */
+export interface LiveServer {
+  server_id: Uuid;
+  match_id: Uuid | null;
+  stale: boolean;
+  last_event_id: number | null;
+  player: LivePlayer;
+}
+
+/** `ActiveBan` — `features/players/types.rs:665`. */
+export interface ActiveBan {
+  id: number;
+  /** `null` for a global ban. */
+  server_id: Uuid | null;
+  reason: string;
+  /** `null` = permanent. */
+  expires_at: IsoDateTime | null;
+  created_at: IsoDateTime;
+}
+
+/** `ActiveMark` — `features/players/types.rs:680`. */
+export interface ActiveMark {
+  id: number;
+  mark_type: string;
+  comment: string | null;
+  created_at: IsoDateTime;
+}
+
+/** `ActiveRole` — `features/players/types.rs:693`. */
+export interface ActiveRole {
+  assignment_id: number;
+  role: string;
+  /** `null` = global. */
+  server_id: Uuid | null;
+}
+
+/** `PlayerMatch` — `features/players/types.rs:408`. */
+export interface PlayerMatch {
+  match_id: Uuid;
+  server_id: Uuid;
+  match_started_at: IsoDateTime;
+  kills: number;
+  deaths: number;
+  wounds_dealt: number;
+  revives_given: number;
+  teamkills: number;
+  damage_dealt: number;
+}
+
+/**
+ * `GET /players/{id}/dossier` — `features/players/types.rs:709` (sections the profile reads).
+ * `bans`, `marks` and `roles` are `null` when the caller lacks the permission to read them.
+ */
+export interface Dossier {
+  profile: PlayerProfile;
+  steam: SteamProfile | null;
+  combat: CombatSummary;
+  presence: Presence;
+  live: LiveServer[];
+  bans: ActiveBan[] | null;
+  marks: ActiveMark[] | null;
+  roles: ActiveRole[] | null;
+  recent_matches: PlayerMatch[];
+}
+
+/** `PlayerIp` — `features/players/types.rs:431` (flattens `GeoLocation`). */
+export interface PlayerIp {
+  ip: string;
+  first_seen_at: IsoDateTime;
+  last_seen_at: IsoDateTime;
+  /** ISO 3166-1 alpha-2. */
+  country: string | null;
+  region: string | null;
+  city: string | null;
+  timezone: string | null;
+  lat: number | null;
+  lon: number | null;
+}

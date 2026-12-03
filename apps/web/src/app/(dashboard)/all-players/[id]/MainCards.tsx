@@ -3,65 +3,52 @@
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
 import { apiFetch } from '@/lib/api';
+import type { ActiveRole } from '@/lib/data/dto';
 import { describeLoadError } from '@/lib/load-error';
 import { parseNotesPage } from '@/lib/player-notes';
-import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
+import { useApiResource } from '@/lib/use-polled-resource';
 import { type CoplayPartner, coplayUrl, parseCoplayPartners } from './coplay';
-import { PLAYER_ROLE_TTL_MS, playerRolePath, type SingleRole } from './player-detail';
 import s from './profile.module.css';
-import { fmtShortDate, fmtShortDateTime } from './profile-format';
+import { fmtShortDateTime } from './profile-format';
 import { StarGlyph } from './profile-icons';
 
 /** How many partners the «Часто играет с» card shows as chips. */
 const COPLAY_CHIPS = 5;
 
-/** The grey line under a role: its comment and `выдал <name>`, joined by a dot. */
-function roleSubline(role: SingleRole): string {
-  return [role.role_comment, role.assigned_by_name ? `выдал ${role.assigned_by_name}` : null]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 /**
- * «Роли и VIP»: the player's current panel role (only what is in force); the full history is
- * behind «Лог →» (the audit journal).
+ * «Роли»: the player's active role assignments from the dossier (`ActiveRole`: role name and
+ * server, `null` = global); `null` when the caller may not read roles. The history is behind
+ * «Лог →» (the audit journal).
  */
-export function RolesCard({ playerId }: { playerId: string }) {
-  const read = useCachedResource<{ role: SingleRole | null }>(playerRolePath(playerId), {
-    ttlMs: PLAYER_ROLE_TTL_MS,
-  });
-  const role = read.data?.role ?? null;
-
+export function RolesCard({ roles }: { roles: ActiveRole[] | null | undefined }) {
   return (
-    <section aria-label="Роли и VIP" className={`${s.card} ${s.rolecard}`}>
+    <section aria-label="Роли" className={`${s.card} ${s.rolecard}`}>
       <div className={s.chd}>
-        <h2 className={s.ttl}>Роли и VIP</h2>
+        <h2 className={s.ttl}>Роли</h2>
         <Link className={s.lk} href="/audit">
           Лог →
         </Link>
       </div>
       <div className={s.rolebody}>
-        {read.errorMessage ? (
-          <div className={s.errText}>{read.errorMessage}</div>
-        ) : !read.data ? (
+        {roles === undefined ? (
           <div className={s.empty}>Загрузка…</div>
-        ) : role ? (
-          <ul className={s.list} aria-label="Действующие роли и VIP">
-            <li className={s.rVip}>
-              <div className={s.ln}>
-                <StarGlyph className={s.star} />
-                <span>
-                  <b>
-                    {role.name}{' '}
-                    {role.role_expires_at ? `до ${fmtShortDate(role.role_expires_at)}` : 'навсегда'}
-                  </b>
-                  {roleSubline(role) ? <span className={s.nil}>{roleSubline(role)}</span> : null}
-                </span>
-              </div>
-              {role.assigned_at ? (
-                <span className={`${s.mono} ${s.nil}`}>{fmtShortDate(role.assigned_at)}</span>
-              ) : null}
-            </li>
+        ) : roles === null ? (
+          <div className={s.empty}>Нет права смотреть роли</div>
+        ) : roles.length > 0 ? (
+          <ul className={s.list} aria-label="Действующие роли">
+            {roles.map((role) => (
+              <li key={role.assignment_id} className={s.rVip}>
+                <div className={s.ln}>
+                  <StarGlyph className={s.star} />
+                  <span>
+                    <b>{role.role}</b>
+                    <span className={s.nil}>
+                      {role.server_id ? 'на одном сервере' : 'на всех серверах'}
+                    </span>
+                  </span>
+                </div>
+              </li>
+            ))}
           </ul>
         ) : (
           <div className={s.empty}>Нет действующих ролей</div>

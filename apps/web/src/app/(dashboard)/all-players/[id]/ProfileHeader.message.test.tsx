@@ -7,7 +7,7 @@ const BASE = {
   playerId: 'b1e2c3d4-0000-0000-0000-000000000001',
   name: 'CurrentNick',
   steamId64: '76561198000000001',
-  hasEosId: true,
+  onlineServerId: null,
   avatarUrl: null,
   stats: {
     firstSeenLabel: '20.09',

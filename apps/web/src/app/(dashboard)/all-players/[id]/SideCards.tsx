@@ -1,15 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { useApiResource } from '@/lib/use-polled-resource';
-import type { RosterResponse } from '../../servers/[id]/roster-format';
-import type { IpHistory, NameHistory } from './player-detail';
-import type { PresenceResponse } from './presence';
+import type { LiveServer, PlayerIp, PlayerName, SteamProfile } from '@/lib/data/dto';
 import s from './profile.module.css';
-import { flagCode, fmtHm, fmtHours, fmtShortDate, otherAccountsLabel } from './profile-format';
-import { CheckGlyph, CopyGlyph, ExternalGlyph, WarnGlyph } from './profile-icons';
-import type { SteamSnapshot } from './SteamProfileSection';
+import { flagCode, fmtHours, fmtShortDate } from './profile-format';
+import { CheckGlyph, CopyGlyph, ExternalGlyph } from './profile-icons';
 
 /** How long a copy control shows its «copied» state. */
 const COPIED_MS = 1200;
@@ -77,47 +72,23 @@ function CopyIconButton({ value }: { value: string }) {
 }
 
 /**
- * «Сейчас в игре»: shown only while the player has an open session — server, time in the
- * session, squad and kit role from the server's live roster (`—` while unknown), and a button
- * that copies the admin teleport command.
+ * «Сейчас в игре»: the player's live entry on the first readable server (`Dossier.live`, the
+ * `/players/{id}/live` snapshot): server, squad and kit, plus the teleport command to copy.
  */
 export function NowPlayingCard({
-  playerId,
+  live,
+  serverName,
   steamId64,
   name,
-  onLiveChange,
 }: {
-  playerId: string;
+  live: LiveServer | null;
+  serverName: string | null;
   steamId64: string | null;
   name: string;
-  /** Есть ли открытая сессия — для бейджа «в игре» у ника; из того же ответа, без нового запроса. */
-  onLiveChange?: (live: boolean) => void;
 }) {
-  const read = useApiResource<PresenceResponse>(
-    `/api/v1/players/${encodeURIComponent(playerId)}/presence`,
-    {
-      intervalMs: 60_000,
-    },
-  );
   const [copied, copy] = useCopyFlash();
-  const session = read.data?.sessions.find((row) => row.disconnected_at === null);
-  const live = read.data ? Boolean(session) : null;
-  useEffect(() => {
-    if (live !== null) onLiveChange?.(live);
-  }, [live, onLiveChange]);
-  const roster = useApiResource<RosterResponse>(
-    session?.server_id ? `/api/v1/servers/${session.server_id}/roster` : null,
-    { intervalMs: 60_000 },
-  );
-  if (!session) return null;
-  const entry = roster.data?.players.find((row) => row.player_id === playerId);
-  const squad =
-    entry?.squad_id == null
-      ? null
-      : (roster.data?.squads?.find(
-          (row) => row.team_id === entry.team_id && row.squad_id === entry.squad_id,
-        )?.name ?? `Squad ${entry.squad_id}`);
-  const elapsed = (Date.now() - new Date(session.connected_at).getTime()) / 1000;
+  if (!live) return null;
+  const { player } = live;
   const command = `AdminTeleportToPlayer ${steamId64 ?? name}`;
 
   return (
@@ -125,7 +96,8 @@ export function NowPlayingCard({
       <div className={s.chd}>
         <h2 className={s.ttl}>
           <span aria-hidden="true" className={s.liveDot} />
-          Сейчас в игре <span className={s.sub}>{fmtHm(elapsed)}</span>
+          Сейчас в игре
+          {live.stale ? <span className={s.sub}>данные могут отставать</span> : null}
         </h2>
         <button className={`${s.b} ${s.bSm}`} type="button" onClick={() => copy(command)}>
           {copied ? 'Скопировано' : 'Копировать телепорт'}
@@ -133,14 +105,15 @@ export function NowPlayingCard({
       </div>
       <div className={`${s.nowl} ${s.nowl3}`}>
         <span>
-          <span className={s.k}>Сервер</span>{' '}
-          <b>{session.server_name ?? session.server_slug ?? '—'}</b>
+          <span className={s.k}>Сервер</span> <b>{serverName ?? '—'}</b>
         </span>
         <span>
-          <span className={s.k}>Сквад</span> <b>{squad ?? '—'}</b>
+          <span className={s.k}>Сквад</span>{' '}
+          <b>{player.squad_id == null ? '—' : `Squad ${player.squad_id}`}</b>
+          {player.is_squad_leader ? <span className={s.sub}> · командир</span> : null}
         </span>
         <span>
-          <span className={s.k}>Роль</span> <b>{entry?.role ?? '—'}</b>
+          <span className={s.k}>Кит</span> <b>{player.kit ?? '—'}</b>
         </span>
       </div>
     </section>
@@ -148,9 +121,9 @@ export function NowPlayingCard({
 }
 
 /**
- * Identification block: SteamID64 and EOS ID as copy chips, the Steam account date with the
- * VAC state, Squad hours from Steam, the known names (current one green) and, when the viewer
- * may see them, the IP addresses with country flags, the latest one marked «последний».
+ * Identification block: SteamID64 and EOS ID as copy chips, the Steam account date with its VAC
+ * state and Squad hours (`Dossier.steam`, once fetched), the known names (current one green) and,
+ * for `players:view_ip`, the IP addresses with country flags, the latest one marked «последний».
  */
 export function IdentityCard({
   steamId64,
@@ -159,23 +132,21 @@ export function IdentityCard({
   steam,
   names,
   ips,
-  ipsVisible,
 }: {
   steamId64: string | null;
   eosId: string | null;
   currentName: string;
-  steam: SteamSnapshot;
-  names: NameHistory[];
-  ips: IpHistory[];
-  ipsVisible: boolean;
+  steam: SteamProfile | null;
+  names: PlayerName[];
+  /** `null` while unknown or without `players:view_ip`. */
+  ips: PlayerIp[] | null;
 }) {
   const otherNames = [...names]
     .sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at))
     .map((entry) => entry.name)
     .filter((entry, index, all) => entry !== currentName && all.indexOf(entry) === index);
-  const sortedIps = [...ips].sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at));
-  const vacBanned = steam.vac_banned === true || (steam.vac_ban_count ?? 0) > 0;
-  const steamChecked = Boolean(steam.steam_checked_at);
+  const sortedIps = [...(ips ?? [])].sort((a, b) => b.last_seen_at.localeCompare(a.last_seen_at));
+  const vacBanned = (steam?.vac_bans ?? 0) > 0;
 
   return (
     <section aria-label="Ключевые данные" className={`${s.card} ${s.idcard}`}>
@@ -204,11 +175,9 @@ export function IdentityCard({
           <dt>Steam</dt>
           <dd>
             <span className={s.mono}>
-              {steam.steam_account_created_at
-                ? `создан ${fmtShortDate(steam.steam_account_created_at)}`
-                : '—'}
+              {steam?.account_created_at ? `создан ${fmtShortDate(steam.account_created_at)}` : '—'}
             </span>
-            {steamChecked ? (
+            {steam ? (
               vacBanned ? (
                 <span className={`${s.bdg} ${s.tgBan}`}>VAC-бан</span>
               ) : (
@@ -237,9 +206,7 @@ export function IdentityCard({
           <dt>Squad</dt>
           <dd>
             <span className={s.mono}>
-              {steam.steam_playtime_minutes == null
-                ? '—'
-                : fmtHours(steam.steam_playtime_minutes * 60)}
+              {steam?.squad_minutes == null ? '—' : fmtHours(steam.squad_minutes * 60)}
             </span>
           </dd>
         </div>
@@ -258,20 +225,19 @@ export function IdentityCard({
           </dd>
         </div>
       </dl>
-      {ipsVisible && sortedIps.length > 0 ? (
+      {sortedIps.length > 0 ? (
         <div className={s.ipsec}>
           <h2 className={s.iph}>
             IP адреса <span className={s.mono}>{sortedIps.length}</span>
           </h2>
           <ul className={s.ipl}>
             {sortedIps.map((entry, index) => {
-              const code = flagCode(entry.country_code);
-              const others = entry.other_accounts ?? 0;
+              const code = flagCode(entry.country);
               return (
-                <li key={entry.ip} className={`${s.ipr}${others > 0 ? ` ${s.iprAlt}` : ''}`}>
+                <li key={entry.ip} className={s.ipr}>
                   <span
                     className={s.flag}
-                    title={entry.country_name ?? undefined}
+                    title={[entry.city, entry.country].filter(Boolean).join(', ') || undefined}
                     aria-hidden="true"
                   >
                     {code ? <span className={`fi fi-${code}`} /> : null}
@@ -279,16 +245,6 @@ export function IdentityCard({
                   <span className={`${s.mono} ${s.ipv}`}>{entry.ip}</span>
                   <CopyIconButton value={entry.ip} />
                   {index === 0 ? <span className={`${s.bdg} ${s.tgOk}`}>последний</span> : null}
-                  {others > 0 && entry.other_player_id ? (
-                    <Link
-                      className={`${s.bdg} ${s.tgTk}`}
-                      href={`/all-players/${entry.other_player_id}`}
-                      title="Другие аккаунты с этим IP"
-                    >
-                      <WarnGlyph />
-                      {otherAccountsLabel(others)}
-                    </Link>
-                  ) : null}
                 </li>
               );
             })}
