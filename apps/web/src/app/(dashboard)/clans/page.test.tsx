@@ -5,22 +5,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ClansPage from './page';
 
+/** garnison-backend `Page<ClanDto>`. */
 const CLANS_RESPONSE = {
   items: [
     {
-      id: 'clan-1',
+      id: 1,
+      tag: 'ALF',
       name: 'Альфа',
-      tags: ['ALF'],
-      description: null,
-      member_count: 3,
-      priority_count: 1,
-      max_priority_slots: 5,
+      source: 'panel',
       priority_expires_at: null,
-      is_public: true,
-      primary_server_id: null,
+      member_count: 3,
+      created_at: '2026-12-01T00:00:00Z',
+      updated_at: '2026-12-01T00:00:00Z',
     },
   ],
-  total: 1,
+  next_cursor: null,
 };
 
 function mockFetch(canManageClans: boolean) {
@@ -59,7 +58,7 @@ describe('ClansPage', () => {
     expect(screen.getByText('Бессрочно')).toBeInTheDocument();
   });
 
-  it('asks the API for the search, sort and page instead of filtering in the browser (#524)', async () => {
+  it('asks GET /clans only for limit, the cursor query garnison-backend accepts', async () => {
     const fetchSpy = mockFetch(false);
     vi.stubGlobal('fetch', fetchSpy);
     render(<ClansPage />);
@@ -68,7 +67,32 @@ describe('ClansPage', () => {
     const clanUrls = fetchSpy.mock.calls
       .map(([input]) => String(input))
       .filter((url) => url.startsWith('/api/v1/clans'));
-    expect(clanUrls).toEqual(['/api/v1/clans?sort=name&order=asc&page=1&limit=25']);
+    expect(clanUrls).toEqual(['/api/v1/clans?limit=100']);
+  });
+
+  it('loads the next page by cursor and appends it', async () => {
+    const fetchSpy = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url === '/api/v1/clans?limit=100') {
+        return Promise.resolve(
+          new Response(JSON.stringify({ ...CLANS_RESPONSE, next_cursor: 'c2' }), { status: 200 }),
+        );
+      }
+      if (url === '/api/v1/clans?limit=100&cursor=c2') {
+        const next = { ...CLANS_RESPONSE.items[0], id: 2, tag: 'BRV', name: 'Браво' };
+        return Promise.resolve(
+          new Response(JSON.stringify({ items: [next], next_cursor: null }), { status: 200 }),
+        );
+      }
+      return mockFetch(false)(input);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    render(<ClansPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+
+    expect(await screen.findByText('Браво')).toBeInTheDocument();
+    expect(screen.getByText('Альфа')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull();
   });
 
   it('hides the create button without can_manage_clans', async () => {

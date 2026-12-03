@@ -15,7 +15,6 @@ import {
   Modal,
   PageContainer,
   PageHeader,
-  Pagination,
   PlusIcon,
   SearchField,
   Select,
@@ -38,105 +37,87 @@ import { useMe } from '@/lib/me-context';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { pluralize } from '../dashboard/shared';
-import type { ClanSortField, SortOrder } from './helpers';
+import {
+  type ClanListItem,
+  type ClanListSort,
+  clansPath,
+  toClanPage,
+  visibleClans,
+} from './clan-list';
+import type { SortOrder } from './helpers';
 import { clanErrorReason, priorityBadge } from './helpers';
 import { PRIORITY_TONE } from './priority-tone';
 
 const NO_SERVERS: ServerOption[] = [];
 
-interface Clan {
-  id: string;
-  name: string;
-  tags: string[];
-  description: string | null;
-  member_count: number;
-  priority_count: number;
-  max_priority_slots: number;
-  priority_expires_at: string | null;
-  is_public: boolean;
-  primary_server_id: string | null;
-}
-
-interface ClansResponse {
-  items: Clan[];
-  total: number;
-}
-
-const PAGE_SIZE = 25;
+/** Rows per `GET /clans` page (`ClansQuery.limit`, at most 200); more load by cursor. */
+const PAGE_SIZE = 100;
 
 /** Подписи направления сортировки — часть доступного имени заголовка колонки. */
 const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
 
 /** Сортировка карточек на телефоне, где нет заголовков колонок: поле и естественный порядок. */
-const PHONE_SORTS: Array<{ value: ClanSortField; label: string; order: SortOrder }> = [
+const PHONE_SORTS: Array<{ value: ClanListSort; label: string; order: SortOrder }> = [
   { value: 'name', label: 'По названию', order: 'asc' },
   { value: 'members', label: 'По участникам', order: 'desc' },
-  { value: 'priority', label: 'По приоритету', order: 'desc' },
 ];
 
 export default function ClansPage() {
   const router = useRouter();
-  const [data, setData] = useState<ClansResponse | null>(null);
+  const [data, setData] = useState<{ items: ClanListItem[]; nextCursor: string | null } | null>(
+    null,
+  );
+  const [loadingMore, setLoadingMore] = useState(false);
   // Server names are a display nicety only, and a failed /me read leaves the create button hidden.
   const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
   const servers = serversResource.data?.items ?? NO_SERVERS;
   const canManageClans = useMe().me?.can_manage_clans ?? false;
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [sort, setSort] = useState<ClanSortField>('name');
+  const [sort, setSort] = useState<ClanListSort>('name');
   const [order, setOrder] = useState<SortOrder>('asc');
-  const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
-  // §2.F (P3): на телефоне вместо таблицы — карточки «ВДВ Север · VDV · 8 участников · приоритет 3/12».
+  // §2.F (P3): на телефоне вместо таблицы — карточки «ВДВ Север · VDV · 8 участников».
   const phone = useMediaQuery('(max-width: 767px)', false);
 
-  // Only the newest request may update the table, so a slow earlier response cannot overwrite a fresher one.
+  // garnison-backend `GET /clans` знает только `source`, `cursor` и `limit` (ClansQuery):
+  // поиск и сортировка идут по уже загруженным строкам, «Показать ещё» берёт следующую страницу.
   const latestLoadRef = useRef(0);
-
-  const load = useCallback(async () => {
+  const load = useCallback(async (cursor: string | null = null) => {
     const requestId = ++latestLoadRef.current;
-    const query = new URLSearchParams({
-      sort,
-      order,
-      page: String(page),
-      limit: String(PAGE_SIZE),
-    });
-    if (q.trim().length > 0) query.set('q', q.trim());
+    if (cursor) setLoadingMore(true);
     try {
-      const body = await apiFetch<ClansResponse>(`/api/v1/clans?${query.toString()}`);
+      const page = toClanPage(await apiFetch<unknown>(clansPath(PAGE_SIZE, cursor)));
       if (latestLoadRef.current !== requestId) return;
-      setData(body);
+      setData((prev) =>
+        cursor && prev
+          ? { items: [...prev.items, ...page.items], nextCursor: page.nextCursor }
+          : page,
+      );
       setErr(null);
     } catch (e) {
       if (latestLoadRef.current !== requestId) return;
       setErr(
         e instanceof ApiError ? `Не удалось загрузить кланы (${e.status})` : describeLoadError(e),
       );
+    } finally {
+      if (latestLoadRef.current === requestId) setLoadingMore(false);
     }
-  }, [q, sort, order, page]);
+  }, []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const serverNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const server of servers) map.set(server.id, server.display_name);
-    return map;
-  }, [servers]);
-
-  // Смена запроса или сортировки возвращает на первую страницу.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: q, sort and order are the triggers, not values read in the effect
-  useEffect(() => {
-    setPage(1);
-  }, [q, sort, order]);
-
-  const pageCount = Math.max(1, Math.ceil((data?.total ?? 0) / PAGE_SIZE));
+  const rows = useMemo(
+    () => (data ? visibleClans(data.items, q, sort, order) : []),
+    [data, q, sort, order],
+  );
 
   // Повторное нажатие по активной колонке разворачивает порядок, другая колонка начинает с возрастания.
   const changeSort = useCallback(
     (key: string) => {
-      const field = key as ClanSortField;
+      const field = key as ClanListSort;
       if (field === sort) {
         setOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
         return;
@@ -213,14 +194,14 @@ export default function ClansPage() {
           ) : undefined
         }
         {...resetProps}
-        summary={data ? `Найдено ${data.total}` : undefined}
+        summary={data ? `Найдено ${rows.length}${data.nextCursor ? '+' : ''}` : undefined}
       />
 
       {loading ? (
         <Card padding="none">
-          <SkeletonTable rows={8} cols={6} label="Загружаем кланы" />
+          <SkeletonTable rows={8} cols={5} label="Загружаем кланы" />
         </Card>
-      ) : !data ? null : data.items.length === 0 ? (
+      ) : !data ? null : rows.length === 0 ? (
         <Card padding="none">
           <EmptyState
             variant={searching ? 'filtered' : 'initial'}
@@ -238,7 +219,7 @@ export default function ClansPage() {
       ) : phone ? (
         <Card padding="none">
           <ul aria-label="Кланы" className="divide-y divide-line">
-            {data.items.map((clan) => {
+            {rows.map((clan) => {
               const badge = priorityBadge(clan.priority_expires_at);
               return (
                 <li key={clan.id}>
@@ -248,11 +229,7 @@ export default function ClansPage() {
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-[13px] font-medium">{clan.name}</span>
-                      {clan.tags.map((tag) => (
-                        <Badge key={tag} size="sm">
-                          {tag}
-                        </Badge>
-                      ))}
+                      {clan.tag ? <Badge size="sm">{clan.tag}</Badge> : null}
                     </span>
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
                       <span className="tabular-nums">
@@ -260,9 +237,6 @@ export default function ClansPage() {
                         {pluralize(clan.member_count, 'участник', 'участника', 'участников')}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        приоритет {clan.priority_count}/{clan.max_priority_slots}
-                      </span>
                       <Badge size="sm" tone={PRIORITY_TONE[badge.tone]}>
                         {badge.label}
                       </Badge>
@@ -286,7 +260,7 @@ export default function ClansPage() {
                   label="Название"
                   directionText={SORT_DIRECTION_TEXT}
                 />
-                <Th>Теги</Th>
+                <Th>Тег</Th>
                 <SortableTh
                   sortKey="members"
                   activeKey={sort}
@@ -296,21 +270,12 @@ export default function ClansPage() {
                   directionText={SORT_DIRECTION_TEXT}
                   align="right"
                 />
-                <SortableTh
-                  sortKey="priority"
-                  activeKey={sort}
-                  direction={order}
-                  onSort={changeSort}
-                  label="Приоритет"
-                  directionText={SORT_DIRECTION_TEXT}
-                  align="right"
-                />
                 <Th>Срок приоритета</Th>
-                <Th>Основной сервер</Th>
+                <Th>Источник</Th>
               </TableRow>
             </TableHead>
             <TableBody>
-              {data.items.map((clan) => {
+              {rows.map((clan) => {
                 const badge = priorityBadge(clan.priority_expires_at);
                 return (
                   <TableRow key={clan.id} interactive>
@@ -322,26 +287,13 @@ export default function ClansPage() {
                         {clan.name}
                       </Link>
                     </Td>
-                    <Td>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {clan.tags.map((tag) => (
-                          <Badge key={tag} size="sm">
-                            {tag}
-                          </Badge>
-                        ))}
-                      </div>
-                    </Td>
+                    <Td>{clan.tag ? <Badge size="sm">{clan.tag}</Badge> : '—'}</Td>
                     <Td numeric>{clan.member_count}</Td>
-                    <Td numeric className="text-ink-2">
-                      {clan.priority_count} / {clan.max_priority_slots}
-                    </Td>
                     <Td>
                       <Badge tone={PRIORITY_TONE[badge.tone]}>{badge.label}</Badge>
                     </Td>
                     <Td className="text-ink-2">
-                      {clan.primary_server_id
-                        ? (serverNameById.get(clan.primary_server_id) ?? '—')
-                        : '—'}
+                      {clan.source === 'rnsquadjs' ? 'RNSquadJS' : 'Панель'}
                     </Td>
                   </TableRow>
                 );
@@ -351,18 +303,11 @@ export default function ClansPage() {
         </Card>
       )}
 
-      {pageCount > 1 ? (
-        <div className="flex justify-end">
-          <Pagination
-            page={Math.min(page, pageCount)}
-            pageCount={pageCount}
-            onChange={setPage}
-            labels={{
-              previous: 'Назад',
-              next: 'Вперёд',
-              page: (current, of) => `Стр. ${current} из ${of}`,
-            }}
-          />
+      {data?.nextCursor ? (
+        <div className="flex justify-center">
+          <Button onClick={() => void load(data.nextCursor)} loading={loadingMore}>
+            Показать ещё
+          </Button>
         </div>
       ) : null}
 
