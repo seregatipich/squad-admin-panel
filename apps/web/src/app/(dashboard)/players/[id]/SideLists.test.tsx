@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearPlayerNames } from '@/lib/data/players';
 import { json } from '@/test-support';
-import { CoplayCard } from './MainCards';
+import { CoplayCard } from './SideLists';
 
 const partner = (player_id: number, last_name: string | null) => ({
   player_id,

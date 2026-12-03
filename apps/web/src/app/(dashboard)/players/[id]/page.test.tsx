@@ -413,8 +413,7 @@ describe('player profile page', () => {
     // §1.2: «←» к списку на вложенной странице, как у матча, клана и архива.
     const back = within(header).getByRole('link', { name: 'К списку игроков' });
     expect(back).toHaveAttribute('href', '/players');
-    expect(header.firstElementChild).toBe(back);
-    expect(back.nextElementSibling).toBe(avatar);
+    expect(back.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(avatar.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(link.compareDocumentPosition(kick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -579,10 +578,10 @@ describe('player profile page', () => {
   it('reads the player events with player-scoped types instead of the old «Админ» filter', async () => {
     const fetchMock = stubFetch({ permissions: ['events:view'] });
     await renderPage();
-    const select = screen.getByLabelText('Активность: тип событий');
-    expect(within(select).queryByRole('option', { name: 'Админ' })).toBeNull();
+    const filters = screen.getByRole('tablist', { name: 'Активность: тип событий' });
+    expect(within(filters).queryByRole('tab', { name: /Админ/ })).toBeNull();
     await act(async () => {
-      fireEvent.change(select, { target: { value: 'joins' } });
+      fireEvent.click(within(filters).getByRole('tab', { name: 'Входы' }));
     });
     const list = await screen.findByRole('list', { name: 'События игрока' });
     expect(within(list).getByText('Вход')).toBeTruthy();
@@ -616,29 +615,23 @@ describe('player profile page', () => {
   });
 
   it('shows the chat only with events:view and filters it by the search text', async () => {
-    stubFetch({
-      chat: [
-        { id: 1, scope: 'all', message: '!cmd 1 отряд танк', sentAt: iso(10, 18, 12, 47) },
-        { id: 2, scope: 'all', message: '+', sentAt: iso(10, 3) },
-      ],
-    });
+    const chat = [
+      { id: 1, scope: 'all', message: '!cmd 1 отряд танк', sentAt: iso(10, 18, 12, 47) },
+      { id: 2, scope: 'all', message: '+', sentAt: iso(10, 3) },
+    ];
+    stubFetch({ chat });
     await renderPage();
-    expect(screen.queryByRole('table', { name: 'История чата игрока' })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /Чат/ })).toBeNull();
+    expect(screen.queryByText('!cmd')).toBeNull();
     cleanup();
-    const fetchMock = stubFetch({
-      permissions: ['events:view'],
-      chat: [
-        { id: 1, scope: 'all', message: '!cmd 1 отряд танк', sentAt: iso(10, 18, 12, 47) },
-        { id: 2, scope: 'all', message: '+', sentAt: iso(10, 3) },
-      ],
-    });
+    const fetchMock = stubFetch({ permissions: ['events:view'], chat });
     await renderPage();
-    const table = await screen.findByRole('table', { name: 'История чата игрока' });
-    await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3));
-    expect(within(table).getByText('!cmd')).toBeTruthy();
+    const list = await screen.findByRole('list', { name: 'События игрока' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(2));
+    expect(within(list).getByText('!cmd')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Поиск по сообщениям'), { target: { value: 'танк' } });
-    expect(within(table).getAllByRole('row')).toHaveLength(2);
-    expect(table.querySelector('mark')?.textContent).toBe('танк');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(list.querySelector('mark')?.textContent).toBe('танк');
     const chatUrl = fetchMock.mock.calls
       .map(([input]) => String(input))
       .find((url) => url.includes('/chat?'));
@@ -672,7 +665,7 @@ describe('player profile page', () => {
     });
     await renderPage();
     expect(await screen.findByText('Предупреждён устно')).toBeTruthy();
-    const notes = screen.getByRole('list', { name: 'Заметки модераторов' });
+    const notes = screen.getByRole('list', { name: 'События игрока' });
     expect(await within(notes).findByRole('link', { name: 'Тестикулы' })).toHaveAttribute(
       'href',
       '/players/501',
@@ -686,6 +679,64 @@ describe('player profile page', () => {
       url: `/api/v1/players/${PLAYER_ID}/notes`,
       body: { body: 'новая' },
     });
+  });
+
+  it('merges decisions, notes and chat into one newest-first feed with per-kind filters and counts', async () => {
+    stubFetch({
+      permissions: ['events:view'],
+      actions: [ACTIVE_BAN, UNBAN],
+      bans: [DOSSIER_BAN],
+      notes: [
+        {
+          id: 1,
+          player_id: Number(PLAYER_ID),
+          body: 'Предупреждён устно',
+          created_by_player_id: 501,
+          created_by_service_account_id: null,
+          created_at: iso(10, 20, 8, 5),
+          updated_at: iso(10, 20, 8, 5),
+        },
+      ],
+      chat: [{ id: 1, scope: 'team', message: 'привет всем', sentAt: iso(10, 18, 12, 47) }],
+    });
+    await renderPage();
+    const list = await screen.findByRole('list', { name: 'События игрока' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(4));
+    const order = within(list)
+      .getAllByRole('listitem')
+      .map((row) => row.textContent ?? '');
+    expect(order[0]).toContain('Предупреждён устно');
+    expect(order[1]).toContain('Разбан');
+    expect(order[2]).toContain('Бан');
+    expect(order[3]).toContain('привет всем');
+    expect(order[3]).toContain('Команда');
+
+    const filters = screen.getByRole('tablist', { name: 'Активность: тип событий' });
+    expect(within(filters).getByRole('tab', { name: /^Все\s*4$/ })).toBeTruthy();
+    expect(within(filters).getByRole('tab', { name: /^Наказания\s*2$/ })).toBeTruthy();
+    expect(within(filters).getByRole('tab', { name: /^Чат\s*1$/ })).toBeTruthy();
+    expect(within(filters).getByRole('tab', { name: /^Заметки\s*1$/ })).toBeTruthy();
+
+    fireEvent.click(within(filters).getByRole('tab', { name: /^Наказания/ }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText('Предупреждён устно')).toBeNull();
+    fireEvent.click(within(filters).getByRole('tab', { name: /^Заметки/ }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Предупреждён устно')).toBeTruthy();
+    expect(screen.queryByLabelText('Количество сообщений')).toBeNull();
+    fireEvent.click(within(filters).getByRole('tab', { name: /^Чат/ }));
+    expect(screen.getByLabelText('Количество сообщений')).toBeTruthy();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('привет всем')).toBeTruthy();
+  });
+
+  it('says so for an empty filter and marks a ban that no longer binds', async () => {
+    stubFetch({ actions: [ACTIVE_BAN], bans: [] });
+    await renderPage();
+    const list = await screen.findByRole('list', { name: 'События игрока' });
+    expect(within(list).getByText('(не действует)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /^Заметки/ }));
+    expect(screen.getByText('Событий нет')).toBeTruthy();
   });
 
   it('shows the identification block with copy chips, VAC state, names and IPs', async () => {

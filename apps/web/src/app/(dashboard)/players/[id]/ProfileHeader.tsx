@@ -1,11 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { banLengthMinutes } from '@/components/BanLengthField';
 import { bulkItemError } from '@/components/BulkModerationModal';
 import { DirectMessageModal } from '@/components/DirectMessageModal';
-import { PlayerIdLine } from '@/components/PlayerIdentityCell';
 import {
   Drawer,
   DrawerClose,
@@ -14,6 +12,9 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/shadcn/drawer';
+import { DetailHeader } from '@/components/templates';
+import { Button, IconButton, Menu, type MenuItem, Select, TextInput } from '@/components/ui';
+import type { ButtonVariant } from '@/components/ui/Button';
 import { ApiError, apiFetch } from '@/lib/api';
 import { bulkModerate } from '@/lib/data/moderation';
 import { describeLoadError } from '@/lib/load-error';
@@ -27,8 +28,7 @@ import {
   quickAbilities,
 } from '../../servers/[id]/QuickModerationDialog';
 import { SELF_ACTION_HINT } from '../../servers/[id]/quick-abilities';
-import s from './profile.module.css';
-import { AvatarPlaceholder, ChevronIcon, DotsGlyph, ExternalGlyph } from './profile-icons';
+import { AvatarPlaceholder, DotsGlyph, ExternalGlyph } from './profile-icons';
 
 /** Header numbers; `null` renders as `—` (no data, or no right to see it). */
 export interface ProfileHeaderStats {
@@ -38,7 +38,7 @@ export interface ProfileHeaderStats {
   kd: number | null;
 }
 
-type OpenPop = 'nick' | 'kick' | 'ban' | 'unban' | 'more' | null;
+type OpenPop = 'nick' | 'kick' | 'ban' | 'unban' | null;
 
 /** Ban lengths of the popover, as `ban_length` values of the moderation API. */
 const BAN_TERMS = [
@@ -53,20 +53,22 @@ const KICK_DEFAULT_REASON = 'Кик администратором';
 
 /**
  * Телефон и планшет (§1.4/§2.C Mobile): в ряду только [Сообщение] [Кикнуть] [⋯], остальные
- * действия — в `Drawer` снизу. Граница та же, что у раскладки шапки в `profile.module.css`.
+ * действия — в `Drawer` снизу.
  */
 const COMPACT_HEADER = '(max-width: 999px)';
 
 const OFFLINE_TEXT = 'Игрок сейчас оффлайн — действие через RCON недоступно.';
 
-/** Confirmation popover of the mockup: a title, fields, «Отмена» and the confirm button. */
+const FIELD_LABEL = 'mb-1 block text-xs text-ink-3';
+
+/** Confirmation popover under its button: a title, fields, «Отмена» and the confirm button. */
 function ConfirmPopover({
   title,
   children,
   error,
   busy,
   confirmLabel,
-  confirmClass,
+  confirmVariant,
   onCancel,
   onConfirm,
 }: {
@@ -75,41 +77,40 @@ function ConfirmPopover({
   error: string | null;
   busy: boolean;
   confirmLabel: string;
-  confirmClass: string;
+  confirmVariant: ButtonVariant;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   const titleId = useId();
   return (
-    <div className={s.pop} role="dialog" aria-labelledby={titleId}>
-      <h2 id={titleId}>{title}</h2>
+    <div
+      role="dialog"
+      aria-labelledby={titleId}
+      className="absolute right-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-card border border-line-2 bg-surface p-3 shadow-lg"
+    >
+      <h2 id={titleId} className="text-[13px] font-medium text-ink">
+        {title}
+      </h2>
       {children}
-      {error ? <span className={s.err}>{error}</span> : null}
-      <div className={s.acts}>
-        <button className={s.b} type="button" onClick={onCancel}>
-          Отмена
-        </button>
-        <button
-          className={`${s.b} ${confirmClass}`}
-          type="button"
-          disabled={busy}
-          onClick={onConfirm}
-        >
+      {error ? <span className="block text-xs text-crit-ink">{error}</span> : null}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel}>Отмена</Button>
+        <Button variant={confirmVariant} disabled={busy} onClick={onConfirm}>
           {confirmLabel}
-        </button>
+        </Button>
       </div>
     </div>
   );
 }
 
 /**
- * Header of the player profile: avatar, the name as a link to the Steam profile, one line of
- * stats, the red ban line while a ban binds, and the moderation buttons. «Забанить ник»,
- * «Кикнуть» and «Забанить» open the mockup's confirmation popovers: the nick ban adds an exact
- * `banned_name_rules` row, kick and ban go over RCON (`POST /api/v1/moderation/bulk`
- * with one target) to the server of the player's open session. «Предупредить» opens
- * {@link QuickModerationDialog}, whose message the player reads. «Разбанить» replaces
- * «Забанить» while a ban binds and reverts it through the shared unban flow.
+ * Header of the player profile (the design system's detail header): back arrow, avatar, the name
+ * with role and «в игре» badges, one mono line of facts, the red ban line while a ban binds, and
+ * the moderation buttons. «Забанить ник», «Кикнуть» and «Забанить» open confirmation popovers: the
+ * nick ban adds an exact `banned_name_rules` row, kick and ban go over RCON
+ * (`POST /api/v1/moderation/bulk` with one target) to the server of the player's open session.
+ * «Предупредить» opens {@link QuickModerationDialog}, whose message the player reads. «Разбанить»
+ * replaces «Забанить» while a ban binds and reverts it through the shared unban flow.
  */
 export function ProfileHeader({
   playerId,
@@ -162,6 +163,7 @@ export function ProfileHeader({
     permissions.includes(term.permanent ? 'mod:ban_perm' : 'mod:ban_temp'),
   );
   const [openPop, setOpenPop] = useState<OpenPop>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [warnDialog, setWarnDialog] = useState<{
     serverId: string;
     serverName: string | null;
@@ -205,6 +207,7 @@ export function ProfileHeader({
   function togglePop(pop: Exclude<OpenPop, null>) {
     setReason('');
     setPopError(null);
+    setMenuOpen(false);
     setOpenPop(openPop === pop ? null : pop);
   }
 
@@ -351,19 +354,16 @@ export function ProfileHeader({
   }
 
   const reasonField = (label: string, optional: boolean) => (
-    <div className={s.fld}>
-      <label htmlFor={reasonId}>
+    <div>
+      <label htmlFor={reasonId} className={FIELD_LABEL}>
         {label}
-        {optional ? <span className={s.nil}> (необязательно)</span> : null}
+        {optional ? <span className="text-ink-4"> (необязательно)</span> : null}
       </label>
-      <input
+      <TextInput
         id={reasonId}
-        className={s.in}
-        type="text"
         value={reason}
-        aria-invalid={popError && !optional ? true : undefined}
+        invalid={Boolean(popError) && !optional}
         onChange={(event) => setReason(event.target.value)}
-        // biome-ignore lint/a11y/noAutofocus: the popover opens on an explicit click and its first field takes focus, as in the mockup
         autoFocus
       />
     </div>
@@ -422,296 +422,284 @@ export function ProfileHeader({
     });
   const firstDanger = sheetActions.findIndex((action) => action.danger);
 
+  /** «⋯» on desktop: the same items as the Drawer, the punitive one last (§1.2). */
+  const menuItems: MenuItem[] = [];
+  if (steamHref) {
+    menuItems.push({
+      kind: 'action',
+      label: 'Открыть в Steam',
+      onSelect: () => {
+        window.open(steamHref, '_blank', 'noopener,noreferrer');
+      },
+    });
+  }
+  menuItems.push({
+    kind: 'action',
+    label: linkCopied ? 'Ссылка скопирована' : 'Копировать ссылку на профиль',
+    onSelect: () => void copyLink(),
+  });
+  if (canBanNick) {
+    menuItems.push({ kind: 'separator' });
+    menuItems.push({
+      kind: 'action',
+      label: 'Забанить ник…',
+      tone: 'destructive',
+      disabled: isSelf,
+      onSelect: () => togglePop('nick'),
+    });
+  }
+
   const dash = (value: string | null) => value ?? '—';
+  const fact = (label: string, value: string) => (
+    <span key={label}>
+      <span className="font-sans">{label}</span> <b className="font-normal text-ink-2">{value}</b>
+    </span>
+  );
+
+  const avatar = avatarUrl ? (
+    // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
+    <img
+      data-testid="player-avatar"
+      className="size-10 rounded-card border border-line bg-raised object-cover"
+      src={avatarUrl}
+      alt="Аватар игрока"
+    />
+  ) : (
+    <span
+      data-testid="player-avatar"
+      aria-hidden="true"
+      className="grid size-10 place-items-center rounded-card border border-line bg-raised text-ink-3"
+    >
+      <AvatarPlaceholder />
+    </span>
+  );
 
   return (
-    <header className={s.top}>
-      {back ? (
-        <Link
-          href={back.href}
-          aria-label={back.label}
-          className="grid h-7 w-7 shrink-0 place-items-center self-start rounded-ctl text-ink-2 no-underline transition-colors hover:bg-raised hover:text-ink pointer-coarse:size-10"
-        >
-          <span aria-hidden>←</span>
-        </Link>
-      ) : null}
-      {avatarUrl ? (
-        // biome-ignore lint/performance/noImgElement: avatar_url is a stored external Steam URL, not optimizable by next/image
-        <img data-testid="player-avatar" className={s.avatar} src={avatarUrl} alt="Аватар игрока" />
-      ) : (
-        <span data-testid="player-avatar" aria-hidden="true" className={s.avatar}>
-          <AvatarPlaceholder />
-        </span>
-      )}
-      <div className={s.who}>
-        <div className={s.whor}>
-          <h1 className={s.name} title={name}>
-            {/* Ник — текст, не ссылка (макет, review-pkg4 RB1): путь в Steam — в «⋯» и в «Идентификаторах». */}
-            {name}
-          </h1>
-          {badges}
-        </div>
-        {steamId64 ? (
-          // SteamID64 второй строкой под ником: ⧉ по наведению, тап на таче, тост (§2.C, §4b.7).
-          <PlayerIdLine value={steamId64} />
-        ) : null}
-        <div className={s.meta}>
-          <span>
-            Первый визит <b>{stats.firstSeenLabel}</b>
-          </span>
-          <span>
-            Матчей всего <b>{dash(stats.matches === null ? null : String(stats.matches))}</b>
-          </span>
-          <span>
-            На сервере <b>{stats.serverHoursLabel}</b>
-          </span>
-          <span>
-            К/Д <b>{dash(stats.kd === null ? null : stats.kd.toFixed(2))}</b>
-          </span>
-        </div>
-        {banLine ? (
-          <output className={s.banline}>
-            <i aria-hidden="true" />
-            <span>{banLine.text}</span>
-          </output>
-        ) : null}
-      </div>
-      <div className={s.spacer} />
-      <div className={s.actions} ref={actionsRef}>
-        {canMessage ? (
-          <button className={s.b} type="button" onClick={() => setDmOpen(true)}>
-            Сообщение
-          </button>
-        ) : null}
-        {abilities.warn && !compact ? (
-          <button className={s.b} type="button" {...selfProps} onClick={() => void openWarn()}>
-            Предупредить
-          </button>
-        ) : null}
-        {abilities.kick ? (
-          <div className={s.pw}>
-            <button
-              className={s.b}
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={openPop === 'kick'}
-              {...selfProps}
-              onClick={() => togglePop('kick')}
-            >
-              Кикнуть
-            </button>
-            {openPop === 'kick' ? (
-              <ConfirmPopover
-                title={`Кикнуть ${name}?`}
-                error={popError}
-                busy={busy}
-                confirmLabel="Кикнуть"
-                confirmClass={s.bPri ?? ''}
-                onCancel={() => setOpenPop(null)}
-                onConfirm={confirmKick}
-              >
-                {reasonField('Причина', true)}
-              </ConfirmPopover>
+    <>
+      <DetailHeader
+        title={<span title={name}>{name}</span>}
+        {...(back ? { backHref: back.href, backLabel: back.label } : {})}
+        avatar={avatar}
+        badges={badges}
+        meta={
+          <>
+            {steamId64 ? <span className="text-ink-2">{steamId64}</span> : null}
+            {fact('Первый визит', stats.firstSeenLabel)}
+            {fact('Матчей всего', dash(stats.matches === null ? null : String(stats.matches)))}
+            {fact('На сервере', stats.serverHoursLabel)}
+            {fact('К/Д', dash(stats.kd === null ? null : stats.kd.toFixed(2)))}
+            {banLine ? (
+              <output className="flex basis-full items-center gap-2 font-sans text-[13px] font-medium text-crit-ink">
+                <i aria-hidden="true" className="size-1.5 rounded-full bg-crit" />
+                <span>{banLine.text}</span>
+              </output>
             ) : null}
-          </div>
-        ) : null}
-        {banLine ? (
-          canUnban ? (
-            <div className={s.pw}>
-              {compact ? null : (
-                <button
-                  className={s.b}
-                  type="button"
+          </>
+        }
+        actions={
+          <div ref={actionsRef} className="flex flex-wrap items-center gap-2">
+            {canMessage ? <Button onClick={() => setDmOpen(true)}>Сообщение</Button> : null}
+            {abilities.warn && !compact ? (
+              <Button {...selfProps} onClick={() => void openWarn()}>
+                Предупредить
+              </Button>
+            ) : null}
+            {abilities.kick ? (
+              <div className="relative">
+                <Button
                   aria-haspopup="dialog"
-                  aria-expanded={openPop === 'unban'}
-                  onClick={() => togglePop('unban')}
+                  aria-expanded={openPop === 'kick'}
+                  {...selfProps}
+                  onClick={() => togglePop('kick')}
                 >
-                  Разбанить
-                </button>
+                  Кикнуть
+                </Button>
+                {openPop === 'kick' ? (
+                  <ConfirmPopover
+                    title={`Кикнуть ${name}?`}
+                    error={popError}
+                    busy={busy}
+                    confirmLabel="Кикнуть"
+                    confirmVariant="primary"
+                    onCancel={() => setOpenPop(null)}
+                    onConfirm={confirmKick}
+                  >
+                    {reasonField('Причина', true)}
+                  </ConfirmPopover>
+                ) : null}
+              </div>
+            ) : null}
+            {banLine ? (
+              canUnban ? (
+                <div className="relative">
+                  {compact ? null : (
+                    <Button
+                      aria-haspopup="dialog"
+                      aria-expanded={openPop === 'unban'}
+                      onClick={() => togglePop('unban')}
+                    >
+                      Разбанить
+                    </Button>
+                  )}
+                  {openPop === 'unban' ? (
+                    <ConfirmPopover
+                      title={`Разбанить ${name}?`}
+                      error={popError}
+                      busy={busy}
+                      confirmLabel="Разбанить"
+                      confirmVariant="primary"
+                      onCancel={() => setOpenPop(null)}
+                      onConfirm={confirmUnban}
+                    >
+                      {reasonField('Причина', false)}
+                    </ConfirmPopover>
+                  ) : null}
+                </div>
+              ) : null
+            ) : abilities.ban && banTerms.length > 0 ? (
+              <div className="relative">
+                {compact ? null : (
+                  <Button
+                    aria-haspopup="dialog"
+                    aria-expanded={openPop === 'ban'}
+                    {...selfProps}
+                    onClick={() => togglePop('ban')}
+                  >
+                    Забанить
+                  </Button>
+                )}
+                {openPop === 'ban' ? (
+                  <ConfirmPopover
+                    title={`Забанить ${name}`}
+                    error={popError}
+                    busy={busy}
+                    confirmLabel="Забанить"
+                    confirmVariant="destructive"
+                    onCancel={() => setOpenPop(null)}
+                    onConfirm={confirmBan}
+                  >
+                    <div>
+                      <label htmlFor={termId} className={FIELD_LABEL}>
+                        Срок
+                      </label>
+                      <Select
+                        id={termId}
+                        value={banTerm}
+                        onChange={(event) => setBanTerm(event.target.value)}
+                      >
+                        {banTerms.map((term) => (
+                          <option key={term.value} value={term.value}>
+                            {term.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    {reasonField('Причина', false)}
+                  </ConfirmPopover>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="relative">
+              {compact ? (
+                <IconButton
+                  icon={<DotsGlyph />}
+                  label="Ещё действия"
+                  aria-haspopup="dialog"
+                  aria-expanded={sheetOpen}
+                  className="border border-line-2"
+                  onClick={() => {
+                    setOpenPop(null);
+                    setSheetOpen(true);
+                  }}
+                />
+              ) : (
+                <Menu
+                  trigger={{
+                    label: <DotsGlyph />,
+                    ariaLabel: 'Ещё действия',
+                    title: 'Ещё действия',
+                    className:
+                      'grid size-8 place-items-center rounded-ctl border border-line-2 text-ink-2 transition-colors hover:bg-raised hover:text-ink',
+                  }}
+                  items={menuItems}
+                  open={menuOpen}
+                  onOpenChange={(next) => {
+                    if (next) setOpenPop(null);
+                    setMenuOpen(next);
+                  }}
+                  align="end"
+                />
               )}
-              {openPop === 'unban' ? (
+              {compact ? (
+                <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
+                  <DrawerContent>
+                    <DrawerHeader>
+                      <DrawerTitle>{name}</DrawerTitle>
+                    </DrawerHeader>
+                    <div className="flex flex-col px-2">
+                      {sheetActions.map((action, index) => {
+                        const itemClass = `flex h-11 items-center gap-2 rounded-ctl px-3 text-left text-sm no-underline hover:bg-raised ${
+                          action.danger ? 'text-crit-ink' : 'text-ink'
+                        } ${action.danger && index === firstDanger && index > 0 ? 'mt-1 border-t border-line pt-1' : ''}`;
+                        return action.href ? (
+                          <a
+                            key={action.label}
+                            className={itemClass}
+                            href={action.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={action.run}
+                          >
+                            {action.label}
+                            <ExternalGlyph />
+                            <span className="sr-only"> — откроется в новой вкладке</span>
+                          </a>
+                        ) : (
+                          <button
+                            key={action.label}
+                            type="button"
+                            className={itemClass}
+                            disabled={action.disabled === true}
+                            title={action.disabled ? SELF_ACTION_HINT : undefined}
+                            onClick={action.run}
+                          >
+                            {action.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <DrawerFooter>
+                      <DrawerClose className="h-10 rounded-ctl border border-line-2 text-sm text-ink">
+                        Отмена
+                      </DrawerClose>
+                    </DrawerFooter>
+                  </DrawerContent>
+                </Drawer>
+              ) : null}
+              {openPop === 'nick' ? (
                 <ConfirmPopover
-                  title={`Разбанить ${name}?`}
+                  title={`Забанить ник «${name}»?`}
                   error={popError}
                   busy={busy}
-                  confirmLabel="Разбанить"
-                  confirmClass={s.bPri ?? ''}
+                  confirmLabel="Забанить ник"
+                  confirmVariant="destructive"
                   onCancel={() => setOpenPop(null)}
-                  onConfirm={confirmUnban}
+                  onConfirm={confirmNickBan}
                 >
-                  {reasonField('Причина', false)}
+                  {reasonField('Причина', true)}
                 </ConfirmPopover>
               ) : null}
             </div>
-          ) : null
-        ) : abilities.ban && banTerms.length > 0 ? (
-          <div className={s.pw}>
-            {compact ? null : (
-              <button
-                className={`${s.b} ${s.bDangerOutline}`}
-                type="button"
-                aria-haspopup="dialog"
-                aria-expanded={openPop === 'ban'}
-                {...selfProps}
-                onClick={() => togglePop('ban')}
+            {note ? (
+              <output
+                className={`w-full text-right text-xs md:order-last ${note.bad ? 'text-crit-ink' : 'text-ink-3'}`}
               >
-                Забанить
-              </button>
-            )}
-            {openPop === 'ban' ? (
-              <ConfirmPopover
-                title={`Забанить ${name}`}
-                error={popError}
-                busy={busy}
-                confirmLabel="Забанить"
-                confirmClass={s.bDanger ?? ''}
-                onCancel={() => setOpenPop(null)}
-                onConfirm={confirmBan}
-              >
-                <div className={s.fld}>
-                  <label htmlFor={termId}>Срок</label>
-                  <span className={s.sel} style={{ width: '100%' }}>
-                    <select
-                      id={termId}
-                      className={s.in}
-                      value={banTerm}
-                      onChange={(event) => setBanTerm(event.target.value)}
-                    >
-                      {banTerms.map((term) => (
-                        <option key={term.value} value={term.value}>
-                          {term.label}
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronIcon />
-                  </span>
-                </div>
-                {reasonField('Причина', false)}
-              </ConfirmPopover>
+                {note.text}
+              </output>
             ) : null}
           </div>
-        ) : null}
-        <div className={s.pw}>
-          <button
-            className={`${s.b} ${s.bIcon}`}
-            type="button"
-            aria-haspopup={compact ? 'dialog' : 'menu'}
-            aria-expanded={compact ? sheetOpen : openPop === 'more' || openPop === 'nick'}
-            aria-label="Ещё действия"
-            onClick={() => {
-              if (!compact) {
-                togglePop('more');
-                return;
-              }
-              setOpenPop(null);
-              setSheetOpen(true);
-            }}
-          >
-            <DotsGlyph />
-          </button>
-          {openPop === 'more' ? (
-            <div className={`${s.pop} ${s.popMenu}`} role="menu" aria-label="Ещё действия">
-              {steamHref ? (
-                <a
-                  className={s.mi}
-                  role="menuitem"
-                  href={steamHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setOpenPop(null)}
-                >
-                  Открыть в Steam
-                  <ExternalGlyph />
-                  <span className={s.sr}> — откроется в новой вкладке</span>
-                </a>
-              ) : null}
-              <button
-                className={s.mi}
-                type="button"
-                role="menuitem"
-                onClick={() => void copyLink()}
-              >
-                {linkCopied ? 'Ссылка скопирована' : 'Копировать ссылку на профиль'}
-              </button>
-              {/* Карающее — последним (§1.2), как в мобильном Drawer. */}
-              {canBanNick ? <hr className={s.miSep} /> : null}
-              {canBanNick ? (
-                <button
-                  className={`${s.mi} ${s.miDanger}`}
-                  type="button"
-                  role="menuitem"
-                  {...selfProps}
-                  onClick={() => togglePop('nick')}
-                >
-                  Забанить ник…
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-          {compact ? (
-            <Drawer open={sheetOpen} onOpenChange={setSheetOpen}>
-              <DrawerContent>
-                <DrawerHeader>
-                  <DrawerTitle>{name}</DrawerTitle>
-                </DrawerHeader>
-                <div className="flex flex-col px-2">
-                  {sheetActions.map((action, index) => {
-                    const itemClass = `flex h-11 items-center gap-2 rounded-ctl px-3 text-left text-sm no-underline hover:bg-raised ${
-                      action.danger ? 'text-crit-ink' : 'text-ink'
-                    } ${action.danger && index === firstDanger && index > 0 ? 'mt-1 border-t border-line pt-1' : ''}`;
-                    return action.href ? (
-                      <a
-                        key={action.label}
-                        className={itemClass}
-                        href={action.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={action.run}
-                      >
-                        {action.label}
-                        <ExternalGlyph />
-                        <span className={s.sr}> — откроется в новой вкладке</span>
-                      </a>
-                    ) : (
-                      <button
-                        key={action.label}
-                        type="button"
-                        className={itemClass}
-                        disabled={action.disabled === true}
-                        title={action.disabled ? SELF_ACTION_HINT : undefined}
-                        onClick={action.run}
-                      >
-                        {action.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <DrawerFooter>
-                  <DrawerClose className="h-10 rounded-ctl border border-line-2 text-sm text-ink">
-                    Отмена
-                  </DrawerClose>
-                </DrawerFooter>
-              </DrawerContent>
-            </Drawer>
-          ) : null}
-          {openPop === 'nick' ? (
-            <ConfirmPopover
-              title={`Забанить ник «${name}»?`}
-              error={popError}
-              busy={busy}
-              confirmLabel="Забанить ник"
-              confirmClass={s.bDanger ?? ''}
-              onCancel={() => setOpenPop(null)}
-              onConfirm={confirmNickBan}
-            >
-              {reasonField('Причина', true)}
-            </ConfirmPopover>
-          ) : null}
-        </div>
-        {note ? (
-          <output className={`${s.actionNote}${note.bad ? ` ${s.bad}` : ''}`}>{note.text}</output>
-        ) : null}
-      </div>
+        }
+      />
       {warnDialog ? (
         <QuickModerationDialog
           serverId={warnDialog.serverId}
@@ -731,6 +719,6 @@ export function ProfileHeader({
           onOpenChange={setDmOpen}
         />
       ) : null}
-    </header>
+    </>
   );
 }
