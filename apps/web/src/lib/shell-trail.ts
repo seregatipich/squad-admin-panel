@@ -64,17 +64,9 @@ export interface ShellTrail {
   serverId: string | null;
 }
 
-/**
- * Server named by the address. A server page carries the id in the path;
- * `/statistics?server=<id>` carries it in the query, and that page then uses
- * the same header trail as a server section.
- */
-export function serverIdFromLocation(pathname: string, search = ''): string | null {
-  const fromPath = serverIdFromPath(pathname);
-  if (fromPath) return fromPath;
-  if (pathname !== '/statistics') return null;
-  const id = new URLSearchParams(search.replace(/^\?/, '')).get('server');
-  return id || null;
+/** Server named by the address: a server page carries the id in the path. */
+export function serverIdFromLocation(pathname: string, _search = ''): string | null {
+  return serverIdFromPath(pathname);
 }
 
 /** Whether the header should offer the server switcher for this address. */
@@ -147,8 +139,6 @@ function sectionLabel(
  * Breadcrumb for `pathname`. `groups` is the sidebar tree plus the pages that left it
  * (`NAV_ALL`), so a settings page still reads «Настройки / Автоматика / Discord».
  * `search` is the query string (`server`, without a leading `?`): on
- * `/statistics` a chosen server replaces the tools trail with
- * «Серверы / сервер / Статистика».
  * `phoneOverview` — the header is narrow (<1024px), where the server overview is split into
  * tabs: the last crumb then names the open tab («Чат»), not «Обзор».
  */
@@ -166,16 +156,6 @@ export function shellTrail(
       leading: [{ label: servers?.label ?? t('nav.group.servers'), href: '/servers' }],
       trailing: section ? [{ label: section }] : [],
       serverId: pathServerId,
-    };
-  }
-
-  const statisticsServerId = serverIdFromLocation(pathname, search);
-  if (statisticsServerId) {
-    const servers = groups.find((group) => group.labelKey === 'nav.group.servers');
-    return {
-      leading: [{ label: servers?.label ?? t('nav.group.servers'), href: '/servers' }],
-      trailing: [{ label: t('nav.statistics') }],
-      serverId: statisticsServerId,
     };
   }
 

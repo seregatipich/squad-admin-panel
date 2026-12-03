@@ -19,23 +19,6 @@ describe('shellTrail', () => {
     });
   });
 
-  it('does not repeat a column when it shares the page name', () => {
-    expect(shellTrail('/statistics', NAV_ALL)).toEqual({
-      leading: [{ label: 'Аналитика' }, { label: 'Статистика' }],
-      trailing: [],
-      serverId: null,
-    });
-  });
-
-  it('names one statistics server the way a server section is named', () => {
-    expect(shellTrail('/statistics', NAV_ALL, 'server=abc')).toEqual({
-      leading: [{ label: 'Серверы', href: '/servers' }],
-      trailing: [{ label: 'Статистика' }],
-      serverId: 'abc',
-    });
-    expect(shellTrail('/statistics', NAV_ALL, '?server=abc').serverId).toBe('abc');
-  });
-
   it('keeps a column that has no page of its own', () => {
     expect(shellTrail('/settings/integrations/discord', NAV_ALL)).toEqual({
       leading: [
@@ -112,8 +95,6 @@ describe('inServerContext', () => {
   it('is true only on open server pages', () => {
     expect(inServerContext('/dashboard')).toBe(false);
     expect(inServerContext('/servers/abc/configs')).toBe(true);
-    expect(inServerContext('/statistics')).toBe(false);
-    expect(inServerContext('/statistics', 'server=abc')).toBe(true);
     expect(inServerContext('/chat')).toBe(false);
     expect(inServerContext('/servers')).toBe(false);
     expect(inServerContext('/settings/account')).toBe(false);

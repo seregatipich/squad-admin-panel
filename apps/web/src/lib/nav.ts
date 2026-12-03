@@ -166,11 +166,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
     labelKey: 'nav.group.analytics',
     items: [
       {
-        href: '/statistics',
-        labelKey: 'nav.statistics',
-        hintKey: 'nav.hint.statistics',
-      },
-      {
         href: '/leaderboards',
         labelKey: 'nav.leaderboards',
         hintKey: 'nav.hint.leaderboards',

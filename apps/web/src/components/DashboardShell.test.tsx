@@ -208,20 +208,6 @@ describe('DashboardShell', () => {
     expect(within(trail).getByText('Мониторинг')).toHaveAttribute('aria-current', 'page');
   });
 
-  it('names a chosen statistics server between Серверы and Статистика', () => {
-    mockUsePathname.mockReturnValue('/statistics');
-    mockUseSearchParams.mockReturnValue(new URLSearchParams('server=abc'));
-    renderShell(['server:view', 'events:view']);
-
-    const trail = screen.getByRole('navigation', { name: 'Вы здесь' });
-    expect(within(trail).getByRole('link', { name: 'Серверы' })).toHaveAttribute(
-      'href',
-      '/servers',
-    );
-    expect(within(trail).getByText('Статистика')).toHaveAttribute('aria-current', 'page');
-    expect(within(trail).queryByText('Инструменты')).not.toBeInTheDocument();
-  });
-
   it('spans the header across the viewport and keeps the wordmark above the sidebar', () => {
     renderShell([]);
 
