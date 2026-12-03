@@ -10,6 +10,8 @@
  */
 
 import {
+  type AssignmentView,
+  activeRoles,
   type CallerKind,
   type CurrentSessionView,
   isPermission,
@@ -53,6 +55,8 @@ export interface Me {
   reauth_required?: readonly Permission[];
   /** The cookie session (login time, dangerous window). */
   session?: CurrentSessionView | null;
+  /** Role assignments in force (`active` only; expired and revoked ones are dropped). */
+  roles?: readonly AssignmentView[];
 }
 
 /**
@@ -190,6 +194,7 @@ export function toMe(me: MeView, view: MyPermissionsView): Me {
     grants,
     reauth_required: reauth,
     session: me.session,
+    roles: activeRoles(view),
   };
 }
 

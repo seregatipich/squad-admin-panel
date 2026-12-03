@@ -34,6 +34,14 @@ export const ERROR_CODES = {
   forbidden: 'forbidden',
   routeNotFound: 'route_not_found',
   rateLimited: 'rate_limited',
+  /** `403`: a dangerous action from a player token or service account (needs a session). */
+  dangerousRequiresSession: 'dangerous_requires_session',
+  /** `403`: a mutation whose `Origin` is not the panel's origin (CSRF guard). */
+  csrfOriginMismatch: 'csrf_origin_mismatch',
+  /** `400`: `limit` outside `1..=max` for a paged list. */
+  invalidLimit: 'invalid_limit',
+  /** `400`: an unknown or tampered `cursor`. */
+  invalidCursor: 'invalid_cursor',
 } as const;
 
 /**

@@ -210,3 +210,8 @@ export function isMyPermissionsView(value: unknown): value is MyPermissionsView 
 export function knownGrants(view: MyPermissionsView): PermissionGrant[] {
   return view.permissions.filter((grant) => isPermission(grant.permission));
 }
+
+/** Role assignments in force; `roles` also lists expired and revoked ones (`active: false`). */
+export function activeRoles(view: MyPermissionsView): readonly AssignmentView[] {
+  return view.roles.filter((role) => role.active);
+}
