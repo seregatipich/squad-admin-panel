@@ -158,6 +158,8 @@ export function useServerOverview(id: string): ServerOverview {
 
   const server = toDetailRow(data);
   if (!server) return { phase: 'error', message: 'Некорректный ответ сервера', refresh };
+  const containerLogsExist =
+    server.status === 'running' || server.status === 'starting' || server.status === 'stopping';
   const live = stateResource.data ? toServerLive(stateResource.data) : null;
   const running = server.status === 'running';
 
@@ -184,9 +186,8 @@ export function useServerOverview(id: string): ServerOverview {
     statusView: STATUS_VIEW[server.status] ?? { state: 'idle', label: server.status },
     currentMap: live?.layer ? currentMapName(live.layer, null) : null,
     external: false,
-    // The container log panel streams `/servers/{id}/logs/ws`, which garnison-backend lacks
-    // (it has `GET /servers/{id}/log`): the panel stays hidden until it reads that route.
-    logsEnabled: false,
-    containerLogsExist: false,
+    // `GET /servers/{id}/log` tails the server's log while the server process exists.
+    logsEnabled: containerLogsExist && canDownloadLogs,
+    containerLogsExist,
   };
 }
