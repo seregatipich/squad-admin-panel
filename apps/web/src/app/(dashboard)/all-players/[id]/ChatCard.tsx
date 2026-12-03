@@ -2,17 +2,15 @@
 
 import { useId, useState } from 'react';
 import { useApiResource } from '@/lib/use-polled-resource';
-import { buildChatQuery, EMPTY_CHAT_FILTERS, parseChatPage, scopeLabel } from './chat-history';
+import {
+  CHAT_WINDOW_DAYS,
+  channelLabel,
+  parseChatPage,
+  playerChatHistoryPath,
+} from './chat-history';
 import s from './profile.module.css';
 import { fmtShortDateTime, highlightSegments, splitChatCommand } from './profile-format';
 import { ChevronIcon } from './profile-icons';
-
-const CHANNELS = [
-  { value: '', label: 'Все каналы' },
-  { value: 'team', label: 'Команда' },
-  { value: 'squad', label: 'Отряд' },
-  { value: 'admin', label: 'Админ' },
-] as const;
 
 const LIMITS = [10, 25, 50] as const;
 
@@ -33,21 +31,20 @@ function Highlighted({ text, query }: { text: string; query: string }) {
 }
 
 /**
- * «Чат»: the player's latest messages (channel and count filters go to the API); the search
- * box filters the loaded rows in place, hiding the rest and marking the matches. A leading
+ * «Чат»: the player's messages of the last {@link CHAT_WINDOW_DAYS} days (the count goes to the
+ * API; it has no channel filter); the search box filters the loaded rows in place, hiding the
+ * rest and marking the matches. A leading
  * `!command` renders as a mono chip while no search is typed.
  */
 export function ChatCard({ playerId }: { playerId: string }) {
-  const [scope, setScope] = useState('');
   const [limit, setLimit] = useState<number>(LIMITS[0]);
   const [query, setQuery] = useState('');
   const searchId = useId();
-  const channelId = useId();
   const limitId = useId();
-  const read = useApiResource(
-    `/api/v1/chat/messages${buildChatQuery(playerId, { ...EMPTY_CHAT_FILTERS, scope }, null, limit)}`,
-    { parse: parseChatPage },
-  );
+  const [from] = useState(() => new Date(Date.now() - CHAT_WINDOW_DAYS * 86_400_000).toISOString());
+  const read = useApiResource(playerChatHistoryPath(playerId, from, limit), {
+    parse: parseChatPage,
+  });
   const needle = query.trim().toLowerCase();
   const messages = (read.data?.items ?? []).filter(
     (message) => !needle || message.message.toLowerCase().includes(needle),
@@ -69,24 +66,6 @@ export function ChatCard({ playerId }: { playerId: string }) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <label htmlFor={channelId} className={s.sr}>
-            Канал
-          </label>
-          <span className={`${s.sel} ${s.wChannel}`}>
-            <select
-              id={channelId}
-              className={s.in}
-              value={scope}
-              onChange={(event) => setScope(event.target.value)}
-            >
-              {CHANNELS.map((channel) => (
-                <option key={channel.value} value={channel.value}>
-                  {channel.label}
-                </option>
-              ))}
-            </select>
-            <ChevronIcon />
-          </span>
           <label htmlFor={limitId} className={s.sr}>
             Количество сообщений
           </label>
@@ -136,10 +115,13 @@ export function ChatCard({ playerId }: { playerId: string }) {
               messages.map((message) => {
                 const { command, rest } = splitChatCommand(message.message);
                 return (
-                  <tr key={message.id} className={`${s.row} ${s.rChat}`}>
-                    <td className={s.mono}>{fmtShortDateTime(message.sentAt)}</td>
+                  <tr
+                    key={`${message.server_id}:${message.event_id}`}
+                    className={`${s.row} ${s.rChat}`}
+                  >
+                    <td className={s.mono}>{fmtShortDateTime(message.at)}</td>
                     <td>
-                      <span className={`${s.tag} ${s.tgOff}`}>{scopeLabel(message.scope)}</span>
+                      <span className={`${s.tag} ${s.tgOff}`}>{channelLabel(message.channel)}</span>
                     </td>
                     <td className={s.mono}>
                       {needle || !command ? (
