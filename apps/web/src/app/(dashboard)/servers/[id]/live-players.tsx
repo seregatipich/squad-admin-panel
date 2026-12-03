@@ -18,7 +18,7 @@ import { apiFetch } from '@/lib/api';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
 import { useMediaQuery } from '@/lib/use-media-query';
-import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import { MobilePlayersTab } from './overview/mobile/MobilePlayersTab';
 import type { RosterTeamSummary } from './overview/roster-summary';
 import { prefetchPlayerCard } from './player-card-prefetch';
@@ -90,10 +90,7 @@ export interface RosterMark {
   severity: number;
 }
 
-interface MarksSummaryItem {
-  player_id: string;
-  marks?: RosterMark[];
-}
+const NO_MARKS: ReadonlyMap<string, RosterMark[]> = new Map();
 
 /** Tailwind `md`: from here the roster is a table, below it a card list. */
 const ROSTER_DESKTOP_QUERY = '(min-width: 768px)';
@@ -219,20 +216,10 @@ export const LivePlayers = memo(function LivePlayers({
   // остаётся запасным вариантом, пока игрок вышел с сервера.
   const [clickedPlayer, setClickedPlayer] = useState<RosterPlayer | null>(null);
   const [dmTarget, setDmTarget] = useState<DirectMessageTarget | null>(null);
-  // Активные метки игроков — один сводный запрос на весь ростер вместо
-  // запроса на строку; без `player:view` флажок меток просто не рисуется.
-  const marksSummary = useApiResource<{ items?: MarksSummaryItem[] }>(
-    '/api/v1/marks/active-summary',
-  ).data;
-  const marksByPlayer = useMemo<ReadonlyMap<string, RosterMark[]>>(
-    () =>
-      new Map(
-        Array.isArray(marksSummary?.items)
-          ? marksSummary.items.map((entry) => [entry.player_id, entry.marks ?? []])
-          : [],
-      ),
-    [marksSummary],
-  );
+  // garnison-backend has no roster-wide marks summary (`/marks/active-summary` is gone, and a
+  // per-row `GET /players/{id}/marks` would be one request per player): the roster shows no
+  // mark flags; the player card still lists the marks.
+  const marksByPlayer = NO_MARKS;
 
   // Массовый выбор чекбоксами в ростере убран: действия — по строке и из карточки.
   const canBulk = false;
