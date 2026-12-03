@@ -8,14 +8,17 @@ import ServerSectionLayout from './ServerSectionLayout';
 
 const SERVER_ID = 'srv-1';
 
-function stubServerFetch(displayName = 'Squad EU #1', runtime = 'container') {
+function stubServerFetch(displayName = 'Squad EU #1') {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () =>
       Promise.resolve(
-        new Response(JSON.stringify({ server: { display_name: displayName, runtime } }), {
-          status: 200,
-        }),
+        new Response(
+          JSON.stringify({ id: SERVER_ID, name: displayName, display_name: displayName }),
+          {
+            status: 200,
+          },
+        ),
       ),
     ),
   );
@@ -148,48 +151,9 @@ describe('ServerSectionLayout', () => {
   });
 });
 
-describe('ServerSectionLayout — внешний сервер', () => {
-  it('прячет контейнерный подраздел, оставляет конфиги и помечает сервер бейджем', async () => {
-    // У внешнего сервера нет контейнера — API отвечает на мониторинг 409, поэтому этой вкладки
-    // нет. Конфиги есть: копия с игрового хоста, только для чтения (#212).
-    stubServerFetch('RAAS/AAS #1', 'external');
-    await renderLayout();
-    await waitFor(() => expect(screen.getByText('внешний')).toBeInTheDocument());
-
-    const nav = screen.getByRole('navigation', { name: 'Разделы сервера' });
-    const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
-    expect(labels).toEqual([
-      'Обзор',
-      'События',
-      'Боевой лог',
-      'Конфиги',
-      'Планировщик',
-      'Настройки',
-    ]);
-  });
-
-  it('на прямом заходе в мониторинг внешнего сервера выбирает его вкладку и объясняет, почему пусто', async () => {
-    setPathname(`/servers/${SERVER_ID}/monitoring`);
-    stubServerFetch('RAAS/AAS #1', 'external');
-    await renderLayout();
-    await waitFor(() => expect(screen.getByText('внешний')).toBeInTheDocument());
-
-    expect(screen.getByRole('link', { name: 'Мониторинг' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(screen.getByRole('link', { name: 'Обзор' })).not.toHaveAttribute('aria-current');
-    expect(screen.getByText('Мониторинг недоступен для внешнего сервера')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Открыть обзор сервера' })).toHaveAttribute(
-      'href',
-      `/servers/${SERVER_ID}`,
-    );
-    // The subsection itself (and its metrics request) is not mounted.
-    expect(screen.queryByText('содержимое подраздела')).not.toBeInTheDocument();
-  });
-
+describe('ServerSectionLayout — подразделы', () => {
   it('у контейнерного сервера показывает все подразделы и не вешает бейдж', async () => {
-    stubServerFetch('Squad EU #1', 'container');
+    stubServerFetch('Squad EU #1');
     await renderLayout();
     await waitFor(() =>
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Squad EU #1'),
@@ -198,7 +162,6 @@ describe('ServerSectionLayout — внешний сервер', () => {
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent);
     expect(labels).toContain('Конфиги');
     expect(labels).toContain('Мониторинг');
-    expect(screen.queryByText('внешний')).not.toBeInTheDocument();
   });
 
   it('не показывает контейнерные вкладки, пока тип сервера неизвестен', async () => {
@@ -232,7 +195,7 @@ describe('ServerSectionLayout — внешний сервер', () => {
 
     await act(async () => {
       resolve(
-        new Response(JSON.stringify({ server: { display_name: 'EU', runtime: 'container' } }), {
+        new Response(JSON.stringify({ id: SERVER_ID, name: 'EU', display_name: 'EU' }), {
           status: 200,
         }),
       );

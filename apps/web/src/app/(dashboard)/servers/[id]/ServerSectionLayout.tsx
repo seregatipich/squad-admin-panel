@@ -1,15 +1,11 @@
 'use client';
 
-import { MonitorOff } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { use, useState } from 'react';
 import {
-  Badge,
   BottomSheet,
   Button,
-  ButtonLink,
-  EmptyState,
   PageContainer,
   PageHeader,
   SegmentedNav,
@@ -45,8 +41,9 @@ const CONTAINER_ONLY_PATHS = new Set(['/monitoring']);
 
 const FALLBACK_TITLE = 'Сервер';
 
+/** `GET /servers/{id}` as the header reads it (`display_name` is aliased from `name`). */
 interface ServerNameResponse {
-  server: { display_name: string; runtime?: string };
+  display_name: string;
 }
 
 /**
@@ -78,34 +75,19 @@ export default function ServerSectionLayout({
   const { data: serverBody, error: serverError } = useApiResource<Partial<ServerNameResponse>>(
     `/api/v1/servers/${id}`,
   );
-  const named = typeof serverBody?.server?.display_name === 'string' ? serverBody.server : null;
-  const name = named?.display_name ?? null;
-  const runtime = named ? (named.runtime ?? 'container') : null;
-
-  const isExternal = runtime === 'external';
-  // Пока тип сервера неизвестен (ответа нет или он не пришёл), контейнерные
-  // вкладки скрыты: у внешнего сервера они ведут на 409.
-  const showContainerSections = runtime !== null && !isExternal;
-  // Прямой заход на контейнерный подраздел внешнего сервера (закладка, ⌘K): вкладка остаётся
-  // видимой и выбранной, а вместо подраздела объяснение — без запроса, который вернул бы 409
-  // (BUG-3, решение 4a.6).
-  const unavailablePath = isExternal
-    ? ([...CONTAINER_ONLY_PATHS].find((path) =>
-        isSegmentActive(pathname, `/servers/${id}${path}`),
-      ) ?? null)
-    : null;
+  const name = typeof serverBody?.display_name === 'string' ? serverBody.display_name : null;
+  // garnison-backend hosts every server itself: there is no external runtime. While the name
+  // is unknown the monitoring tab stays hidden and its page unmounted.
+  const showContainerSections = name !== null;
   // Пока тип неизвестен, контейнерный подраздел не монтируется: иначе он успел бы запросить
   // метрики внешнего сервера и получить 409 (хвост BUG-3, ревью W5). Если сервер не загрузился
   // вовсе, подраздел показывается как раньше и сам сообщает об ошибке.
   const awaitingRuntime =
-    runtime === null &&
+    name === null &&
     !serverError &&
     [...CONTAINER_ONLY_PATHS].some((path) => isSegmentActive(pathname, `/servers/${id}${path}`));
   const items: SegmentedNavItem[] = SECTIONS.filter(
-    (section) =>
-      showContainerSections ||
-      !CONTAINER_ONLY_PATHS.has(section.path) ||
-      section.path === unavailablePath,
+    (section) => showContainerSections || !CONTAINER_ONLY_PATHS.has(section.path),
   ).map((section) => ({
     href: `/servers/${id}${section.path}`,
     label: section.label,
@@ -127,16 +109,7 @@ export default function ServerSectionLayout({
   return (
     <PageContainer width={isOverview ? 'full' : 'wide'}>
       <div className="space-y-2">
-        <PageHeader
-          title={name ?? FALLBACK_TITLE}
-          meta={
-            isExternal ? (
-              <Badge tone="accent" size="sm" title="Размещён вне панели; управление через RCON">
-                внешний
-              </Badge>
-            ) : undefined
-          }
-        />
+        <PageHeader title={name ?? FALLBACK_TITLE} />
         <div className="lg:hidden">
           <Button variant="secondary" onClick={() => setSectionsOpen(true)}>
             {`Раздел: ${sectionButtonLabel}`}
@@ -164,38 +137,7 @@ export default function ServerSectionLayout({
           <SegmentedNav items={items} pathname={pathname} ariaLabel="Разделы сервера" />
         </div>
       </div>
-      {unavailablePath ? (
-        <ContainerOnlyEmpty serverId={id} serverName={name} />
-      ) : awaitingRuntime ? (
-        <Skeleton variant="card" count={2} label="Загрузка раздела" />
-      ) : (
-        children
-      )}
+      {awaitingRuntime ? <Skeleton variant="card" count={2} label="Загрузка раздела" /> : children}
     </PageContainer>
-  );
-}
-
-/** Контейнерный подраздел у сервера, размещённого вне панели: объяснение и выход на обзор. */
-function ContainerOnlyEmpty({
-  serverId,
-  serverName,
-}: {
-  serverId: string;
-  serverName: string | null;
-}) {
-  return (
-    <EmptyState
-      framed
-      icon={<MonitorOff />}
-      title="Мониторинг недоступен для внешнего сервера"
-      description={`CPU, память и диск панель снимает только с серверов, запущенных на её хосте. ${
-        serverName ? `«${serverName}»` : 'Этот сервер'
-      } подключён по RCON, поэтому метрик хоста нет.`}
-      action={
-        <ButtonLink href={`/servers/${serverId}`} size="sm">
-          Открыть обзор сервера
-        </ButtonLink>
-      }
-    />
   );
 }
