@@ -69,7 +69,6 @@ const BY_HREF: Record<string, Entry> = {
   '/suspects': [EyeIcon, 'teal'],
   '/banned-names': [BanIcon, 'teal'],
   '/external-bans': [GlobeIcon, 'teal'],
-  '/vips': [CrownIcon, 'teal'],
   '/users?segment=vip': [CrownIcon, 'teal'],
   '/users?segment=staff': [ShieldCheckIcon, 'teal'],
   '/users': [ShieldCheckIcon, 'teal'],

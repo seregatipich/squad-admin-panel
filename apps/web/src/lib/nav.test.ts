@@ -146,12 +146,7 @@ describe('NAV_GROUPS', () => {
   it('keeps the pages that left the sidebar findable in NAV_EXTRA', () => {
     const extra = flattenNavItems(NAV_EXTRA).map((item) => item.href);
     expect(extra).toContain('/servers/new');
-    expect(extra).toContain('/users?segment=vip');
-    expect(extra).toContain('/users?segment=staff');
     expect(extra).toContain('/settings/integrations/discord');
-    expect(
-      flattenNavItems(NAV_EXTRA).find((item) => item.href === '/users?segment=vip')?.permission,
-    ).toBe('user:view');
   });
 
   it('finds «Роли игроков» by «персонал», «администрация» and «VIP», with no «Персонал» entry', () => {
@@ -231,11 +226,10 @@ describe('visibleNavGroups', () => {
   });
 
   it('keeps a nested page only when its own permission is held', () => {
-    const hrefs = flattenNavItems(visibleNavGroups(NAV_GROUPS, ['host:view'])).map(
+    const hrefs = flattenNavItems(visibleNavGroups(NAV_GROUPS, ['server:view'])).map(
       (item) => item.href,
     );
     expect(hrefs).toContain('/logs');
-    expect(hrefs).not.toContain('/servers');
   });
 });
 

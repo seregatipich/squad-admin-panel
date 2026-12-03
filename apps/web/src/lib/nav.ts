@@ -208,7 +208,7 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         href: '/logs',
         labelKey: 'nav.logs',
         hintKey: 'nav.hint.logs',
-        permission: 'host:view',
+        permission: 'server:view',
       },
     ],
   },
@@ -350,27 +350,6 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
  */
 const RAW_NAV_EXTRA: RawNavGroup[] = [
   { labelKey: 'nav.group.servers', items: [CREATE_SERVER] },
-  {
-    labelKey: 'nav.group.community',
-    items: [
-      // Segments of «Роли игроков» (spec §2.F): ⌘K «персонал» / «VIP» opens the page on them.
-      // `/vips` itself only redirects to the VIP segment now.
-      {
-        href: '/users?segment=staff',
-        labelKey: 'nav.playerRoles.staff',
-        hintKey: 'nav.hint.playerRoles.staff',
-        permission: 'user:view',
-        keywords: ['персонал', 'администрация', 'админы'],
-      },
-      {
-        href: '/users?segment=vip',
-        labelKey: 'nav.playerRoles.vip',
-        hintKey: 'nav.hint.vips',
-        permission: 'user:view',
-        keywords: ['vip', 'вип'],
-      },
-    ],
-  },
   { labelKey: 'nav.group.settings', items: RAW_SETTINGS_COLUMNS },
 ];
 
