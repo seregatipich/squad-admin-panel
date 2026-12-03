@@ -1,6 +1,7 @@
 'use client';
 
 import 'flag-icons/css/flag-icons.min.css';
+import type { ServerListResponse } from '@squad/shared-types';
 import { use, useState } from 'react';
 import { RoleBadge } from '@/components/RoleBadge';
 import {
@@ -11,10 +12,12 @@ import {
   Skeleton,
   StatusBadge,
 } from '@/components/ui';
+import type { Dossier, PlayerIp } from '@/lib/data/dto';
+import { playerDossierPath, playerIpsPath, playerLabel } from '@/lib/data/players';
+import { parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
-import { isUuid } from '@/lib/uuid';
 import { ActivityCard } from './ActivityCard';
 import { ChatCard } from './ChatCard';
 import { EvidenceSection } from './EvidenceSection';
@@ -22,12 +25,6 @@ import { CoplayCard, NotesCard, RolesCard } from './MainCards';
 import { OnlineCard } from './OnlineCard';
 import { ProfileHeader } from './ProfileHeader';
 import { PROFILE_ANCHOR, type ProfileSection, ProfileSectionNav } from './ProfileSectionNav';
-import {
-  PLAYER_ROLE_TTL_MS,
-  type PlayerResponse,
-  playerRolePath,
-  type SingleRole,
-} from './player-detail';
 import s from './profile.module.css';
 import { type ActivityAction, activeBanLine, fmtHours, fmtShortDate } from './profile-format';
 import { IdentityCard, NowPlayingCard } from './SideCards';
@@ -47,7 +44,6 @@ function profileSections(
   canViewChat: boolean,
   counts: { notes?: number; evidence?: number },
 ): ProfileSection[] {
-  // §2.C / review-pkg4 W4в: порядок как в спеке, у заметок и доказательств — счётчики.
   return [
     { id: ANCHOR.overview, label: 'Обзор' },
     { id: ANCHOR.punishments, label: 'Наказания' },
@@ -63,51 +59,35 @@ const BACK_TO_LIST = { backHref: '/all-players', backLabel: 'К списку и�
 /** Moderation journal rows the profile reads: the activity card and the active-ban line. */
 const ACTIONS_LIMIT = 50;
 
-interface DossierSkill {
-  skill: { matches: number; kd: number | null; winrate: number | null };
-}
-
 /**
- * Player profile (`/all-players/<id>`), laid out as the approved mockup: a header with the
- * moderation buttons, a wide main column (activity, roles, co-players, notes, chat, online)
- * and a narrow sticky side column (in-game status, identification).
+ * Player profile (`/all-players/<players.id>`): one `GET /players/{id}/dossier` feeds the header,
+ * the in-game strip, roles and identification; the journal, chat, online, notes and evidence
+ * cards load their own routes. A wide main column and a narrow sticky side column.
  */
 export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) {
-  const { id: playerId } = use(params);
-  // The route segment arrives URL-decoded and every section builds API paths from it:
-  // anything but a UUID is refused before a single request.
-  const validPlayerId = isUuid(playerId);
-  const {
-    data,
-    error: loadError,
-    refresh: refreshPlayer,
-  } = useApiResource<PlayerResponse>(validPlayerId ? `/api/v1/players/${playerId}` : null);
-  const { me, refresh: refreshMe } = useMe({ enabled: validPlayerId });
-  // Счётчики вкладок «Заметки» и «Доказательства» приходят от самих карточек (W4в).
+  const { id: rawId } = use(params);
+  // The route segment arrives URL-decoded and every section builds API paths from it: anything
+  // but a positive `players.id` is refused before a single request.
+  const id = parsePlayerId(rawId);
+  const playerId = id === null ? '' : String(id);
+  const dossier = useApiResource<Dossier>(id === null ? null : playerDossierPath(id));
+  const { me, refresh: refreshMe } = useMe({ enabled: id !== null });
+  const canViewIps = hasPermission(me, 'player:view_ips');
+  const ips = useApiResource<PlayerIp[]>(id !== null && canViewIps ? playerIpsPath(id) : null);
+  const servers = useCachedResource<ServerListResponse>(id === null ? null : '/api/v1/servers');
   const [notesTotal, setNotesTotal] = useState<number | undefined>(undefined);
   const [evidenceCount, setEvidenceCount] = useState<number | undefined>(undefined);
-  const [live, setLive] = useState(false);
   const actions = useApiResource<{ actions: ActivityAction[] }>(
-    validPlayerId ? `/api/v1/players/${playerId}/moderation-actions?limit=${ACTIONS_LIMIT}` : null,
-  );
-  const dossier = useApiResource<DossierSkill>(
-    validPlayerId ? `/api/v1/players/${playerId}/dossier` : null,
-  );
-  const role = useCachedResource<{ role: SingleRole | null }>(
-    validPlayerId ? playerRolePath(playerId) : null,
-    {
-      ttlMs: PLAYER_ROLE_TTL_MS,
-    },
+    id === null ? null : `/api/v1/players/${id}/moderation-actions?limit=${ACTIONS_LIMIT}`,
   );
 
-  /** «Повторить» повторяет ровно те же два запроса, что и загрузка при открытии. */
-  const err = loadError ? describeLoadError(loadError) : null;
+  const err = dossier.error ? describeLoadError(dossier.error) : null;
   const load = () => {
-    void refreshPlayer();
+    void dossier.refresh();
     void refreshMe();
   };
 
-  if (!validPlayerId) {
+  if (id === null) {
     return (
       <PageContainer width="wide">
         <PageHeader {...BACK_TO_LIST} title="Карточка игрока" />
@@ -138,7 +118,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
     );
   }
 
-  if (!data) {
+  if (!dossier.data) {
     return (
       <PageContainer width="wide">
         <PageHeader {...BACK_TO_LIST} title="Карточка игрока" />
@@ -147,34 +127,29 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
     );
   }
 
-  const { player, names, ips, ips_visible } = data;
-  const nowPlaying = (
-    <NowPlayingCard
-      playerId={playerId}
-      steamId64={player.steam_id64}
-      name={player.canonical_name}
-      onLiveChange={setLive}
-    />
-  );
-  const playerRole = role.data?.role ?? null;
-  const skill = dossier.data?.skill;
+  const { profile, steam, combat, presence, live, roles } = dossier.data;
+  const name = playerLabel(profile);
+  const serverName = (serverId: string) =>
+    servers.data?.items.find((server) => server.id === serverId)?.display_name ?? null;
+  const liveEntry = live[0] ?? null;
   const actionRows = actions.data?.actions;
+  const roleNames = roles?.map((role) => role.role) ?? [];
 
   return (
     <div className={s.root}>
       <ProfileHeader
         back={{ href: BACK_TO_LIST.backHref, label: BACK_TO_LIST.backLabel }}
         playerId={playerId}
-        name={player.canonical_name}
-        steamId64={player.steam_id64}
-        hasEosId={Boolean(player.eos_id)}
-        avatarUrl={player.avatar_url ?? null}
+        name={name}
+        steamId64={profile.steam_id}
+        onlineServerId={profile.online_servers[0] ?? null}
+        avatarUrl={steam?.avatar_url ?? null}
         stats={{
-          firstSeenLabel: fmtShortDate(player.first_seen_at),
-          matches: skill ? skill.matches : null,
-          serverHoursLabel: fmtHours(player.total_time_played_seconds),
-          kd: skill?.kd ?? null,
-          winratePercent: skill?.winrate == null ? null : Math.round(skill.winrate * 100),
+          firstSeenLabel: fmtShortDate(profile.first_seen_at),
+          matches: combat.matches,
+          serverHoursLabel: fmtHours(presence.play_minutes * 60),
+          kd: combat.kd,
+          winratePercent: null,
         }}
         banLine={actionRows ? activeBanLine(actionRows) : null}
         permissions={me?.permissions ?? []}
@@ -183,18 +158,30 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         canMessage={
           (me?.squad_permissions?.includes('chat') ?? false) && hasPermission(me, 'server:message')
         }
-        onModerationChanged={() => void actions.refresh()}
+        onModerationChanged={() => {
+          void actions.refresh();
+          void dossier.refresh();
+        }}
         badges={
-          playerRole || live ? (
+          roleNames.length > 0 || liveEntry ? (
             <span className="inline-flex flex-wrap items-center gap-1.5">
-              {playerRole ? <RoleBadge name={playerRole.name} color={playerRole.color} /> : null}
-              {live ? <StatusBadge state="good" size="sm" pulse label="в игре" /> : null}
+              {roleNames.map((role) => (
+                <RoleBadge key={role} name={role} color="neutral" />
+              ))}
+              {liveEntry ? <StatusBadge state="good" size="sm" pulse label="в игре" /> : null}
             </span>
           ) : null
         }
       />
-      {/* §2.C: «Сейчас в игре» — полосой сразу под шапкой, до вкладок, на любой ширине (review-pkg4 W2). */}
-      <div className={s.nowTop}>{nowPlaying}</div>
+      {/* §2.C: «Сейчас в игре» — полосой сразу под шапкой, до вкладок, на любой ширине. */}
+      <div className={s.nowTop}>
+        <NowPlayingCard
+          live={liveEntry}
+          serverName={liveEntry ? serverName(liveEntry.server_id) : null}
+          steamId64={profile.steam_id}
+          name={name}
+        />
+      </div>
       <ProfileSectionNav
         sections={profileSections(hasPermission(me, 'events:view'), {
           notes: notesTotal,
@@ -206,16 +193,16 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           <div id={ANCHOR.punishments} className={PROFILE_ANCHOR}>
             <ActivityCard
               playerId={playerId}
-              playerName={player.canonical_name}
+              playerName={name}
               actions={actionRows}
               actionsError={actions.errorMessage}
-              isStaff={Boolean(role.data?.role)}
+              isStaff={roleNames.length > 0}
               canViewEvents={hasPermission(me, 'events:view')}
               canViewCombat={me?.combat_view === true}
             />
           </div>
           <div className={s.duo}>
-            <RolesCard playerId={playerId} />
+            <RolesCard roles={roles} />
             <CoplayCard playerId={playerId} />
           </div>
           {hasPermission(me, 'events:view') ? (
@@ -236,13 +223,12 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
         <div className={`${s.center} ${s.side}`}>
           <div className={s.idSlot}>
             <IdentityCard
-              steamId64={player.steam_id64}
-              eosId={player.eos_id}
-              currentName={player.canonical_name}
-              steam={player}
-              names={names}
-              ips={ips}
-              ipsVisible={ips_visible}
+              steamId64={profile.steam_id}
+              eosId={profile.eos_id}
+              currentName={name}
+              steam={steam}
+              names={profile.names}
+              ips={ips.data ?? null}
             />
           </div>
         </div>

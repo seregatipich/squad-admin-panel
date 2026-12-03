@@ -43,6 +43,16 @@ export function getPlayer(ref: PlayerId | string, options?: CallOptions): Promis
   return getJson<PlayerProfile>(`/players/${encodeURIComponent(String(ref))}`, undefined, options);
 }
 
+/** `GET /players/{id}/dossier` — the profile, combat, presence, live state, bans, marks and roles at once. */
+export function playerDossierPath(id: PlayerId): string {
+  return `/api/v1/players/${id}/dossier`;
+}
+
+/** `GET /players/{id}/ips` (`players:view_ip`). */
+export function playerIpsPath(id: PlayerId): string {
+  return `/api/v1/players/${id}/ips`;
+}
+
 /** Name shown for a player: last nickname, else the platform id, else `#id`. */
 export function playerLabel(
   player: Pick<PlayerSummary, 'id' | 'last_name' | 'steam_id' | 'eos_id'>,

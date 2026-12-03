@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { TARGET_ERROR_LABEL } from '@/components/BulkModerationModal';
+import { banLengthMinutes } from '@/components/BanLengthField';
+import { bulkItemError } from '@/components/BulkModerationModal';
 import { DirectMessageModal } from '@/components/DirectMessageModal';
 import { PlayerIdLine } from '@/components/PlayerIdentityCell';
 import {
@@ -14,11 +15,11 @@ import {
   DrawerTitle,
 } from '@/components/shadcn/drawer';
 import { ApiError, apiFetch } from '@/lib/api';
+import { bulkModerate } from '@/lib/data/moderation';
 import { describeLoadError } from '@/lib/load-error';
 import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useMediaQuery } from '@/lib/use-media-query';
-import { useApiResource } from '@/lib/use-polled-resource';
 import {
   describeUnbanError,
   isLedgerOnlyUnbanRefusal,
@@ -40,18 +41,6 @@ export interface ProfileHeaderStats {
   serverHoursLabel: string;
   kd: number | null;
   winratePercent: number | null;
-}
-
-interface PresenceSessions {
-  sessions?: Array<{
-    server_id: string | null;
-    server_name: string | null;
-    disconnected_at: string | null;
-  }>;
-}
-
-interface BulkResult {
-  results?: Array<{ status: 'applied' | 'failed'; error?: string; detail?: string }>;
 }
 
 type OpenPop = 'nick' | 'kick' | 'ban' | 'unban' | 'more' | null;
@@ -122,16 +111,16 @@ function ConfirmPopover({
  * Header of the player profile: avatar, the name as a link to the Steam profile, one line of
  * stats, the red ban line while a ban binds, and the moderation buttons. «Забанить ник»,
  * «Кикнуть» and «Забанить» open the mockup's confirmation popovers: the nick ban adds an exact
- * `banned_name_rules` row, kick and ban go over RCON (`POST /api/v1/moderation-actions/bulk`
+ * `banned_name_rules` row, kick and ban go over RCON (`POST /api/v1/moderation/bulk`
  * with one target) to the server of the player's open session. «Предупредить» opens
  * {@link QuickModerationDialog}, whose message the player reads. «Разбанить» replaces
- * «Забанить» while a ban binds and reverts it through `POST /api/v1/moderation-actions/:id/revert`.
+ * «Забанить» while a ban binds and reverts it through the shared unban flow.
  */
 export function ProfileHeader({
   playerId,
   name,
   steamId64,
-  hasEosId,
+  onlineServerId,
   avatarUrl,
   stats,
   banLine,
@@ -146,8 +135,8 @@ export function ProfileHeader({
   playerId: string;
   name: string;
   steamId64: string | null;
-  /** The ban goes to the EOS ID when the player has one, otherwise to the SteamID64. */
-  hasEosId: boolean;
+  /** Server the player is online on now (`PlayerProfile.online_servers[0]`); `null` offline. */
+  onlineServerId: string | null;
   avatarUrl: string | null;
   stats: ProfileHeaderStats;
   /** Active ban summary, or `null` when no ban binds. */
@@ -191,9 +180,6 @@ export function ProfileHeader({
   const actionsRef = useRef<HTMLDivElement>(null);
   const reasonId = useId();
   const termId = useId();
-  const summary = useApiResource<{ kick?: { total: number } }>(
-    abilities.kick ? `/api/v1/players/${playerId}/moderation-summary` : null,
-  );
 
   useEffect(() => {
     if (!openPop) return;
@@ -227,51 +213,34 @@ export function ProfileHeader({
   }
 
   /** The server of the player's open session, or an error text for the popover. */
-  async function sessionServer(): Promise<
-    { serverId: string; serverName: string | null } | { error: string }
-  > {
-    try {
-      const presence = await apiFetch<PresenceSessions>(`/api/v1/players/${playerId}/presence`);
-      const session = presence.sessions?.find((row) => row.disconnected_at === null);
-      if (!session?.server_id) return { error: OFFLINE_TEXT };
-      return { serverId: session.server_id, serverName: session.server_name };
-    } catch (err) {
-      return { error: `Не удалось определить, на сервере ли игрок. ${describeLoadError(err)}` };
-    }
+  function sessionServer(): { serverId: string; serverName: string | null } | { error: string } {
+    return onlineServerId
+      ? { serverId: onlineServerId, serverName: null }
+      : { error: OFFLINE_TEXT };
   }
 
-  /** Kick or ban over RCON; returns the error text, or `null` once the API applied it. */
+  /**
+   * Kick or ban over RCON (`POST /moderation/bulk`, one target by `players.id` on the server the
+   * player is on); returns the error text, or `null` once the API applied it.
+   */
   async function applyOnServer(
     action: 'kick' | 'ban',
     text: string,
     banLength: string,
   ): Promise<string | null> {
-    const server = await sessionServer();
+    const server = sessionServer();
     if ('error' in server) return server.error;
     invalidateReadCache();
     try {
-      const body = await apiFetch<BulkResult>('/api/v1/moderation-actions/bulk', {
-        method: 'POST',
-        json: {
-          server_id: server.serverId,
-          action_type: action,
-          player_ids: [playerId],
-          reason: text,
-          ban_length: action === 'ban' ? banLength : '0',
-          ban_subject: action === 'ban' ? (hasEosId ? 'eos' : 'steam') : 'account',
-          confirm_bulk: true,
-        },
+      const body = await bulkModerate({
+        action,
+        text,
+        targets: [{ serverId: server.serverId, player: playerId }],
+        durationMinutes: action === 'ban' ? banLengthMinutes(banLength) : null,
       });
-      const failure = body?.results?.find((row) => row.status === 'failed');
-      if (failure) {
-        const label =
-          TARGET_ERROR_LABEL[failure.error ?? ''] ?? failure.error ?? 'Не удалось применить';
-        return failure.detail ? `${label} (${failure.detail})` : label;
-      }
-      if (!body?.results?.some((row) => row.status === 'applied')) {
-        return 'Некорректный ответ сервера';
-      }
-      return null;
+      const item = body.items[0];
+      if (!item) return 'Некорректный ответ сервера';
+      return item.ok ? null : bulkItemError(item);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403)
         return 'Недостаточно прав для этого действия';
@@ -304,9 +273,7 @@ export function ProfileHeader({
 
   function confirmKick() {
     void run(async () => {
-      const error = await applyOnServer('kick', reason.trim() || KICK_DEFAULT_REASON, '0');
-      if (!error) void summary.refresh();
-      return error;
+      return applyOnServer('kick', reason.trim() || KICK_DEFAULT_REASON, '0');
     }, 'Кик выдан');
   }
 
@@ -346,7 +313,7 @@ export function ProfileHeader({
   async function openWarn() {
     setOpenPop(null);
     setNote(null);
-    const server = await sessionServer();
+    const server = sessionServer();
     if ('error' in server) {
       setNote({ text: server.error, bad: server.error !== OFFLINE_TEXT });
       return;
@@ -536,9 +503,6 @@ export function ProfileHeader({
                 onCancel={() => setOpenPop(null)}
                 onConfirm={confirmKick}
               >
-                <p className={s.nil} style={{ margin: '-4px 0 0' }}>
-                  Уже выдано киков: {summary.data?.kick?.total ?? '—'}
-                </p>
                 {reasonField('Причина', true)}
               </ConfirmPopover>
             ) : null}

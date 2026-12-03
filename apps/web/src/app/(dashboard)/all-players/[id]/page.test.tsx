@@ -6,83 +6,108 @@ import { invalidateReadCache } from '@/lib/read-cache';
 
 import PlayerDetailPage from './page';
 
-const PLAYER_ID = 'b1e2c3d4-0000-0000-0000-000000000001';
+const PLAYER_ID = '42';
 const STEAM_ID = '76561198000000001';
 const EOS_ID = '0002a1b2c3d4e5f60708090a0b0c0d0e';
 const YEAR = new Date().getFullYear();
 const iso = (month: number, day: number, hour = 12, minute = 0) =>
   new Date(YEAR, month - 1, day, hour, minute).toISOString();
 
-function playerBody(overrides: Record<string, unknown> = {}) {
+/** `GET /players/42/dossier` (`Dossier`), only the sections the page reads. */
+function dossierBody(scenario: { online?: boolean; roles?: unknown[] | null } = {}) {
   return {
-    player: {
-      id: PLAYER_ID,
-      steam_id64: STEAM_ID,
-      canonical_name: 'CurrentNick',
+    profile: {
+      id: 42,
+      steam_id: STEAM_ID,
       eos_id: EOS_ID,
+      last_name: 'CurrentNick',
+      steam_eos_conflict: false,
       first_seen_at: iso(9, 20),
       last_seen_at: iso(10, 20),
-      total_time_played_seconds: 412 * 3600 + 59,
-      steam_account_created_at: '2019-11-19T00:00:00.000Z',
-      vac_banned: false,
-      vac_ban_count: 0,
-      steam_playtime_minutes: 1240 * 60,
-      steam_checked_at: iso(10, 1),
-      ...overrides,
+      epic_id: null,
+      be_guid: null,
+      names: [
+        {
+          name: 'CurrentNick',
+          first_seen_at: iso(9, 20),
+          last_seen_at: iso(10, 20),
+          times_seen: 9,
+        },
+        { name: 'OldNick', first_seen_at: iso(1, 1), last_seen_at: iso(2, 1), times_seen: 2 },
+      ],
+      online_servers: scenario.online ? ['srv-1'] : [],
+      erased_at: null,
     },
-    clan: null,
-    names: [
-      {
-        name: 'OldNick',
-        name_normalized: 'oldnick',
-        first_seen_at: iso(1, 1),
-        last_seen_at: iso(2, 1),
-        observation_count: 2,
-      },
-    ],
-    ips: [
-      {
-        ip: '10.0.0.1',
-        country_code: 'RU',
-        country_name: 'Russia',
-        region: null,
-        city: null,
-        timezone_offset: null,
-        latitude: null,
-        longitude: null,
-        first_seen_at: iso(1, 1),
-        last_seen_at: iso(3, 1),
-        observation_count: 1,
-        other_accounts: 2,
-        other_player_id: 'b1e2c3d4-0000-0000-0000-000000000009',
-      },
-      {
-        ip: '10.0.0.2',
-        country_code: 'RU',
-        country_name: 'Russia',
-        region: null,
-        city: null,
-        timezone_offset: null,
-        latitude: null,
-        longitude: null,
-        first_seen_at: iso(1, 1),
-        last_seen_at: iso(10, 1),
-        observation_count: 1,
-      },
-    ],
-    locations: [],
-    ips_visible: true,
-    geo_configured: true,
+    steam: {
+      persona_name: 'SteamNick',
+      avatar_url: 'https://avatars.example/a.jpg',
+      visibility: 3,
+      account_created_at: '2019-11-19T00:00:00.000Z',
+      vac_bans: 0,
+      game_bans: 0,
+      days_since_last_ban: null,
+      owns_squad: true,
+      squad_minutes: 1240 * 60,
+    },
+    combat: { matches: 248, kills: 900, deaths: 671, kd: 1.342, teamkills: 3 },
+    presence: { play_minutes: 412 * 60 + 1, seed_minutes: 0, boost_minutes: 0, servers: [] },
+    live: scenario.online
+      ? [
+          {
+            server_id: 'srv-1',
+            match_id: null,
+            stale: false,
+            last_event_id: 1,
+            player: {
+              name: 'CurrentNick',
+              team_id: 1,
+              squad_id: 2,
+              kit: 'AFU_Grenadier_02',
+              is_squad_leader: false,
+            },
+          },
+        ]
+      : [],
+    bans: [],
+    marks: [],
+    roles: scenario.roles === undefined ? [] : scenario.roles,
+    recent_matches: [],
   };
 }
 
+const IPS = [
+  {
+    ip: '10.0.0.1',
+    first_seen_at: iso(1, 1),
+    last_seen_at: iso(3, 1),
+    country: 'RU',
+    region: null,
+    city: null,
+    timezone: null,
+    lat: null,
+    lon: null,
+  },
+  {
+    ip: '10.0.0.2',
+    first_seen_at: iso(1, 1),
+    last_seen_at: iso(10, 1),
+    country: 'RU',
+    region: null,
+    city: 'Moscow',
+    timezone: null,
+    lat: null,
+    lon: null,
+  },
+];
+
 interface Scenario {
-  player?: ReturnType<typeof playerBody>;
+  /** Player online on `srv-1`: `online_servers` and `live` of the dossier. */
+  online?: boolean;
+  roles?: unknown[] | null;
   permissions?: string[];
   squadPermissions?: string[];
   combatView?: boolean;
   actions?: unknown[];
-  role?: unknown;
   dossierStatus?: number;
   openSession?: boolean;
   chat?: Array<{ id: number; scope: string; message: string; sentAt: string }>;
@@ -117,49 +142,33 @@ function stubFetch(scenario: Scenario = {}) {
           201,
         );
       }
-      if (path === '/api/v1/moderation-actions/bulk') {
+      if (path === '/api/v1/moderation/bulk') {
         return json({
-          applied: 1,
+          succeeded: 1,
           failed: 0,
-          results: [{ player_id: PLAYER_ID, status: 'applied' }],
+          items: [
+            {
+              index: 0,
+              ok: true,
+              status: 200,
+              code: null,
+              message: null,
+              action_id: 1,
+              ban_id: null,
+            },
+          ],
         });
       }
       return json({}, 200);
     }
     switch (path) {
-      case `/api/v1/players/${PLAYER_ID}/moderation-summary`:
-        return json({ kick: { total: 3, last_30d: 1 } });
-      case '/api/v1/servers/srv-1/roster':
+      case '/api/v1/servers':
         return json({
-          polled_at: null,
-          players: [
-            {
-              player_id: PLAYER_ID,
-              rcon_id: 1,
-              eos_id: EOS_ID,
-              steam_id64: STEAM_ID,
-              name: 'CurrentNick',
-              team_id: 1,
-              squad_id: 2,
-              is_leader: false,
-              role: 'AFU_Grenadier_02',
-              first_seen_at: null,
-            },
-          ],
-          squads: [
-            {
-              team_id: 1,
-              squad_id: 2,
-              name: 'Tanks',
-              size: 4,
-              locked: false,
-              is_command_squad: false,
-              creator_eos_id: null,
-            },
-          ],
+          items: [{ id: 'srv-1', display_name: '[RU] Deadline', slug: 'rd', log_source: null }],
+          total: 1,
         });
-      case `/api/v1/players/${PLAYER_ID}`:
-        return json(scenario.player ?? playerBody());
+      case `/api/v1/players/${PLAYER_ID}/ips`:
+        return json(IPS);
       case '/api/v1/me':
         return json({
           player_id: 'me-1',
@@ -172,9 +181,7 @@ function stubFetch(scenario: Scenario = {}) {
       case `/api/v1/players/${PLAYER_ID}/dossier`:
         return scenario.dossierStatus && scenario.dossierStatus !== 200
           ? json({ error: 'forbidden' }, scenario.dossierStatus)
-          : json({ skill: { matches: 248, kd: 1.342, winrate: 0.52 } });
-      case `/api/v1/players/${PLAYER_ID}/role`:
-        return json({ role: scenario.role ?? null });
+          : json(dossierBody({ online: scenario.online, roles: scenario.roles }));
       case `/api/v1/players/${PLAYER_ID}/coplay`:
         return json({ partners: [] });
       case `/api/v1/players/${PLAYER_ID}/notes`:
@@ -327,12 +334,15 @@ describe('player profile page', () => {
     expect(screen.queryByText('02.10')).toBeNull();
   });
 
-  it('refuses a route id that is not a UUID without calling the API', async () => {
-    const fetchMock = stubFetch();
-    await renderPage('not-a-uuid');
-    expect(screen.getByText('Некорректный идентификатор игрока')).toBeTruthy();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+  it.each(['not-an-id', '76561198000000001', '0'])(
+    'refuses the route id %s without calling the API',
+    async (id) => {
+      const fetchMock = stubFetch();
+      await renderPage(id);
+      expect(screen.getByText('Некорректный идентификатор игрока')).toBeTruthy();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 
   it('shows the name, a Steam link in «Идентификаторы» and the header stats from the player and the dossier', async () => {
     stubFetch();
@@ -346,7 +356,6 @@ describe('player profile page', () => {
     expect(within(header).getByText('20.09')).toBeTruthy();
     expect(within(header).getByText('412 ч')).toBeTruthy();
     expect(within(header).getByText('1.34')).toBeTruthy();
-    expect(within(header).getByText('52%')).toBeTruthy();
   });
 
   it('puts «←», the avatar and the name first and the moderation buttons last in the header (§1.4)', async () => {
@@ -365,11 +374,17 @@ describe('player profile page', () => {
     expect(link.compareDocumentPosition(kick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('renders dashes for match stats the viewer may not see', async () => {
+  it('offers a retry when the dossier cannot be read', async () => {
     stubFetch({ dossierStatus: 403 });
-    await renderPage();
-    const header = screen.getByRole('banner');
-    await waitFor(() => expect(within(header).getAllByText('—')).toHaveLength(3));
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <PlayerDetailPage params={Promise.resolve({ id: PLAYER_ID })} />
+        </Suspense>,
+      );
+    });
+    expect(await screen.findByText('Не удалось загрузить карточку игрока')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeTruthy();
   });
 
   it('lists moderator decisions with a red pill only for the ban still in force, and the ban line', async () => {
@@ -418,11 +433,11 @@ describe('player profile page', () => {
     expect(
       await within(dialog).findByText('Игрок сейчас оффлайн — действие через RCON недоступно.'),
     ).toBeTruthy();
-    expect(posts.some((post) => post.url === '/api/v1/moderation-actions/bulk')).toBe(false);
+    expect(posts.some((post) => post.url === '/api/v1/moderation/bulk')).toBe(false);
   });
 
   it('bans from the popover: a reason is required and the term goes to the API', async () => {
-    stubFetch({ permissions: ['mod:ban_temp', 'mod:ban_perm'], openSession: true });
+    stubFetch({ permissions: ['mod:ban_temp', 'mod:ban_perm'], online: true });
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Забанить' }));
     const dialog = screen.getByRole('dialog', { name: 'Забанить CurrentNick' });
@@ -440,15 +455,13 @@ describe('player profile page', () => {
     });
     await waitFor(() =>
       expect(posts).toContainEqual({
-        url: '/api/v1/moderation-actions/bulk',
+        url: '/api/v1/moderation/bulk',
         body: {
-          server_id: 'srv-1',
-          action_type: 'ban',
-          player_ids: [PLAYER_ID],
-          reason: 'читы',
-          ban_length: '7d',
-          ban_subject: 'eos',
           confirm_bulk: true,
+          action: 'ban',
+          text: 'читы',
+          duration_minutes: 7 * 24 * 60,
+          items: [{ server_id: 'srv-1', player: PLAYER_ID }],
         },
       }),
     );
@@ -463,20 +476,19 @@ describe('player profile page', () => {
     expect(options.map((o) => o.textContent)).not.toContain('Навсегда');
   });
 
-  it('kicks from the popover with the kick count and a default reason', async () => {
-    stubFetch({ permissions: ['mod:kick'], openSession: true });
+  it('kicks from the popover with a default reason', async () => {
+    stubFetch({ permissions: ['mod:kick'], online: true });
     await renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Кикнуть' }));
     const dialog = screen.getByRole('dialog', { name: 'Кикнуть CurrentNick?' });
-    expect(await within(dialog).findByText('Уже выдано киков: 3')).toBeTruthy();
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Кикнуть' }));
     });
     await waitFor(() =>
       expect(posts).toContainEqual(
         expect.objectContaining({
-          url: '/api/v1/moderation-actions/bulk',
-          body: expect.objectContaining({ action_type: 'kick', reason: 'Кик администратором' }),
+          url: '/api/v1/moderation/bulk',
+          body: expect.objectContaining({ action: 'kick', text: 'Кик администратором' }),
         }),
       ),
     );
@@ -522,16 +534,7 @@ describe('player profile page', () => {
     expect(within(select).queryByRole('option', { name: 'Админ' })).toBeNull();
     cleanup();
     invalidateReadCache();
-    stubFetch({
-      role: {
-        id: 'r',
-        name: 'Администратор',
-        color: 'sky',
-        is_system_role: false,
-        role_expires_at: null,
-        role_comment: null,
-      },
-    });
+    stubFetch({ roles: [{ assignment_id: 1, role: 'Администратор', server_id: null }] });
     await renderPage();
     const staffSelect = screen.getByLabelText('Активность: тип событий');
     await waitFor(() =>
@@ -541,24 +544,24 @@ describe('player profile page', () => {
     expect(screen.getByLabelText('Действия админа: тип')).toBeTruthy();
   });
 
-  it('shows the role in force with its comment, who gave it and when', async () => {
+  it('lists the active role assignments of the dossier', async () => {
     stubFetch({
-      role: {
-        id: 'r',
-        name: 'VIP',
-        color: 'amber',
-        is_system_role: false,
-        role_expires_at: null,
-        role_comment: 'Старший администратор',
-        assigned_at: iso(10, 19),
-        assigned_by_name: 'Afraidist',
-      },
+      roles: [
+        { assignment_id: 1, role: 'VIP', server_id: null },
+        { assignment_id: 2, role: 'Модератор', server_id: 'srv-1' },
+      ],
     });
     await renderPage();
-    const list = await screen.findByRole('list', { name: 'Действующие роли и VIP' });
-    expect(within(list).getByText('VIP навсегда')).toBeTruthy();
-    expect(within(list).getByText('Старший администратор · выдал Afraidist')).toBeTruthy();
-    expect(within(list).getByText('19.10')).toBeTruthy();
+    const list = await screen.findByRole('list', { name: 'Действующие роли' });
+    expect(within(list).getByText('VIP')).toBeTruthy();
+    expect(within(list).getByText('на всех серверах')).toBeTruthy();
+    expect(within(list).getByText('на одном сервере')).toBeTruthy();
+  });
+
+  it('says so when the viewer may not read roles', async () => {
+    stubFetch({ roles: null });
+    await renderPage();
+    expect(await screen.findByText('Нет права смотреть роли')).toBeTruthy();
   });
 
   it('shows the chat only with events:view and filters it by the search text', async () => {
@@ -615,7 +618,7 @@ describe('player profile page', () => {
   });
 
   it('shows the identification block with copy chips, VAC state, names and IPs', async () => {
-    stubFetch();
+    stubFetch({ permissions: ['player:view_ips'] });
     const writeText = stubClipboard();
     await renderPage();
     await act(async () => {
@@ -623,25 +626,23 @@ describe('player profile page', () => {
     });
     expect(writeText).toHaveBeenCalledWith(STEAM_ID);
     expect(screen.getByRole('button', { name: 'Копировать EOS ID' })).toBeTruthy();
-    expect(screen.getByText('создан 19.11.2019')).toBeTruthy();
+    expect(await screen.findByText('создан 19.11.2019')).toBeTruthy();
     expect(screen.getByText('Без VAC-банов')).toBeTruthy();
     expect(screen.getByText('1 240 ч')).toBeTruthy();
     expect(screen.getByText('OldNick')).toBeTruthy();
-    const ips = screen
-      .getAllByRole('listitem')
-      .filter((item) => item.textContent?.includes('10.0.0.'));
-    expect(ips[0]?.textContent).toContain('10.0.0.2');
-    expect(ips[0]?.textContent).toContain('последний');
-    const altBadge = screen.getByRole('link', { name: /ещё 2 аккаунта/ });
-    expect(altBadge.getAttribute('href')).toBe('/all-players/b1e2c3d4-0000-0000-0000-000000000009');
-    expect(ips[1]?.textContent).toContain('10.0.0.1');
-    expect(ips[0]?.querySelector('.fi-ru')).toBeTruthy();
+    const ipRows = await screen.findAllByText(/^10\.0\.0\./);
+    const rows = ipRows.map((cell) => cell.closest('li'));
+    expect(rows[0]?.textContent).toContain('10.0.0.2');
+    expect(rows[0]?.textContent).toContain('последний');
+    expect(rows[1]?.textContent).toContain('10.0.0.1');
+    expect(rows[0]?.querySelector('.fi-ru')).toBeTruthy();
   });
 
-  it('hides the IPs when the viewer may not see them', async () => {
-    stubFetch({ player: { ...playerBody(), ips_visible: false } });
+  it('hides the IPs without players:view_ip and does not ask for them', async () => {
+    const fetchMock = stubFetch();
     await renderPage();
     expect(screen.queryByText('IP адреса')).toBeNull();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/ips'))).toBe(false);
   });
 
   it('shows «Сейчас в игре» only during an open session and copies the teleport command', async () => {
@@ -649,13 +650,12 @@ describe('player profile page', () => {
     await renderPage();
     expect(screen.queryByText('Сейчас в игре')).toBeNull();
     cleanup();
-    stubFetch({ openSession: true });
+    stubFetch({ online: true });
     const writeText = stubClipboard();
     await renderPage();
     expect(await screen.findByText('[RU] Deadline')).toBeTruthy();
-    expect(await screen.findByText('Tanks')).toBeTruthy();
+    expect(screen.getByText('Squad 2')).toBeTruthy();
     expect(screen.getByText('AFU_Grenadier_02')).toBeTruthy();
-    expect(screen.getByText('1ч 54м')).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Копировать телепорт' }));
     });
