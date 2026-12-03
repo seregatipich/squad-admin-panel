@@ -12,8 +12,8 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 vi.mock('@/lib/dal', () => ({ requireSession: vi.fn() }));
-vi.mock('./MeBrowser', () => ({
-  MeBrowser: ({ displayName }: { displayName: string }) => <p>кабинет: {displayName}</p>,
+vi.mock('./MeProfile', () => ({
+  MeProfile: ({ me }: { me: { canonical_name: string } }) => <p>кабинет: {me.canonical_name}</p>,
 }));
 
 import { requireSession } from '@/lib/dal';
@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('MePage', () => {
-  it('hands the session player name to the self-service browser', async () => {
+  it('hands the session to the profile', async () => {
     requireSessionMock.mockResolvedValue({
       player_id: 'player-1',
       steam_id64: '76561198000000001',
