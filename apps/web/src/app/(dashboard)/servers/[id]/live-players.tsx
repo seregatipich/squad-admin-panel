@@ -14,7 +14,7 @@ import {
   InlineBanner,
   SkeletonTable,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
+import { getServerState } from '@/lib/data/servers';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -31,6 +31,7 @@ import {
   type RosterPlayer,
   type RosterResponse,
   sortRoster,
+  stateToRoster,
   type TeamColumn,
   teamLabel,
 } from './roster-format';
@@ -190,17 +191,16 @@ export const LivePlayers = memo(function LivePlayers({
   // вкладку, которую браузер усыпил вместе с сокетом.
   //
   // Хук применяет только ответ самого свежего запроса; событие шины запрос в полёте не прерывает.
-  const rosterPath = `/api/v1/servers/${serverId}/roster`;
   const {
     data: roster = null,
     errorMessage: err,
     refresh: load,
   } = usePolledResource<RosterResponse>(
-    rosterPath,
+    `roster:${serverId}`,
     async (signal) => {
-      const body = await apiFetch<RosterResponse>(rosterPath, { signal, timeoutMs: null });
+      const body = await getServerState(serverId, { signal });
       if (!Array.isArray(body?.players)) throw new Error('Некорректный ответ сервера');
-      return body;
+      return stateToRoster(body);
     },
     { pauseWhenHidden: true },
   );

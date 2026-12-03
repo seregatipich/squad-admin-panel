@@ -46,26 +46,29 @@ beforeEach(() => {
   );
 });
 
+/** `GET /servers/{id}/state` with one player. */
 const ROSTER = {
-  polled_at: '2026-07-09T10:00:00.000Z',
+  server_id: 'srv-1',
+  at: null,
+  stale: false,
+  last_event_id: null,
+  match_id: null,
+  info: null,
   players: [
     {
-      player_id: '019e2000-0000-7000-8000-0000000000aa',
-      rcon_id: 0,
+      player_id: 1001,
+      steam_id: '76561198000000001',
       eos_id: 'eos-leader',
-      steam_id64: '76561198000000001',
       name: 'Leader',
       team_id: 1,
       squad_id: 2,
-      is_leader: true,
-      role: 'USA_SL_01',
-      first_seen_at: '2026-07-09T09:55:00.000Z',
+      kit: 'USA_SL_01',
+      is_squad_leader: true,
+      live: null,
     },
   ],
-  teams: [{ team_id: 1, name: 'United States Army' }],
-  squads: [
-    { team_id: 1, squad_id: 2, name: 'INF', size: 1, locked: false, is_command_squad: false },
-  ],
+  teams: [{ team_id: 1, faction: 'United States Army' }],
+  squads: [{ team_id: 1, squad_id: 2, name: 'INF', size: 1, locked: false }],
 };
 
 afterEach(() => {
