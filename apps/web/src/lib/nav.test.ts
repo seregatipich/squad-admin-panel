@@ -10,12 +10,52 @@ import {
   SETTINGS_COLUMNS,
   visibleNavGroups,
 } from './nav';
+import { toMe } from './session-model';
+
+describe('analytics and ban-list gates use real backend codes', () => {
+  const me = toMe(
+    {
+      kind: 'session',
+      player: { id: 1, steam_id: null, eos_id: null, name: 'M' },
+      session: {
+        id: 's',
+        login_at: '2026-12-03T06:00:00Z',
+        dangerous_until: '2026-12-03T06:15:00Z',
+      },
+      service_account: null,
+      discord: null,
+    },
+    {
+      permissions: [{ permission: 'matches:read', servers: null }],
+      reauth_required: [],
+      roles: [],
+    },
+  );
+  const hrefs = (permissions: readonly string[]) =>
+    flattenNavItems(visibleNavGroups(NAV_GROUPS, permissions)).map((item) => item.href);
+
+  it('shows matches and leaderboards to a holder of matches:read, not external bans', () => {
+    expect(me.permissions).toContain('matches:read');
+    const shown = hrefs(me.permissions);
+    expect(shown).toEqual(expect.arrayContaining(['/matches', '/leaderboards']));
+    expect(shown).not.toContain('/external-bans');
+  });
+
+  it('hides all three from someone with only the old events:view', () => {
+    const shown = hrefs(['events:view']);
+    expect(shown).not.toContain('/matches');
+    expect(shown).not.toContain('/leaderboards');
+    expect(shown).not.toContain('/external-bans');
+  });
+});
 
 describe('NAV_GROUPS', () => {
   it.each([
     ['/settings/alerts', 'trigger:view'],
     ['/settings/automation', 'trigger:view'],
-    ['/matches', 'events:view'],
+    ['/matches', 'matches:read'],
+    ['/leaderboards', 'matches:read'],
+    ['/external-bans', 'bans:read'],
     ['/settings/remote-lists', 'config:edit'],
   ])('gates %s on %s, which its API requires', (href, permission) => {
     const item = flattenNavItems(NAV_ALL).find((entry) => entry.href === href);

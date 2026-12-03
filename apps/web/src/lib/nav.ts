@@ -137,6 +137,8 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         href: '/external-bans',
         labelKey: 'nav.externalBans',
         hintKey: 'nav.hint.externalBans',
+        // GET /external-bans needs bans:read (moderation/routes.rs:340).
+        permission: 'bans:read',
       },
       {
         href: '/notes',
@@ -170,13 +172,16 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         href: '/leaderboards',
         labelKey: 'nav.leaderboards',
         hintKey: 'nav.hint.leaderboards',
+        // GET /leaderboards needs matches:read (stats/routes.rs:31). A real backend code: `me.permissions`
+        // carries the held codes next to the old catalogue keys.
+        permission: 'matches:read',
       },
       {
         href: '/matches',
         labelKey: 'nav.matches',
         hintKey: 'nav.hint.matches',
-        // The page reads GET /api/v1/matches, which needs events:view.
-        permission: 'events:view',
+        // GET /matches needs matches:read (matches/routes.rs:32).
+        permission: 'matches:read',
       },
     ],
   },
