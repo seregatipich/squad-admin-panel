@@ -14,7 +14,6 @@ const BASE = {
     matches: null,
     serverHoursLabel: '1ч',
     kd: null,
-    winratePercent: null,
   },
   banLine: null,
   permissions: [] as string[],

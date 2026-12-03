@@ -156,7 +156,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           matches: combat.matches,
           serverHoursLabel: fmtHours(presence.play_minutes * 60),
           kd: combat.kd,
-          winratePercent: null,
         }}
         banLine={activeBanLine(profileBans)}
         permissions={me?.permissions ?? []}

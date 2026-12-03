@@ -35,7 +35,6 @@ export interface ProfileHeaderStats {
   matches: number | null;
   serverHoursLabel: string;
   kd: number | null;
-  winratePercent: number | null;
 }
 
 type OpenPop = 'nick' | 'kick' | 'ban' | 'unban' | 'more' | null;
@@ -445,9 +444,6 @@ export function ProfileHeader({
           </span>
           <span>
             К/Д <b>{dash(stats.kd === null ? null : stats.kd.toFixed(2))}</b>
-          </span>
-          <span>
-            Винрейт <b>{dash(stats.winratePercent === null ? null : `${stats.winratePercent}%`)}</b>
           </span>
         </div>
         {banLine ? (

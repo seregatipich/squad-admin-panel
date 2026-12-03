@@ -608,8 +608,7 @@ describe('player profile page', () => {
     await renderPage();
     const list = await screen.findByRole('list', { name: 'Действующие роли' });
     expect(within(list).getByText('VIP')).toBeTruthy();
-    expect(within(list).getByText('на всех серверах')).toBeTruthy();
-    expect(within(list).getByText('на одном сервере')).toBeTruthy();
+    expect(within(list).queryByText(/сервер/)).toBeNull();
   });
 
   it('says so when the viewer may not read roles', async () => {

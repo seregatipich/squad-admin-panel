@@ -18,8 +18,8 @@ import { StarGlyph } from './profile-icons';
 const COPLAY_CHIPS = 5;
 
 /**
- * «Роли»: the player's active role assignments from the dossier (`ActiveRole`: role name and
- * server, `null` = global); `null` when the caller may not read roles. The history is behind
+ * «Роли»: the names of the player's active role assignments from the dossier (`ActiveRole`);
+ * `null` when the caller may not read roles. Server and term are not shown (TeamLead decision). The history is behind
  * «Лог →» (the audit journal).
  */
 export function RolesCard({ roles }: { roles: ActiveRole[] | null | undefined }) {
@@ -42,12 +42,7 @@ export function RolesCard({ roles }: { roles: ActiveRole[] | null | undefined })
               <li key={role.assignment_id} className={s.rVip}>
                 <div className={s.ln}>
                   <StarGlyph className={s.star} />
-                  <span>
-                    <b>{role.role}</b>
-                    <span className={s.nil}>
-                      {role.server_id ? 'на одном сервере' : 'на всех серверах'}
-                    </span>
-                  </span>
+                  <b>{role.role}</b>
                 </div>
               </li>
             ))}
