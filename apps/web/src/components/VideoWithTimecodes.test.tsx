@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MediaTimecode } from '@/lib/timecodes';
 import { VideoWithTimecodes } from './VideoWithTimecodes';
 
+// The section is behind `playerEvidence` (off by default); these suites test it switched on.
+vi.mock('@/lib/features', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/features')>()),
+  isFeatureEnabled: () => true,
+}));
+
 function timecode(overrides: Partial<MediaTimecode>): MediaTimecode {
   return {
     id: 'tc-1',

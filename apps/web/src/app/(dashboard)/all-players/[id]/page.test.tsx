@@ -346,11 +346,14 @@ const UNBAN = actionView({
 });
 
 describe('player profile page', () => {
-  it('shows the evidence card with the upload-link button', async () => {
-    stubFetch();
+  it('hides the evidence section and asks for no media while playerEvidence is off', async () => {
+    const fetchMock = stubFetch();
     await renderPage();
-    expect(await screen.findByRole('heading', { level: 2, name: 'Доказательства' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Получить ссылку для загрузки' })).toBeTruthy();
+    await screen.findByRole('heading', { level: 1, name: /CurrentNick/ });
+    expect(screen.queryByRole('heading', { level: 2, name: 'Доказательства' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Доказательства/ })).toBeNull();
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls.some((url) => url.includes('/media'))).toBe(false);
   });
 
   // Three days for five axis slots used to place the same day under several slots.

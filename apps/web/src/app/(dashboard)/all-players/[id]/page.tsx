@@ -15,6 +15,7 @@ import {
 import type { Dossier, Page, PlayerIp } from '@/lib/data/dto';
 import type { ActionView } from '@/lib/data/moderation';
 import { playerDossierPath, playerIpsPath, playerLabel } from '@/lib/data/players';
+import { isFeatureEnabled } from '@/lib/features';
 import { parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
@@ -51,7 +52,9 @@ function profileSections(
     ...(canViewChat ? [{ id: ANCHOR.chat, label: 'Чат' }] : []),
     { id: ANCHOR.online, label: 'Онлайн' },
     { id: ANCHOR.notes, label: 'Заметки', count: counts.notes },
-    { id: ANCHOR.evidence, label: 'Доказательства', count: counts.evidence },
+    ...(isFeatureEnabled('playerEvidence')
+      ? [{ id: ANCHOR.evidence, label: 'Доказательства', count: counts.evidence }]
+      : []),
   ];
 }
 
@@ -221,9 +224,11 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           <div id={ANCHOR.notes} className={PROFILE_ANCHOR}>
             <NotesCard playerId={playerId} onTotal={setNotesTotal} />
           </div>
-          <div id={ANCHOR.evidence} className={PROFILE_ANCHOR}>
-            <EvidenceSection playerId={playerId} onCount={setEvidenceCount} />
-          </div>
+          {isFeatureEnabled('playerEvidence') ? (
+            <div id={ANCHOR.evidence} className={PROFILE_ANCHOR}>
+              <EvidenceSection playerId={playerId} onCount={setEvidenceCount} />
+            </div>
+          ) : null}
         </div>
         <div className={`${s.center} ${s.side}`}>
           <div className={s.idSlot}>
