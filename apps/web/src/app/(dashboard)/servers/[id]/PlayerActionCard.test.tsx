@@ -6,7 +6,7 @@ import { PlayerActionCard } from './PlayerActionCard';
 import { prefetchPlayerCard } from './player-card-prefetch';
 import type { RosterPlayer } from './roster-format';
 
-const PLAYER_ID = '019e2000-0000-7000-8000-0000000000aa';
+const PLAYER_ID = '1001';
 const SERVER_ID = 'srv-1';
 const ALL_PERMISSIONS = ['player:view', 'events:view', 'player:set_flags', 'mod:unban'];
 
@@ -64,7 +64,7 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
     }
     if (url.includes('/presence')) return Promise.resolve(json({ sessions: [] }));
     if (url.includes('/chat?')) return Promise.resolve(json({ items: [] }));
-    if (url.includes('/combat-events')) return Promise.resolve(json({ rows: [] }));
+    if (url.includes('/combat?')) return Promise.resolve(json({ items: [], next_cursor: null }));
     return Promise.resolve(json({}));
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -286,7 +286,7 @@ describe('PlayerActionCard — боевые вкладки и combat_view (#157)
       expect(screen.queryByRole('tab', { name })).not.toBeInTheDocument();
     }
     expect(screen.getByRole('tab', { name: 'История' })).toBeInTheDocument();
-    expect(urlsOf(fetchMock).some((url) => url.includes('/combat-events'))).toBe(false);
+    expect(urlsOf(fetchMock).some((url) => url.includes('/combat?'))).toBe(false);
   });
 
   it('с флагом combat_view показывает три вкладки и грузит их', async () => {
@@ -296,7 +296,7 @@ describe('PlayerActionCard — боевые вкладки и combat_view (#157)
       expect(screen.getByRole('tab', { name })).toBeInTheDocument();
     }
     await waitFor(() =>
-      expect(urlsOf(fetchMock).filter((url) => url.includes('/combat-events'))).toHaveLength(3),
+      expect(urlsOf(fetchMock).filter((url) => url.includes('/combat?'))).toHaveLength(1),
     );
   });
 });
@@ -728,7 +728,7 @@ describe('prefetchPlayerCard', () => {
     const urls = prefetchedUrls(fetchMock);
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.some((url) => url.includes('/chat?'))).toBe(false);
-    expect(urls.some((url) => url.includes('/combat-events'))).toBe(false);
+    expect(urls.some((url) => url.includes('/combat?'))).toBe(false);
     expect(urls.some((url) => url.includes('range=7'))).toBe(false);
     expect(urls).toContain('/api/v1/players/p-view/presence/daily?range=30');
   });

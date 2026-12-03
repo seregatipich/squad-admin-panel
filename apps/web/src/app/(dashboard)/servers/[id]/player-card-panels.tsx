@@ -1,9 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GameAssetIcon } from '@/components/GameAssetIcon';
 import { Button, DateTime, Select, Skeleton, Spinner, Switch } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
-import type { ChatDto } from '@/lib/data/dto';
+import { COMBAT_MAX_LIMIT, type CombatTab, combatTabRows } from '@/lib/data/combat';
+import type { ChatDto, CombatEventDto } from '@/lib/data/dto';
+import { playerNames } from '@/lib/data/players';
+import { type PlayerId, parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
 import { useCachedResource } from '@/lib/use-polled-resource';
 import { playerChatPath } from './player-card-prefetch';
@@ -104,25 +107,11 @@ export function ChatPanel({ playerId }: { playerId: string }) {
 
 /* ---------------------- Фраги / смерти / тимкиллы ---------------------- */
 
-interface CombatRow {
-  id: number;
-  eventType: string;
-  weapon: string | null;
-  isTeamkill: boolean;
-  occurredAt: string;
-  attacker: { player_id: string; current_name: string } | null;
-  victim: { player_id: string; current_name: string } | null;
-}
+export type CombatKind = CombatTab;
 
-export type CombatKind = 'frags' | 'deaths' | 'teamkills';
-
-const COMBAT_PATH: Record<CombatKind, (id: string) => string> = {
-  frags: (id) =>
-    `/api/v1/combat-events?attackerPlayerId=${id}&type=death&excludeTeamkills=true&limit=50`,
-  deaths: (id) => `/api/v1/combat-events?victimPlayerId=${id}&type=death&limit=50`,
-  teamkills: (id) =>
-    `/api/v1/combat-events?attackerPlayerId=${id}&type=death&teamkillsOnly=true&limit=50`,
-};
+/** One cached read per player (`GET /players/{id}/combat`); the three tabs cut it client-side. */
+export const playerCombatPath = (playerId: string) =>
+  `/api/v1/players/${encodeURIComponent(playerId)}/combat?limit=${COMBAT_MAX_LIMIT}`;
 
 const COMBAT_EMPTY: Record<CombatKind, string> = {
   frags: 'Убийств не записано.',
@@ -130,43 +119,77 @@ const COMBAT_EMPTY: Record<CombatKind, string> = {
   teamkills: 'Тимкиллов не записано.',
 };
 
+const CAUSE_LABEL: Record<string, string> = {
+  bleedout: 'истёк кровью',
+  world: 'окружение',
+  ai: 'ИИ',
+  suicide: 'самоубийство',
+};
+
+function useNames(ids: readonly PlayerId[]): ReadonlyMap<PlayerId, string | null> {
+  const [names, setNames] = useState<ReadonlyMap<PlayerId, string | null>>(new Map());
+  const key = ids.join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` is the content of `ids`
+  useEffect(() => {
+    let cancelled = false;
+    void playerNames(ids).then((resolved) => {
+      if (!cancelled) setNames(resolved);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  return names;
+}
+
 export function CombatPanel({ playerId, kind }: { playerId: string; kind: CombatKind }) {
-  const state = usePanelData(
-    playerId,
-    COMBAT_PATH[kind](playerId),
-    (body) => (body as { rows?: CombatRow[] }).rows ?? [],
+  const me = parsePlayerId(playerId);
+  const state = usePanelData(me === null ? null : playerId, playerCombatPath(playerId), (body) =>
+    me === null ? [] : combatTabRows((body as { items?: CombatEventDto[] }).items ?? [], me, kind),
+  );
+  const rows = state.status === 'ok' ? state.data : [];
+  const names = useNames(
+    rows.flatMap((row) => {
+      const other = kind === 'deaths' ? row.attacker_id : row.victim_id;
+      return other === null ? [] : [other];
+    }),
   );
   return (
     <PanelBody state={state} emptyText={COMBAT_EMPTY[kind]}>
-      {(rows) => (
+      {(items) => (
         <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Боевые события">
-          {rows.map((row) => (
-            <li
-              key={row.id}
-              className="flex items-baseline justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
-            >
-              <span className="min-w-0 truncate text-[13px] text-ink">
-                {kind === 'deaths'
-                  ? `убил ${row.attacker?.current_name ?? '—'}`
-                  : `жертва ${row.victim?.current_name ?? '—'}`}
-                {row.weapon ? (
-                  <span className="text-ink-3">
-                    {' · '}
-                    <span className="inline-flex items-center gap-1.5 align-middle">
-                      <GameAssetIcon kind="weapon" asset={row.weapon} />
-                      {row.weapon}
+          {items.map((row) => {
+            const other = kind === 'deaths' ? row.attacker_id : row.victim_id;
+            const otherName = other === null ? null : (names.get(other) ?? `#${other}`);
+            const weapon = row.resolved_weapon ?? row.weapon;
+            return (
+              <li
+                key={`${row.server_id}:${row.event_id}`}
+                className="flex items-baseline justify-between gap-2 rounded-ctl border border-line bg-raised px-2.5 py-1.5"
+              >
+                <span className="min-w-0 truncate text-[13px] text-ink">
+                  {kind === 'deaths'
+                    ? otherName
+                      ? `убил ${otherName}`
+                      : (CAUSE_LABEL[row.cause_kind] ?? 'причина неизвестна')
+                    : `жертва ${otherName ?? '—'}`}
+                  {weapon ? (
+                    <span className="text-ink-3">
+                      {' · '}
+                      <span className="inline-flex items-center gap-1.5 align-middle">
+                        <GameAssetIcon kind="weapon" asset={weapon} />
+                        {weapon}
+                      </span>
                     </span>
-                  </span>
-                ) : null}
-                {row.isTeamkill && kind !== 'teamkills' ? (
-                  <span className="text-crit-ink"> · тимкилл</span>
-                ) : null}
-              </span>
-              <span className="shrink-0 text-2xs tabular-nums text-ink-4">
-                {fmt(row.occurredAt)}
-              </span>
-            </li>
-          ))}
+                  ) : null}
+                  {row.teamkill && kind !== 'teamkills' ? (
+                    <span className="text-crit-ink"> · тимкилл</span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 text-2xs tabular-nums text-ink-4">{fmt(row.at)}</span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </PanelBody>
