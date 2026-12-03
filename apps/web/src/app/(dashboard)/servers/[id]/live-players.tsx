@@ -16,7 +16,7 @@ import {
 } from '@/components/ui';
 import { getServerState } from '@/lib/data/servers';
 import { invalidateReadCache } from '@/lib/read-cache';
-import { useLiveBusState, useLiveSubscription } from '@/lib/use-live-bus';
+import { useLiveBusState } from '@/lib/use-live-bus';
 import { useMediaQuery } from '@/lib/use-media-query';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { MobilePlayersTab } from './overview/mobile/MobilePlayersTab';
@@ -36,6 +36,9 @@ import {
   teamLabel,
 } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
+
+/** How often the roster re-reads `/state`; the overview polls at the same pace. */
+export const ROSTER_POLL_INTERVAL_MS = 5000;
 
 // The card, the moderation dialogs and the squad-message modal are closed on
 // arrival and weigh far more than the roster itself, so they are separate
@@ -186,11 +189,9 @@ export const LivePlayers = memo(function LivePlayers({
   /** Баланс команд для шапки матча. Вызывается, когда состав пересчитан. */
   onTeamSummary?: (teams: readonly RosterTeamSummary[]) => void;
 }) {
-  // Никакого опроса по таймеру: список ведёт шина (`rcon.roster` публикуется после каждого
-  // обновления состава). Остаётся перечитать список после обрыва шины и при возврате на
-  // вкладку, которую браузер усыпил вместе с сокетом.
-  //
-  // Хук применяет только ответ самого свежего запроса; событие шины запрос в полёте не прерывает.
+  // garnison-backend publishes no roster-changed event the legacy bus understands, so the list
+  // polls `GET /servers/{id}/state` (like the overview) and also re-reads after a bus reconnect
+  // and on return to a tab the browser put to sleep.
   const {
     data: roster = null,
     errorMessage: err,
@@ -202,7 +203,7 @@ export const LivePlayers = memo(function LivePlayers({
       if (!Array.isArray(body?.players)) throw new Error('Некорректный ответ сервера');
       return stateToRoster(body);
     },
-    { pauseWhenHidden: true },
+    { intervalMs: ROSTER_POLL_INTERVAL_MS, pauseWhenHidden: true },
   );
   const [squadTarget, setSquadTarget] = useState<SquadMessageTarget | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -239,15 +240,6 @@ export const LivePlayers = memo(function LivePlayers({
     if (previousBusState.current !== 'open' && busState === 'open') void load();
     previousBusState.current = busState;
   }, [busState, load]);
-
-  const onRoster = useCallback(
-    (event: { data: { server_id: string } }) => {
-      // Событий больше, чем успевает отвечать API: повторный запрос прерывал бы предыдущий, и список не обновлялся бы никогда.
-      if (event.data.server_id === serverId) void load({ skipIfInFlight: true });
-    },
-    [serverId, load],
-  );
-  useLiveSubscription('rcon.roster', onRoster);
 
   const players = useMemo(() => (roster ? sortRoster(roster.players) : []), [roster]);
   const { teams, unaffiliated } = useMemo(
