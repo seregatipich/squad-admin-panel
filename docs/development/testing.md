@@ -34,7 +34,7 @@ The first visit to each page compiles it under `next dev`, hence the long per-te
 
 ### Repository tooling tests
 
-`pnpm test:scripts` runs every `scripts/*.test.ts` with Node's test runner, sequentially: the deploy scripts against stand-ins for Docker and curl (`deploy-stand`, `deploy-release`, `deploy-workflow`), the compose files and Caddyfile (`infra`), the Dockerfiles (`images`), the toolchain policy (`toolchain`), the pre-push checklist, the dev launcher, the quality ratchet and the remediation state tools. They drive shell scripts and need a Linux shell with `bash`, `rsync` and `git` (on Windows, WSL).
+`pnpm test:scripts` runs every `scripts/*.test.ts` with Node's test runner, sequentially: the deploy scripts against stand-ins for Docker and curl (`deploy-stand`, `deploy-release`, `deploy-workflow`), the compose files and Caddyfile (`infra`), the Dockerfiles (`images`), the toolchain policy (`toolchain`), the pre-push checklist, the dev launcher and the quality ratchet. They drive shell scripts and need a Linux shell with `bash`, `rsync` and `git` (on Windows, WSL).
 
 `bash scripts/test-repo-contracts.sh` runs the shell suites of the git harness (branch guard, commit hygiene, issue-skill hook, completion verifier, the pre-push checklist with real gitleaks); it needs `gitleaks` on `PATH`.
 
@@ -93,10 +93,6 @@ bash scripts/heavy-slot.sh pnpm quality --report --write       # refresh the bas
 ```
 
 `--changed <ref>` measures the working tree and the merge base of `<ref>` and `HEAD` and fails on a new cycle, a new unused export, file or dependency, and, in changed files, a new function above the complexity limit or a new duplicated block.
-
-### Remediation verify-task
-
-`scripts/remediation/verify-task.ts` is the deterministic verifier of one remediation subtask; see the [remediation plan](remediation/plan.md) for the gates it runs.
 
 ### Turbo caching
 

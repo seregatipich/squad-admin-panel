@@ -126,7 +126,7 @@ export function hasPermission(
 
 /**
  * Whether `me` may ban a nick: Squad `ban` plus `mod:ban_perm`, because a nick rule never
- * expires. Mirrors the API gate of `POST /api/v1/banned-names` (`apps/api/src/lib/ban-rules.ts`).
+ * expires. Mirrors the API gate of `POST /api/v1/banned-names` (the backend's ban rules).
  * `false` while there is no answer yet.
  *
  * @param me The operator from {@link useMe}, or `null` before the answer.

@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
  * Post-login entry point. A session is possible for a player without `panel_access`, and `/dashboard`'s layout renders the
  * admin shell whose widgets call panel-gated routes, so such a player goes to the self-service page instead.
  *
- * The panel check is the permission set itself: `derivePanelPermissions` (`apps/api/src/lib/rbac.ts`) hands every
+ * The panel check is the permission set itself: the backend's panel-permission derivation hands every
  * catalogue key without a flag gate to anyone with `panel_access`, so an empty set proves its absence.
  */
 export default async function RootPage() {

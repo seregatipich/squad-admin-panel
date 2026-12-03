@@ -81,5 +81,3 @@ scripts/client-assets/SquadExtract/obj/
 # Tool state that lands in the checkout when XDG_STATE_HOME points here (gh device-id).
 /.local/
 
-# Marks a worktree as a remediation executor sandbox (scripts/protect-tests-hook.ts).
-/.remediation-task

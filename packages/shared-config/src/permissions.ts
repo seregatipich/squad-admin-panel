@@ -217,8 +217,7 @@ export function isPermissionKey(x: string): x is PermissionKey {
 
 /**
  * What a role must hold, besides `panel_access`, for an explicit `role_permissions` row of the key
- * to take effect; every entry is required. Mirrors the flag gates of `apps/api/src/lib/rbac.ts`
- * (`apps/api/test/rbac-permission-requirements.test.ts` keeps the two equal), so the role editor
+ * to take effect; every entry is required. Mirrors the backend's flag gates, so the role editor
  * can tell which rows of an explicit-permissions role are inert. `trigger:edit` and
  * `message_template:manage` are absent: an explicit row grants them without any flag.
  */

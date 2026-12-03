@@ -250,7 +250,7 @@ export function confirmationText(c: Confirmation): {
 
 /**
  * Итог `AdminReloadServerConfig` после записи файла — поле `reload` ответов PUT, restore и
- * reset-default (`ReloadOutcome` в `apps/api/src/lib/server-configs/reload.ts`).
+ * reset-default (`ReloadOutcome` бэкенда).
  */
 export type ReloadOutcome =
   | { applied: true; via?: string; command?: string; response?: string }
@@ -318,7 +318,7 @@ export function describeWriteResult(
 
 /**
  * Права, которых запись в файл требует сверх `config:edit` / `config:rollback`. Зеркало
- * `FILE_WRITE_PERMISSION` из `apps/api/src/lib/server-configs/common.ts`: сервер проверяет их
+ * `FILE_WRITE_PERMISSION` бэкенда: сервер проверяет их
  * сам, здесь они нужны, чтобы не предлагать действие, которое закончится ответом 403.
  */
 const FILE_WRITE_PERMISSION: Record<string, string> = {

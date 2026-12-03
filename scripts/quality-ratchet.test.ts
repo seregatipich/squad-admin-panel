@@ -117,11 +117,11 @@ function numberedLines(count: number): string {
 const BASE_FILES: Record<string, string> = {
   'package.json': '{ "name": "ratchet-fixture", "private": true, "type": "module" }\n',
   '.config/knip.json': JSON.stringify({
-    entry: ['apps/api/src/index.ts'],
-    project: ['apps/api/src/**/*.ts'],
-    ignore: ['apps/api/src/long.ts'],
+    entry: ['apps/web/src/index.ts'],
+    project: ['apps/web/src/**/*.ts'],
+    ignore: ['apps/web/src/long.ts'],
   }),
-  'apps/api/src/index.ts': [
+  'apps/web/src/index.ts': [
     "import { a } from './a.js';",
     "import { scoreBase } from './complex.js';",
     "import { describeRow } from './dup-one.js';",
@@ -131,25 +131,25 @@ const BASE_FILES: Record<string, string> = {
     'console.log(other(), helper());',
     '',
   ].join('\n'),
-  'apps/api/src/a.ts': "import { b } from './b.js';\n\nexport const a = () => b();\n",
-  'apps/api/src/b.ts': 'export const b = () => 1;\n',
-  'apps/api/src/complex.ts': complexFunction('scoreBase', 0),
-  'apps/api/src/dup-one.ts': DUPLICATED_BLOCK,
-  'apps/api/src/dup-two.ts': 'export function other(): number {\n  return 2;\n}\n',
-  'apps/api/src/util.ts': 'export function helper(): number {\n  return 1;\n}\n',
-  'apps/api/src/long.ts': numberedLines(390),
+  'apps/web/src/a.ts': "import { b } from './b.js';\n\nexport const a = () => b();\n",
+  'apps/web/src/b.ts': 'export const b = () => 1;\n',
+  'apps/web/src/complex.ts': complexFunction('scoreBase', 0),
+  'apps/web/src/dup-one.ts': DUPLICATED_BLOCK,
+  'apps/web/src/dup-two.ts': 'export function other(): number {\n  return 2;\n}\n',
+  'apps/web/src/util.ts': 'export function helper(): number {\n  return 1;\n}\n',
+  'apps/web/src/long.ts': numberedLines(390),
 };
 
 /** The base tree with one instance of every regression the ratchet must catch. */
 const HEAD_FILES: Record<string, string> = {
-  'apps/api/src/index.ts': `${BASE_FILES['apps/api/src/index.ts']}import { scoreNew } from './complex.js';\nconsole.log(scoreNew([2], false));\n`,
-  'apps/api/src/b.ts':
+  'apps/web/src/index.ts': `${BASE_FILES['apps/web/src/index.ts']}import { scoreNew } from './complex.js';\nconsole.log(scoreNew([2], false));\n`,
+  'apps/web/src/b.ts':
     "import { a } from './a.js';\n\nexport const b = (): number => (a ? 1 : 0);\n",
-  'apps/api/src/complex.ts': `${complexFunction('scoreBase', 3)}\n${complexFunction('scoreNew', 0)}`,
-  'apps/api/src/dup-two.ts': `export function other(): number {\n  return 2;\n}\n\n${DUPLICATED_BLOCK.replace('describeRow', 'describeOther')}`,
-  'apps/api/src/util.ts':
+  'apps/web/src/complex.ts': `${complexFunction('scoreBase', 3)}\n${complexFunction('scoreNew', 0)}`,
+  'apps/web/src/dup-two.ts': `export function other(): number {\n  return 2;\n}\n\n${DUPLICATED_BLOCK.replace('describeRow', 'describeOther')}`,
+  'apps/web/src/util.ts':
     'export function helper(value: any = 1): number {\n  return value;\n}\n\nexport const unusedThing = 2;\n',
-  'apps/api/src/long.ts': numberedLines(420),
+  'apps/web/src/long.ts': numberedLines(420),
 };
 
 // Git exports GIT_DIR and friends to hook processes (pre-push runs this suite); fixture commands
@@ -199,45 +199,45 @@ describe('ratchet.ts --changed on a fixture repository', () => {
   });
 
   it('detects a new import cycle', () => {
-    assert.match(regressed.stdout, /\[cycle\] apps\/api\/src\/a\.ts <-> apps\/api\/src\/b\.ts/);
+    assert.match(regressed.stdout, /\[cycle\] apps\/web\/src\/a\.ts <-> apps\/web\/src\/b\.ts/);
   });
 
   it('detects a new unused export', () => {
-    assert.match(regressed.stdout, /\[unused-export\] apps\/api\/src\/util\.ts:unusedThing/);
+    assert.match(regressed.stdout, /\[unused-export\] apps\/web\/src\/util\.ts:unusedThing/);
   });
 
   it('detects a new function above complexity 15', () => {
     assert.match(
       regressed.stdout,
-      /\[complexity\] new function above 15: apps\/api\/src\/complex\.ts::export function scoreNew/,
+      /\[complexity\] new function above 15: apps\/web\/src\/complex\.ts::export function scoreNew/,
     );
   });
 
   it('detects a touched function whose complexity rose', () => {
     assert.match(
       regressed.stdout,
-      /\[complexity\] complexity rose: apps\/api\/src\/complex\.ts::export function scoreBase.*\((\d+) -> (\d+)\)/,
+      /\[complexity\] complexity rose: apps\/web\/src\/complex\.ts::export function scoreBase.*\((\d+) -> (\d+)\)/,
     );
   });
 
   it('detects a new duplicated block', () => {
     assert.match(
       regressed.stdout,
-      /\[duplication\] apps\/api\/src\/dup-one\.ts and apps\/api\/src\/dup-two\.ts share a new \d+-line block/,
+      /\[duplication\] apps\/web\/src\/dup-one\.ts and apps\/web\/src\/dup-two\.ts share a new \d+-line block/,
     );
   });
 
   it('detects a file grown past 400 lines', () => {
     assert.match(
       regressed.stdout,
-      /\[long-file\] apps\/api\/src\/long\.ts grew past 400 lines \(390 -> 420\)/,
+      /\[long-file\] apps\/web\/src\/long\.ts grew past 400 lines \(390 -> 420\)/,
     );
   });
 
   it('detects a new explicit any', () => {
     assert.match(
       regressed.stdout,
-      /\[any\] `any` in changed files rose \(0 -> 1\): apps\/api\/src\/util\.ts/,
+      /\[any\] `any` in changed files rose \(0 -> 1\): apps\/web\/src\/util\.ts/,
     );
   });
 });
@@ -396,16 +396,14 @@ describe('comparisons', () => {
 
 describe('collectors', () => {
   it('measures only non-test, non-generated sources of the scope', () => {
-    assert.equal(isMeasuredFile('apps/api/src/server.ts'), true);
-    assert.equal(isMeasuredFile('packages/db/src/schema/players.ts'), true);
+    assert.equal(isMeasuredFile('apps/web/src/lib/api.ts'), true);
+    assert.equal(isMeasuredFile('packages/shared-config/src/permissions.ts'), true);
     assert.equal(isMeasuredFile('apps/web/src/app/page.tsx'), true);
-    assert.equal(isMeasuredFile('apps/api/src/lib/x.test.ts'), false);
-    assert.equal(isMeasuredFile('apps/api/test/helpers/seed.ts'), false);
-    assert.equal(isMeasuredFile('packages/db/drizzle/0001_init.sql'), false);
+    assert.equal(isMeasuredFile('apps/web/src/lib/x.test.ts'), false);
+    assert.equal(isMeasuredFile('apps/web/test/helpers/seed.ts'), false);
     assert.equal(isMeasuredFile('apps/web/src/lib/asset-manifest.ts'), false);
-    assert.equal(isMeasuredFile('apps/bridge/main.go'), false);
     assert.equal(isMeasuredFile('scripts/heavy-slot.ts'), false);
-    assert.equal(isMeasuredFile('apps/api/vitest.config.ts'), false);
+    assert.equal(isMeasuredFile('apps/web/vitest.config.ts'), false);
   });
 
   it('counts explicit any but not words or comments containing it', () => {
@@ -431,16 +429,16 @@ describe('collectors', () => {
 
   it('keys complexity by source line text so moved functions keep their key', () => {
     const output = [
-      '::notice title=lint/complexity/noExcessiveCognitiveComplexity,file=apps/api/src/a.ts,line=3,endLine=3,col=10,endColumn=11::Excessive complexity of 18 detected (max: 15).',
-      '::notice title=lint/complexity/noExcessiveCognitiveComplexity,file=apps/api/src/a.ts,line=9,endLine=9,col=10,endColumn=11::Excessive complexity of 16 detected (max: 15).',
-      '::notice title=lint/complexity/noExcessiveCognitiveComplexity,file=apps/api/src/a.test.ts,line=1,endLine=1,col=1,endColumn=2::Excessive complexity of 40 detected (max: 15).',
+      '::notice title=lint/complexity/noExcessiveCognitiveComplexity,file=apps/web/src/a.ts,line=3,endLine=3,col=10,endColumn=11::Excessive complexity of 18 detected (max: 15).',
+      '::notice title=lint/complexity/noExcessiveCognitiveComplexity,file=apps/web/src/a.ts,line=9,endLine=9,col=10,endColumn=11::Excessive complexity of 16 detected (max: 15).',
+      '::notice title=lint/complexity/noExcessiveCognitiveComplexity,file=apps/web/src/a.test.ts,line=1,endLine=1,col=1,endColumn=2::Excessive complexity of 40 detected (max: 15).',
     ].join('\n');
     const lines = ['', '', '  handler(req) {', '', '', '', '', '', '  handler(req) {'];
     assert.deepEqual(
       parseComplexity(output, '/repo', () => lines),
       [
-        { key: 'apps/api/src/a.ts::handler(req) {', file: 'apps/api/src/a.ts', score: 18 },
-        { key: 'apps/api/src/a.ts::handler(req) {#2', file: 'apps/api/src/a.ts', score: 16 },
+        { key: 'apps/web/src/a.ts::handler(req) {', file: 'apps/web/src/a.ts', score: 18 },
+        { key: 'apps/web/src/a.ts::handler(req) {#2', file: 'apps/web/src/a.ts', score: 16 },
       ],
     );
   });
@@ -452,15 +450,15 @@ describe('collectors', () => {
         {
           lines: 12,
           fragment: start === 1 ? '  const x = 1;\n  return x;' : '  const x = 1;\n    return   x;',
-          firstFile: { name: '/repo/apps/api/src/b.ts', start },
-          secondFile: { name: '/repo/apps/api/src/a.ts', start: start + 5 },
+          firstFile: { name: '/repo/apps/web/src/b.ts', start },
+          secondFile: { name: '/repo/apps/web/src/a.ts', start: start + 5 },
         },
       ],
     });
     const first = parseDuplication(report(1), '/repo');
     const moved = parseDuplication(report(40), '/repo');
     assert.equal(first.percent, 1.23);
-    assert.deepEqual(first.blocks[0]?.files, ['apps/api/src/a.ts', 'apps/api/src/b.ts']);
+    assert.deepEqual(first.blocks[0]?.files, ['apps/web/src/a.ts', 'apps/web/src/b.ts']);
     assert.equal(first.blocks[0]?.key, moved.blocks[0]?.key);
   });
 
@@ -469,26 +467,26 @@ describe('collectors', () => {
     const parsed = parseKnip({
       issues: [
         {
-          file: 'apps/api/src/b.ts',
-          cycles: [[member('apps/api/src/b.ts'), member('apps/api/src/a.ts')]],
+          file: 'apps/web/src/b.ts',
+          cycles: [[member('apps/web/src/b.ts'), member('apps/web/src/a.ts')]],
         },
         {
-          file: 'apps/api/src/a.ts',
-          cycles: [[member('apps/api/src/a.ts'), member('apps/api/src/b.ts')]],
+          file: 'apps/web/src/a.ts',
+          cycles: [[member('apps/web/src/a.ts'), member('apps/web/src/b.ts')]],
         },
       ],
     });
-    assert.deepEqual(parsed.cycles, [['apps/api/src/a.ts', 'apps/api/src/b.ts']]);
+    assert.deepEqual(parsed.cycles, [['apps/web/src/a.ts', 'apps/web/src/b.ts']]);
   });
 
   it('reads unused exports, files and dependencies of the scope from knip', () => {
     const parsed = parseKnip({
       issues: [
-        { file: 'apps/api/src/orphan.ts', files: [{ name: 'apps/api/src/orphan.ts' }] },
-        { file: 'apps/api/test/orphan.ts', files: [{ name: 'apps/api/test/orphan.ts' }] },
-        { file: 'apps/api/src/util.ts', exports: [{ name: 'x' }], types: [{ name: 'T' }] },
-        { file: 'apps/api/test/helper.ts', exports: [{ name: 'y' }] },
-        { file: 'apps/api/package.json', dependencies: [{ name: 'left-pad' }] },
+        { file: 'apps/web/src/orphan.ts', files: [{ name: 'apps/web/src/orphan.ts' }] },
+        { file: 'apps/web/test/orphan.ts', files: [{ name: 'apps/web/test/orphan.ts' }] },
+        { file: 'apps/web/src/util.ts', exports: [{ name: 'x' }], types: [{ name: 'T' }] },
+        { file: 'apps/web/test/helper.ts', exports: [{ name: 'y' }] },
+        { file: 'apps/web/package.json', dependencies: [{ name: 'left-pad' }] },
         { file: 'package.json', devDependencies: [{ name: 'root-only' }] },
         {
           file: 'infrastructure/docker/rnsquadjs/plugins/x/package.json',
@@ -498,9 +496,9 @@ describe('collectors', () => {
     });
     assert.deepEqual(parsed, {
       cycles: [],
-      unusedExports: ['apps/api/src/util.ts:T', 'apps/api/src/util.ts:x'],
-      unusedFiles: ['apps/api/src/orphan.ts'],
-      unusedDeps: ['apps/api/package.json:left-pad'],
+      unusedExports: ['apps/web/src/util.ts:T', 'apps/web/src/util.ts:x'],
+      unusedFiles: ['apps/web/src/orphan.ts'],
+      unusedDeps: ['apps/web/package.json:left-pad'],
     });
   });
 });

@@ -1,7 +1,7 @@
 """Writes packages/shared-config/src/vehicle-blueprints.ts (the table from engine blueprint class to
-vehicle_catalog id) and the migration that adds the catalog rows the table points to.
+vehicle_catalog id) and, when asked, the SQL that adds the catalog rows the table points to.
 
-usage: python3 -I vehicle_blueprints.py [vehicles.tsv [turret-classes.txt [output.ts [migration.sql]]]]
+usage: python3 -I vehicle_blueprints.py [vehicles.tsv [turret-classes.txt [output.ts [catalog-rows.sql]]]]
 
 The inputs default to the copies committed in scripts/client-assets/data/ (what they are and how they are
 regenerated from a client build: docs/components/web/game-assets.md, "Rules of the table"); the output
@@ -24,13 +24,14 @@ one rule, applied here and not at run time: remove the one `turret` token (any c
 and when the result is a hull of the table, the turret has the hull's catalog id. A turret whose name has
 another shape (`BP_M1A2_Loaders_Turret`, `BP_CROWS_Turret`) or whose hull is not in the table stays out.
 
-The 23 catalog vehicles seeded by migration 0032 are decided by the rules above. Every other vehicle
+The first 23 catalog vehicles (the ones the backend seeds) are decided by the rules above. Every other vehicle
 blueprint of the build (a ground vehicle, a boat or a helicopter; emplacements, mortars and deployables are
 not vehicles) is a new catalog vehicle: blueprints with the same display name (ignoring case) are one
 vehicle, its asset id is the shortest class name without `BP_` (ties broken by code point), its names are
 the game's display name, and its class follows the vehicle type of the client (CLASS_BY_VEHICLE_TYPE).
-The rows are written as an insert-if-missing migration: a row an operator edited is never overwritten, and
-the English name doubles as the Russian one because the client has no Russian text.
+With a fourth argument the rows are also written as an insert-if-missing SQL file for the backend's catalog
+(the backend repository owns the migration): the English name doubles as the Russian one because the
+client has no Russian text.
 
 A turret pawn that no hull of the table claims stays in UNPAIRED_TURRET_CLASSES: it is a pawn of a vehicle
 (the client names it) but cannot be told which one, so the log-ingest parser keeps it as the vehicle the
@@ -43,7 +44,6 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUTPUT = os.path.join(REPO, 'packages/shared-config/src/vehicle-blueprints.ts')
-MIGRATION = os.path.join(REPO, 'packages/db/drizzle/0170_vehicle_catalog_client_vehicles.sql')
 
 # The ids seeded into vehicle_catalog by migration 0032 and their English names.
 CATALOG = {
@@ -78,7 +78,7 @@ OTHER_ROLE_TYPES = ('AntiAir',)
 # hull whatever its weapon (BP_RHIB_US_M240 is a RHIB, a boat stays a boat).
 OTHER_WEAPON_TOKENS = ('m240',)
 
-# Catalog class (VEHICLE_CLASSES of packages/db/src/schema/vehicle-catalog.ts) of a new catalog vehicle by
+# Catalog class (the backend's vehicle_catalog classes) of a new catalog vehicle by
 # the ESQVehicleType of the client. A type that is not listed stops the script: a new build needs a decision.
 CLASS_BY_VEHICLE_TYPE = {
     'Tank': 'MBT', 'APC': 'APC', 'APCTracked': 'APC', 'IFV': 'IFV', 'IFVTracked': 'IFV',
@@ -183,7 +183,7 @@ def sql_text(value):
     return "'" + value.replace("'", "''") + "'"
 
 
-def main(vehicles_path, turrets_path, output_path, migration_path):
+def main(vehicles_path, turrets_path, output_path, sql_path=None):
     rows = list(csv.DictReader(open(vehicles_path, encoding='utf-8'), delimiter='\t'))
     table = {}
     for row in rows:
@@ -232,11 +232,12 @@ def main(vehicles_path, turrets_path, output_path, migration_path):
         + UI_DATA_HEADER % len(ui_data) + ui_data_lines + '};\n'
     )
 
-    values = ',\n'.join(
-        f'  ({sql_text(i)}, {sql_text(n)}, {sql_text(n)}, {sql_text(c)})'
-        for i, (n, c, _) in sorted(added.items(), key=lambda item: item[0].lower())
-    )
-    open(migration_path, 'w', encoding='utf-8').write(MIGRATION_HEADER % len(added) + values + '\nON CONFLICT (asset_id) DO NOTHING;\n')
+    if sql_path:
+        values = ',\n'.join(
+            f'  ({sql_text(i)}, {sql_text(n)}, {sql_text(n)}, {sql_text(c)})'
+            for i, (n, c, _) in sorted(added.items(), key=lambda item: item[0].lower())
+        )
+        open(sql_path, 'w', encoding='utf-8').write(SQL_HEADER % len(added) + values + '\nON CONFLICT (asset_id) DO NOTHING;\n')
     print(f'{len(rows)} blueprints, {len(table)} in the table ({len(added)} new catalog vehicles); {len(turret_classes)} turret classes, {len(turrets)} in the table, {len(unpaired)} unpaired')
 
 
@@ -253,8 +254,8 @@ HEADER = """/**
  *
  * Each entry is `<stored class>: '<catalog id>'`. The comment is the display name of the game for a
  * vehicle blueprint, and `turret of <hull>` for a turret pawn, which has the hull's catalog id. The
- * first 23 catalog ids are the ones seeded by migration 0032; the others are added by the migration
- * `0170_vehicle_catalog_client_vehicles`, which the same script writes.
+ * first 23 catalog ids are the ones the backend seeds; the others are the client vehicles the backend
+ * catalog adds from the SQL this script can also write.
  */
 export const VEHICLE_BLUEPRINT_CATALOG_IDS: Readonly<Record<string, string>> = {
 """
@@ -279,18 +280,12 @@ UNPAIRED_HEADER = """
 export const UNPAIRED_TURRET_CLASSES: readonly string[] = [
 """
 
-MIGRATION_HEADER = """-- Vehicles of Squad client build 26005399 that vehicle_catalog lacked (the table has the 23 seeded by 0032).
+SQL_HEADER = """-- Vehicles of Squad client build 26005399 that the backend's vehicle_catalog lacked.
 -- Generated by scripts/client-assets/vehicle_blueprints.py from scripts/client-assets/data/vehicles.tsv
--- (docs/components/web/game-assets.md, "Vehicle ids and vehicle_catalog"); scripts/vehicle-blueprints.test.ts
--- fails when this file differs from the generator's output. %d rows: ground vehicles, boats and
+-- (docs/components/web/game-assets.md, "Vehicle ids and vehicle_catalog"). %d rows: ground vehicles, boats and
 -- helicopters, one per display name; emplacements, mortars and deployables are not vehicles. name_ru repeats
--- the English display name: the client has no Russian text, and an operator can set one with
--- PUT /api/v1/vehicle-catalog/:assetId.
---
--- Compatible with the previous release: it only adds rows. Insert-if-missing: a row an operator added or
--- edited under the same asset id is kept as it is. Re-runnable. To renumber when another migration takes
--- 0170: rename this file and its _journal.json entry and snapshot (docs/operations/migrations.md) and the
--- MIGRATION path in the generator.
+-- the English display name: the client has no Russian text. Insert-if-missing: a row an operator added or
+-- edited under the same asset id is kept as it is. Re-runnable.
 INSERT INTO vehicle_catalog (asset_id, name_en, name_ru, vehicle_class) VALUES
 """
 
@@ -301,5 +296,5 @@ if __name__ == '__main__':
         arguments[0] if len(arguments) > 0 else os.path.join(DATA, 'vehicles.tsv'),
         arguments[1] if len(arguments) > 1 else os.path.join(DATA, 'vehicle-turret-classes.txt'),
         arguments[2] if len(arguments) > 2 else OUTPUT,
-        arguments[3] if len(arguments) > 3 else MIGRATION,
+        arguments[3] if len(arguments) > 3 else None,
     )

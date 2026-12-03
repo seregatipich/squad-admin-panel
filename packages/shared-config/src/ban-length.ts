@@ -1,6 +1,6 @@
 /**
- * Shared `AdminBan` duration syntax (see `buildAdminBanCommand` in
- * `apps/workers/src/rcon/commands.ts`): a bare number of days, or a number followed by a unit
+ * Shared `AdminBan` duration syntax (the backend builds the
+ * `AdminBan` command from it): a bare number of days, or a number followed by a unit
  * suffix (`s`/`m`/`h`/`d`/`w`/`M`/`y`). A bare `0` means permanent.
  *
  * Both capture groups (amount, unit) are exposed for callers that resolve the duration (see
@@ -13,7 +13,7 @@ export const BAN_LENGTH_PATTERN = /^(\d+)([smhdwMy])?$/;
 /**
  * Longest ban, in days, that still counts as temporary for permissions: a ban that expires later
  * than this many days after it is issued requires `mod:ban_perm` like a permanent one
- * (`requiredModerationPermission` in `apps/api/src/lib/moderation-permission.ts`). The validator
+ * (the backend's moderation-permission check). The validator
  * ({@link isValidBanLength}) does not enforce it, so owners can still issue longer bans.
  */
 export const MAX_TEMPORARY_BAN_DAYS = 365;
@@ -35,8 +35,7 @@ export function isValidBanLength(value: string): boolean {
 }
 
 /**
- * Milliseconds per `AdminBan` duration unit. Exported so the SQL prefilter in
- * `apps/api/src/routes/public-banlist.ts` computes expiry with exactly the same table.
+ * Milliseconds per `AdminBan` duration unit. Exported so every expiry computation uses exactly the same table.
  */
 export const BAN_LENGTH_UNIT_MILLISECONDS = {
   s: 1_000,
@@ -52,8 +51,8 @@ export const BAN_LENGTH_UNIT_MILLISECONDS = {
 type BanLengthUnit = keyof typeof BAN_LENGTH_UNIT_MILLISECONDS;
 
 /**
- * Resolves a Squad `AdminBan` duration string (see `buildAdminBanCommand` in
- * `apps/workers/src/rcon/commands.ts`) to an absolute expiry `Date`, or
+ * Resolves a Squad `AdminBan` duration string (the backend builds the
+ * `AdminBan` command from it) to an absolute expiry `Date`, or
  * `null` for a permanent ban.
  *
  * Grammar: a bare number of days, or a number followed by a unit suffix

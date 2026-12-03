@@ -24,7 +24,7 @@ export const TOOL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url
 export const KNIP_CONFIG = '.config/knip.json';
 
 /** Directories measured, relative to the tree root; `packages/*` is expanded per package. */
-export const SCOPE_DIRS = ['apps/api/src', 'apps/workers/src', 'apps/web/src', 'packages/*/src'];
+export const SCOPE_DIRS = ['apps/web/src', 'packages/*/src'];
 
 /** Generated sources left out of every metric, with the reason recorded in the baseline. */
 export const GENERATED_FILES: Record<string, string> = {
@@ -42,7 +42,7 @@ const ANY_PATTERN = /(?:[:<,|&]\s*|=>\s*|\bas\s+)any(?![\w$])/g;
 /** True when a repo-relative path is a measured source file. */
 export function isMeasuredFile(file: string): boolean {
   if (!SOURCE_FILE.test(file) || TEST_FILE.test(file) || file.endsWith('.d.ts')) return false;
-  if (file.startsWith('packages/db/drizzle/') || file in GENERATED_FILES) return false;
+  if (file in GENERATED_FILES) return false;
   return SCOPE_DIRS.some((dir) => {
     const [group, name, ...rest] = dir.split('/');
     const parts = file.split('/');

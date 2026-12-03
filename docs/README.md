@@ -31,7 +31,6 @@ The web frontend of the Squad admin panel. It has no backend of its own: all dat
 - [Why the issue rules are what they are](development/issue-rules-evidence.md) — the incident or published measurement behind each issue and executor-brief rule
 - [Agent enforcement harness](development/agent-harness.md) — branch-model guards, rulesets, `verify-done.sh`
 - [Solving issues in parallel](development/solve-issues-parallel.md) — `pnpm solve:issues` with Claude Managed Agents
-- [Remediation programme](development/remediation/plan.md) — the 2026-10 architecture remediation plan (written when the backend still lived here; most of its findings concern code that has since moved to garnison-backend)
 
 Design specs and plans do not live in `docs/`: they are removed once the work ships or is abandoned, and the repository history keeps them.
 

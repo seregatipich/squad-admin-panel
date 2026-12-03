@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # test-commit-hygiene.sh — contract of scripts/commit-hygiene.sh on throwaway repositories with real
-# git: unfinished commits, several state-only commits, a state-only push and the pushes it must not
-# touch (work branches, the master promotion, a mixed push, the handoff escape hatch).
+# git: unfinished commits and the pushes it must not touch (work branches, the master promotion).
 #
 # Run locally or in CI: `bash scripts/test-commit-hygiene.sh`. Exits non-zero on any failure.
 set -uo pipefail
@@ -22,7 +21,7 @@ git_q() { git -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
 REPO="$TMP/repo"
 git init -q -b dev "$REPO"
 cd "$REPO" || exit 1
-mkdir -p docs/development/remediation src
+mkdir -p src
 echo base >src/base.ts
 git_q add -A && git_q commit -m "chore: base"
 git_q update-ref refs/remotes/origin/dev HEAD
@@ -64,26 +63,6 @@ check "a wip commit is refused" 1 "unfinished commits" refs/heads/dev
 
 reset_to_base; commit src/a.ts "feat(web): wipe the cache"
 check "a subject that merely starts with wip letters passes" 0 "" refs/heads/dev
-
-reset_to_base; commit src/a.ts "feat(api): a"; commit docs/development/remediation/tasks.json "chore(remediation): T1 budget"
-check "code plus one state commit passes" 0 "" refs/heads/dev
-
-reset_to_base; commit src/a.ts "feat(api): a"
-commit docs/development/remediation/tasks.json "chore(remediation): T1 budget"
-commit docs/development/remediation/progress.md "chore(remediation): T1 approved"
-check "two state commits are refused" 1 "record the state in one commit" refs/heads/dev
-
-reset_to_base; commit docs/development/remediation/tasks.json "chore(remediation): T1 budget"
-check "a state-only push is refused" 1 "changes only docs/development/remediation/" refs/heads/dev
-
-reset_to_base; commit docs/development/remediation/tasks.json "chore(remediation): T1 budget"
-check "the handoff escape hatch allows a state-only push" 0 "" refs/heads/dev COMMIT_HYGIENE_ALLOW_STATE_ONLY=1
-
-reset_to_base
-mkdir -p src docs/development/remediation/briefs
-echo y >src/b.ts; echo z >docs/development/remediation/briefs/T2.md
-git_q add -A && git_q commit -m "docs(remediation): brief and code"
-check "a commit that also changes code is not a state commit" 0 "" refs/heads/dev
 
 reset_to_base; commit src/a.ts "fixup! feat(api): a"
 check "a work-branch push is not checked" 0 "" refs/heads/feature/x

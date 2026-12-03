@@ -28,7 +28,7 @@ The loop is: branch, implement with tests, merge into `dev`. Pushing `dev` and p
    Do not run `pnpm test:cov`, a full `typecheck` or `biome check .` by hand first: the pre-push checklist covers what changed and `ci` covers the rest. 
 4. Delete the merged work branch.
 
-**Commits: few, whole, checked before they exist.** One commit per logical change, made after the affected tests, `typecheck` and Biome pass locally; a follow-up correction to an unpushed commit is `git commit --amend` (or `git reset --soft <base>` and one new commit), never a `fixup!`/`wip` commit. Progress and bookkeeping files ride with the code they describe: at most one state-only commit per push, and never a push of state alone. The `commit-hygiene` pre-push check enforces this ([agent-harness.md](../docs/development/agent-harness.md)).
+**Commits: few, whole, checked before they exist.** One commit per logical change, made after the affected tests, `typecheck` and Biome pass locally; a follow-up correction to an unpushed commit is `git commit --amend` (or `git reset --soft <base>` and one new commit), never a `fixup!`/`wip` commit. The `commit-hygiene` pre-push check enforces this ([agent-harness.md](../docs/development/agent-harness.md)).
 
 ## Testing policy (MANDATORY)
 

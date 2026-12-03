@@ -26,4 +26,4 @@ Older commits and feature branches are not supported.
 
 ## Scope and further reading
 
-The threat model, the privilege boundary around the Go host bridge and the existing hardening checks are in [docs/architecture/security.md](../docs/architecture/security.md). Dependency advisories are covered by the vulnerability scans in the `ci` workflow described there.
+This repository is the web frontend only; the API, the database and the host privileges live in garnison-backend, so a report about those goes to that repository. The browser-side hardening (CSP with a per-request nonce, security headers, no raw `fetch`) is described in [web configuration](../docs/components/web/configuration.md#security-headers-and-csp). Dependency advisories are covered by the vulnerability scans in the `ci` workflow ([ci.md](../docs/development/ci.md)).
