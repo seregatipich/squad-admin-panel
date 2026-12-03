@@ -5,7 +5,7 @@
  */
 import type { PlayerId } from '@/lib/ids';
 import type { IsoDateTime, Page, Uuid } from './dto';
-import { type CallOptions, getJson, sendEmpty, sendJson } from './transport';
+import { type CallOptions, getJson, getStream, sendEmpty, sendJson } from './transport';
 
 /** `NoteView` — `moderation/types.rs`. Who wrote it: a player or a service account. */
 export interface NoteView {
@@ -70,6 +70,29 @@ export function listNotes(
   options?: CallOptions,
 ): Promise<Page<NoteView>> {
   return getJson<Page<NoteView>>(playerPath(player, 'notes'), { ...query }, options);
+}
+
+/**
+ * `GET /notes` — notes of every player, newest first; `playerId` narrows to one `players.id`.
+ * The backend takes nothing else (no text search, author, dates or deleted notes).
+ */
+export async function listAllNotes(
+  query: PageQuery & { readonly playerId?: PlayerId | string } = {},
+  options?: CallOptions,
+): Promise<Page<NoteView>> {
+  const body = await getJson<Page<NoteView> | NoteView[]>(
+    '/notes',
+    { cursor: query.cursor, limit: query.limit, player_id: query.playerId },
+    options,
+  );
+  // The phase-0 inventory lists a bare array; the handler in `moderation/service/notes.rs` pages.
+  return Array.isArray(body) ? { items: body, next_cursor: null } : body;
+}
+
+/** `GET /notes/export` — `notes.csv`, every note; the backend has no filter or cap. */
+export async function exportNotes(options?: CallOptions): Promise<Blob> {
+  const response = await getStream('/notes/export', 'text/csv', undefined, options);
+  return new Blob([await response.arrayBuffer()], { type: 'text/csv' });
 }
 
 export function createNote(player: PlayerId | string, body: string): Promise<NoteView> {

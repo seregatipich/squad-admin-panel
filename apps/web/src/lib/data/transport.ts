@@ -74,6 +74,16 @@ export function getNdjson(
   return apiStream(apiPath(path, query), { signal: options.signal });
 }
 
+/** `GET` with an explicit `Accept` (e.g. `text/csv`): the unread `Response`. */
+export function getStream(
+  path: ApiPath,
+  accept: string,
+  query?: Query,
+  options: CallOptions = {},
+): Promise<Response> {
+  return apiStream(apiPath(path, query), { accept, signal: options.signal });
+}
+
 /** A backend `Page<T>` in the shape `useCursorList` pages with. */
 export function toCursorPage<T>(page: {
   readonly items: readonly T[];
