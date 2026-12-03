@@ -26,6 +26,7 @@ import {
   type QuickRequest,
   quickAbilities,
 } from '../../servers/[id]/QuickModerationDialog';
+import { SELF_ACTION_HINT } from '../../servers/[id]/quick-abilities';
 import s from './profile.module.css';
 import { AvatarPlaceholder, ChevronIcon, DotsGlyph, ExternalGlyph } from './profile-icons';
 
@@ -122,6 +123,7 @@ export function ProfileHeader({
   canBanNick,
   canUnban,
   canMessage = false,
+  selfPlayerId = null,
   onModerationChanged,
   badges,
   back,
@@ -144,6 +146,8 @@ export function ProfileHeader({
    * сервер выбирается в самой модалке. Нужны `server:message` и игровое право `chat`.
    */
   canMessage?: boolean;
+  /** `GET /api/v1/me` `player_id`: warn, kick, ban and nick ban are disabled on the operator's own profile. */
+  selfPlayerId?: string | null;
   /** Called after any moderation change so the page reloads the journal. */
   onModerationChanged: () => void;
   /** Бейджи рядом с ником: роль игрока и «в игре» (§2.C, review-pkg4 W5). */
@@ -152,6 +156,8 @@ export function ProfileHeader({
   back?: { href: string; label: string };
 }) {
   const abilities = quickAbilities(permissions);
+  const isSelf = selfPlayerId !== null && selfPlayerId === playerId;
+  const selfProps = isSelf ? ({ disabled: true, title: SELF_ACTION_HINT } as const) : {};
   const banTerms = BAN_TERMS.filter((term) =>
     permissions.includes(term.permanent ? 'mod:ban_perm' : 'mod:ban_temp'),
   );
@@ -369,11 +375,18 @@ export function ProfileHeader({
     setSheetOpen(false);
     togglePop(pop);
   };
-  const sheetActions: { label: string; danger: boolean; run: () => void; href?: string }[] = [];
+  const sheetActions: {
+    label: string;
+    danger: boolean;
+    run: () => void;
+    href?: string;
+    disabled?: boolean;
+  }[] = [];
   if (abilities.warn)
     sheetActions.push({
       label: 'Предупредить',
       danger: false,
+      disabled: isSelf,
       run: () => {
         setSheetOpen(false);
         void openWarn();
@@ -394,9 +407,19 @@ export function ProfileHeader({
     run: () => void copyLink(),
   });
   if (!banLine && abilities.ban && banTerms.length > 0)
-    sheetActions.push({ label: 'Забанить…', danger: true, run: fromSheet('ban') });
+    sheetActions.push({
+      label: 'Забанить…',
+      danger: true,
+      disabled: isSelf,
+      run: fromSheet('ban'),
+    });
   if (canBanNick)
-    sheetActions.push({ label: 'Забанить ник…', danger: true, run: fromSheet('nick') });
+    sheetActions.push({
+      label: 'Забанить ник…',
+      danger: true,
+      disabled: isSelf,
+      run: fromSheet('nick'),
+    });
   const firstDanger = sheetActions.findIndex((action) => action.danger);
 
   const dash = (value: string | null) => value ?? '—';
@@ -461,7 +484,7 @@ export function ProfileHeader({
           </button>
         ) : null}
         {abilities.warn && !compact ? (
-          <button className={s.b} type="button" onClick={() => void openWarn()}>
+          <button className={s.b} type="button" {...selfProps} onClick={() => void openWarn()}>
             Предупредить
           </button>
         ) : null}
@@ -472,6 +495,7 @@ export function ProfileHeader({
               type="button"
               aria-haspopup="dialog"
               aria-expanded={openPop === 'kick'}
+              {...selfProps}
               onClick={() => togglePop('kick')}
             >
               Кикнуть
@@ -528,6 +552,7 @@ export function ProfileHeader({
                 type="button"
                 aria-haspopup="dialog"
                 aria-expanded={openPop === 'ban'}
+                {...selfProps}
                 onClick={() => togglePop('ban')}
               >
                 Забанить
@@ -615,6 +640,7 @@ export function ProfileHeader({
                   className={`${s.mi} ${s.miDanger}`}
                   type="button"
                   role="menuitem"
+                  {...selfProps}
                   onClick={() => togglePop('nick')}
                 >
                   Забанить ник…
@@ -651,6 +677,8 @@ export function ProfileHeader({
                         key={action.label}
                         type="button"
                         className={itemClass}
+                        disabled={action.disabled === true}
+                        title={action.disabled ? SELF_ACTION_HINT : undefined}
                         onClick={action.run}
                       >
                         {action.label}

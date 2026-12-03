@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   Button,
   FieldRow,
@@ -86,13 +86,16 @@ const STEP_LABEL: Record<Step, string> = {
  */
 export function BulkModerationModal({
   serverId,
-  targets,
+  targets: pickedTargets,
+  selfPlayerId = null,
   permissions,
   onOpenChange,
   onApplied,
 }: {
   serverId: string;
   targets: BulkModerationTarget[] | null;
+  /** The operator's own `players.id`: never part of a bulk action (the API answers `403 insufficient_rank`). */
+  selfPlayerId?: string | null;
   permissions: readonly string[];
   onOpenChange: (open: boolean) => void;
   /** Called once a request came back applied, so the caller can refresh. */
@@ -135,6 +138,13 @@ export function BulkModerationModal({
   // Keyed on open/closed, never on the `targets` array identity: the caller
   // rebuilds that array on every render (the live-roster table re-renders once
   // a second), and resetting on identity would wipe whatever is being typed.
+  const targets = useMemo(
+    () =>
+      pickedTargets && selfPlayerId !== null
+        ? pickedTargets.filter((target) => target.playerId !== selfPlayerId)
+        : pickedTargets,
+    [pickedTargets, selfPlayerId],
+  );
   const open = targets !== null;
   useEffect(() => {
     if (!open) return;

@@ -109,7 +109,7 @@ describe('toMe', () => {
       { ...ME, player: { id: 5, steam_id: '7656', eos_id: null, name: null } },
       PERMS,
     );
-    expect(noName.canonical_name).toBe('7656');
+    expect(noName.canonical_name).toBe('Steam 7656');
     const bare = toMe(
       { ...ME, player: { id: 5, steam_id: null, eos_id: null, name: null } },
       PERMS,

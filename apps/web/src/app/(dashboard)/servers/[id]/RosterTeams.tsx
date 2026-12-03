@@ -221,6 +221,7 @@ export function SquadGroupBar({
         }`
       : `Команда ${teamLabel(group.team_id)} · Без отряда`;
   const groupSelectable = group.players
+    .filter((player) => !player.is_self)
     .map((player) => player.player_id)
     .filter((id): id is string => id !== null);
   const groupSelected =
@@ -397,8 +398,14 @@ export function PlayerSelectBox({
     <Checkbox
       label={<span className="sr-only">{`Выбрать игрока: ${player.name}`}</span>}
       checked={checked}
-      disabled={player.player_id === null}
-      title={player.player_id === null ? 'Игрок ещё не сопоставлен с профилем панели' : undefined}
+      disabled={player.player_id === null || player.is_self === true}
+      title={
+        player.is_self
+          ? SELF_ACTION_HINT
+          : player.player_id === null
+            ? 'Игрок ещё не сопоставлен с профилем панели'
+            : undefined
+      }
       onChange={() => player.player_id && onToggleSelected(player.player_id)}
     />
   );

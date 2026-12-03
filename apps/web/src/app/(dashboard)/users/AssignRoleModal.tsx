@@ -11,7 +11,7 @@ import {
   TextInput,
 } from '@/components/ui';
 import type { PlayerSummary, ServerRef } from '@/lib/data/dto';
-import { listPlayers } from '@/lib/data/players';
+import { listPlayers, playerLabel } from '@/lib/data/players';
 import { type AssignmentView, assignRole, COMMENT_MAX, type RoleView } from '@/lib/data/roles';
 import { describeLoadError } from '@/lib/load-error';
 import { describeMutationError } from '@/lib/mutation-error';
@@ -23,10 +23,6 @@ export const PLAYER_QUERY_MIN = 2;
 const SEARCH_DEBOUNCE_MS = 300;
 /** Matches shown under the search field. */
 const PLAYER_HITS_LIMIT = 8;
-
-function playerName(player: PlayerSummary): string {
-  return player.last_name ?? player.steam_id ?? player.eos_id ?? `Игрок #${player.id}`;
-}
 
 interface AssignRoleModalProps {
   roles: readonly RoleView[];
@@ -150,7 +146,7 @@ export function AssignRoleModal({
         >
           {player ? (
             <div className="flex items-center justify-between gap-2 rounded-ctl border border-line px-2.5 py-1.5">
-              <span className="font-medium">{playerName(player)}</span>
+              <span className="font-medium">{playerLabel(player)}</span>
               <Button size="sm" variant="ghost" onClick={() => setPlayer(null)}>
                 Другой игрок
               </Button>
@@ -180,7 +176,7 @@ export function AssignRoleModal({
                     className="flex w-full items-center justify-between px-2.5 py-1.5 text-left text-sm hover:bg-surface-2"
                     onClick={() => setPlayer(hit)}
                   >
-                    <span>{playerName(hit)}</span>
+                    <span>{playerLabel(hit)}</span>
                     <span className="text-xs text-ink-3 tabular-nums">
                       {hit.steam_id ?? hit.eos_id}
                     </span>

@@ -18,6 +18,7 @@ import {
 import { classifyLoadFailure } from '@/lib/data/access';
 import type { ServerRef } from '@/lib/data/dto';
 import { listLayers, listMatches, type MatchDto, matchKey } from '@/lib/data/matches';
+import { playerLabel } from '@/lib/data/players';
 import { listServerRefs } from '@/lib/data/servers';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { usePlayerId } from '@/lib/use-player-id';
@@ -106,7 +107,7 @@ export function MatchesBrowser() {
           tone="warn"
           title="Найдено несколько игроков"
           description={`По запросу «${player.input}» подходят: ${player.candidates
-            .map((candidate) => candidate.last_name ?? `#${candidate.id}`)
+            .map(playerLabel)
             .join(', ')}. Уточните ник или введите SteamID64.`}
         />
       ) : null}

@@ -106,7 +106,7 @@ describe('role members page', () => {
       'href',
       '/players/10',
     );
-    expect(screen.getByRole('link', { name: '76561198000000002' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Steam 76561198000000002' })).toHaveAttribute(
       'href',
       '/players/20',
     );

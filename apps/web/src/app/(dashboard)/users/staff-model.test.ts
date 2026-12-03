@@ -11,7 +11,10 @@ describe('staff-model', () => {
       'Ник',
     );
     expect(assigneeLabel({ player_id: 7, player_name: null, steam_id: '765', eos_id: null })).toBe(
-      '765',
+      'Steam 765',
+    );
+    expect(assigneeLabel({ player_id: 7, player_name: null, steam_id: null, eos_id: '0002' })).toBe(
+      'EOS 0002',
     );
     expect(assigneeLabel({ player_id: 7, player_name: null, steam_id: null, eos_id: null })).toBe(
       'Игрок #7',

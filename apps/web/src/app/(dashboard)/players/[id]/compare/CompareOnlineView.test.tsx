@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@/test-support';
 import { CompareOnlineView } from './CompareOnlineView';
@@ -57,6 +57,32 @@ function typeSearch(input: HTMLElement, value: string) {
 }
 
 describe('CompareOnlineView', () => {
+  it('shows a placeholder, never #id, while the second player name is loading', async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        const name = /^\/api\/v1\/players\/(\d+)$/.exec(url);
+        if (name) {
+          const id = Number(name[1]);
+          const answer = () => json({ id, last_name: NAMES[id] });
+          return id === PLAYER_B ? gate.then(answer) : Promise.resolve(answer());
+        }
+        return new Promise<Response>(() => {});
+      }),
+    );
+    render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
+    expect(screen.queryByText(/#2/)).toBeNull();
+    expect(screen.getByText('…')).toBeTruthy();
+    await act(async () => {
+      release();
+    });
+    await waitFor(() => expect(screen.getByText('PlayerB')).toBeTruthy());
+  });
+
   // Regression: «Повторить» dropped load()'s cancel function, so a late answer for the previous
   // player overwrote the newly selected one.
   it('never lets a retried request for the previous player overwrite the current one', async () => {
