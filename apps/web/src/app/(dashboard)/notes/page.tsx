@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
 import { LoadFailureState } from '@/components/LoadFailureState';
@@ -21,7 +22,7 @@ import type { PlayerSummary } from '@/lib/data/dto';
 import { exportNotes, listAllNotes, type NoteView } from '@/lib/data/moderation';
 import { playerLabel, playerNames } from '@/lib/data/players';
 import { toCursorPage } from '@/lib/data/transport';
-import type { PlayerId } from '@/lib/ids';
+import { type PlayerId, playerHref } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { usePlayerId } from '@/lib/use-player-id';
@@ -233,12 +234,26 @@ export default function NotesFeedPage() {
                       <FeedAvatar name={author} />
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-5">
-                          <span className="font-medium text-ink">{author}</span>
+                          {note.created_by_player_id !== null ? (
+                            <Link
+                              href={playerHref(note.created_by_player_id)}
+                              className="font-medium text-ink no-underline hover:text-accent"
+                            >
+                              {author}
+                            </Link>
+                          ) : (
+                            <span className="font-medium text-ink">{author}</span>
+                          )}
                           <span aria-hidden="true" className="text-ink-4">
                             →
                           </span>
                           <span className="sr-only">об игроке</span>
-                          <span className="text-ink-2">{target}</span>
+                          <Link
+                            href={`${playerHref(note.player_id)}#notes`}
+                            className="text-accent no-underline hover:brightness-110"
+                          >
+                            {target}
+                          </Link>
                           <DateTime
                             mode="clock"
                             value={note.created_at}

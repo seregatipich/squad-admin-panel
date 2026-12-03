@@ -35,8 +35,8 @@ export function channelMeta(channel: ChatChannel): ChannelMeta {
   return CHANNEL_META[channel] ?? { label: channel, tone: 'neutral' };
 }
 
-/** No profile page yet (`/all-players/[id]` is being migrated): a Steam search in the list at most. */
 export function playerHref(message: ChatMessage): string | null {
+  if (message.player_id) return `/all-players/${message.player_id}`;
   if (message.steam_id64) return `/all-players?q=${message.steam_id64}`;
   return null;
 }

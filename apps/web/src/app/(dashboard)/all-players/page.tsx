@@ -37,6 +37,7 @@ import { classifyLoadFailure } from '@/lib/data/access';
 import type { PlayerSummary } from '@/lib/data/dto';
 import { listPlayers, PLAYERS_MAX_LIMIT, playerLabel } from '@/lib/data/players';
 import { toCursorPage } from '@/lib/data/transport';
+import { playerHref } from '@/lib/ids';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import {
@@ -243,6 +244,7 @@ function PlayersList() {
                           <Td>
                             <PlayerIdentityCell
                               name={playerLabel(p)}
+                              href={playerHref(p.id)}
                               nameClassName="font-medium text-accent no-underline hover:brightness-110"
                               playerId={p.steam_id}
                               eosId={p.eos_id}
@@ -282,6 +284,7 @@ function PlayersList() {
                 return (
                   <ListCard
                     title={playerLabel(p)}
+                    href={playerHref(p.id)}
                     status={
                       <span className="inline-flex items-center gap-2">
                         <StatusDot

@@ -42,3 +42,8 @@ export function isEosId(raw: string): boolean {
 export function isPlayerRef(raw: string): boolean {
   return parsePlayerId(raw) !== null || isSteamId(raw) || isEosId(raw);
 }
+
+/** Panel URL of a player's profile. */
+export function playerHref(id: PlayerId): string {
+  return `/all-players/${id}`;
+}
