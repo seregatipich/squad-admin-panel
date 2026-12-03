@@ -57,7 +57,7 @@ import {
 } from '../clan-model';
 
 /** Rows per `GET /clans/{id}/members` page. */
-export const MEMBERS_PAGE_LIMIT = 100;
+const MEMBERS_PAGE_LIMIT = 100;
 
 /**
  * `/clans/{id}` — a clan (`GET /clans/{id}`) and its members (`GET /clans/{id}/members`).
