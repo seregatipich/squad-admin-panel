@@ -8,7 +8,7 @@ describe('isSafeReturnPath', () => {
   it.each([
     '/dashboard',
     '/servers/0193f1a2-0000-7000-8000-000000000001/settings',
-    '/all-players?q=abc&page=2',
+    '/players?q=abc&page=2',
     '/events#latest',
     '/',
   ])('accepts the relative path %s', (path) => {

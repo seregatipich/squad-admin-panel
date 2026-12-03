@@ -77,10 +77,7 @@ describe('ExternalBansBrowser', () => {
     );
     render(<ExternalBansBrowser />);
     const table = within(await screen.findByRole('table'));
-    expect(await table.findByRole('link', { name: 'Иван' })).toHaveAttribute(
-      'href',
-      '/all-players/7',
-    );
+    expect(await table.findByRole('link', { name: 'Иван' })).toHaveAttribute('href', '/players/7');
     expect(table.getAllByText('SquadBanList')).toHaveLength(2);
     expect(table.getByText('Навсегда')).toBeInTheDocument();
     expect(table.getByText('Действует')).toBeInTheDocument();

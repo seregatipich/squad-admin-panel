@@ -95,7 +95,7 @@ describe('StaffBrowser', () => {
     expect(await within(row).findByText('Альфа')).toBeInTheDocument();
     expect(row).toHaveTextContent('бессрочно');
     expect(row).toHaveTextContent('за порядок');
-    expect(screen.getByRole('link', { name: 'Сергей' })).toHaveAttribute('href', '/all-players/7');
+    expect(screen.getByRole('link', { name: 'Сергей' })).toHaveAttribute('href', '/players/7');
     expect(calls(fetchMock)).toContain('GET /api/v1/staff?limit=50');
     expect(screen.queryByRole('button', { name: 'Выдать роль' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Снять' })).not.toBeInTheDocument();

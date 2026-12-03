@@ -77,7 +77,7 @@ describe('ComparePlayerOnlinePage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /К игроку/ })).toHaveAttribute(
       'href',
-      `/all-players/${PLAYER_A}`,
+      `/players/${PLAYER_A}`,
     );
   });
 

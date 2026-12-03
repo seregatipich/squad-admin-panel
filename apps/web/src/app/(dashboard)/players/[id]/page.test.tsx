@@ -412,7 +412,7 @@ describe('player profile page', () => {
     const avatar = within(header).getByTestId('player-avatar');
     // §1.2: «←» к списку на вложенной странице, как у матча, клана и архива.
     const back = within(header).getByRole('link', { name: 'К списку игроков' });
-    expect(back).toHaveAttribute('href', '/all-players');
+    expect(back).toHaveAttribute('href', '/players');
     expect(header.firstElementChild).toBe(back);
     expect(back.nextElementSibling).toBe(avatar);
     expect(avatar.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -445,7 +445,7 @@ describe('player profile page', () => {
     expect(within(rows[0] as HTMLElement).getByText('Разбан')).toBeTruthy();
     expect(
       await within(rows[0] as HTMLElement).findByRole('link', { name: 'ALFA' }),
-    ).toHaveAttribute('href', '/all-players/502');
+    ).toHaveAttribute('href', '/players/502');
     expect(within(rows[0] as HTMLElement).getByText(/причина: руин админки/)).toBeTruthy();
     expect(within(rows[1] as HTMLElement).getByText('Бан')).toBeTruthy();
     expect(within(rows[1] as HTMLElement).getByText(/Тимкилл · все серверы/)).toBeTruthy();
@@ -675,7 +675,7 @@ describe('player profile page', () => {
     const notes = screen.getByRole('list', { name: 'Заметки модераторов' });
     expect(await within(notes).findByRole('link', { name: 'Тестикулы' })).toHaveAttribute(
       'href',
-      '/all-players/501',
+      '/players/501',
     );
     expect(within(notes).getByText('Сервис')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Новая заметка'), { target: { value: 'новая' } });

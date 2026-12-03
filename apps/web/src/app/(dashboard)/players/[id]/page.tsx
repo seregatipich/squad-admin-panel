@@ -51,13 +51,13 @@ function profileSections(canViewChat: boolean, counts: { notes?: number }): Prof
   ];
 }
 
-const BACK_TO_LIST = { backHref: '/all-players', backLabel: 'К списку игроков' } as const;
+const BACK_TO_LIST = { backHref: '/players', backLabel: 'К списку игроков' } as const;
 
 /** Moderation journal rows the profile reads: the activity card and the active-ban line. */
 const ACTIONS_LIMIT = 50;
 
 /**
- * Player profile (`/all-players/<players.id>`): one `GET /players/{id}/dossier` feeds the header,
+ * Player profile (`/players/<players.id>`): one `GET /players/{id}/dossier` feeds the header,
  * the in-game strip, roles and identification; the journal, chat, online and notes
  * cards load their own routes. A wide main column and a narrow sticky side column.
  */

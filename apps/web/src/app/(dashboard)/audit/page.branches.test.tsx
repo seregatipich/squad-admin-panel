@@ -117,7 +117,7 @@ describe('AuditPage — branch coverage', () => {
 
     // A steam actor with a resolved player id links to the card; a system actor reads as «Панель».
     const actorLink = screen.getByRole('link', { name: 'Оператор' });
-    expect(actorLink).toHaveAttribute('href', '/all-players/deltauser1234567');
+    expect(actorLink).toHaveAttribute('href', '/players/deltauser1234567');
     expect(screen.getAllByText('Панель').length).toBe(3);
 
     // The target id stays in the phrase.

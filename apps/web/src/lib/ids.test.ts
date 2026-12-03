@@ -44,6 +44,6 @@ describe('player references', () => {
   });
 
   it('links a profile by numeric id', () => {
-    expect(playerHref(1002)).toBe('/all-players/1002');
+    expect(playerHref(1002)).toBe('/players/1002');
   });
 });

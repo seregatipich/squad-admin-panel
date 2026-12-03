@@ -17,7 +17,7 @@ const SESSION_COOKIE = '__Host-sid';
  * fails when a new top-level folder in those groups is missing here.
  */
 const SESSION_REDIRECT_PREFIXES = [
-  '/all-players',
+  '/players',
   '/audit',
   '/banned-names',
   '/chat',

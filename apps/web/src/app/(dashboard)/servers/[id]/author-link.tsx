@@ -14,7 +14,7 @@ export function AuthorLink({
 }) {
   const text = actionAuthorText(author, author.kind === 'player' ? names.get(author.id) : null);
   return author.kind === 'player' ? (
-    <Link className="hover:underline" href={`/all-players/${author.id}`}>
+    <Link className="hover:underline" href={`/players/${author.id}`}>
       {text}
     </Link>
   ) : (

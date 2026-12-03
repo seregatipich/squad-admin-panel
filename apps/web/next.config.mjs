@@ -121,8 +121,10 @@ export default {
   },
   async redirects() {
     return [
-      { source: '/players', destination: '/all-players', permanent: true },
-      { source: '/players/:path*', destination: '/all-players/:path*', permanent: true },
+      // The panel's player pages moved from `/all-players` to `/players`. 308 keeps the query;
+      // the destination has no fragment, so the browser carries `#section` across the redirect.
+      { source: '/all-players', destination: '/players', permanent: true },
+      { source: '/all-players/:path*', destination: '/players/:path*', permanent: true },
       { source: '/roles', destination: '/settings/groups', permanent: true },
       { source: '/roles/:path*', destination: '/settings/groups', permanent: true },
     ];

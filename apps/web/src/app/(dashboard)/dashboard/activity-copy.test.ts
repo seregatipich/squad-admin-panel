@@ -66,7 +66,7 @@ describe('describeActivity', () => {
     expect(story.kind).toBe('user');
     expect(story.source).toBeNull();
     expect(story.viaToken).toBe(false);
-    expect(story.actorHref).toBe('/all-players/11111111-1111-4111-8111-111111111111');
+    expect(story.actorHref).toBe('/players/11111111-1111-4111-8111-111111111111');
     expect(story.phrase).toBe('перезапустил сервер');
     expect(story.target).toEqual({
       text: 'Первый',
@@ -160,7 +160,7 @@ describe('describeActivity', () => {
     expect(ban.phrase).toBe('забанила игрока');
     expect(ban.target).toMatchObject({
       text: '019a0000',
-      href: '/all-players/019a0000-0000-7000-8000-000000000001',
+      href: '/players/019a0000-0000-7000-8000-000000000001',
     });
 
     const setup = describeActivity(

@@ -104,11 +104,11 @@ describe('role members page', () => {
     await renderPage();
     expect(await screen.findByRole('link', { name: 'Иван' })).toHaveAttribute(
       'href',
-      '/all-players/10',
+      '/players/10',
     );
     expect(screen.getByRole('link', { name: '76561198000000002' })).toHaveAttribute(
       'href',
-      '/all-players/20',
+      '/players/20',
     );
     expect(await screen.findByText('Narva')).toBeInTheDocument();
     expect(screen.getByText('Истекла')).toBeInTheDocument();

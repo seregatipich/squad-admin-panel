@@ -80,8 +80,8 @@ describe('LeaderboardsBrowser', () => {
     render(<LeaderboardsBrowser />);
 
     const table = within(await screen.findByRole('table'));
-    expect(table.getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/all-players/11');
-    expect(table.getByRole('link', { name: '#12' })).toHaveAttribute('href', '/all-players/12');
+    expect(table.getByRole('link', { name: 'Alpha' })).toHaveAttribute('href', '/players/11');
+    expect(table.getByRole('link', { name: '#12' })).toHaveAttribute('href', '/players/12');
     expect(table.getByText('412')).toBeInTheDocument();
     expect(screen.getByText(/Рассчитано/)).toBeInTheDocument();
     expect(urls.filter((url) => url.startsWith('/api/v1/leaderboards'))).toEqual([

@@ -2,7 +2,7 @@
 import { useMemo } from 'react';
 import { Button, SegmentedControl } from '@/components/ui';
 import { type DailyPresence, type PresenceDayTotals, presenceDays } from '@/lib/presence-daily';
-import { DailyBarsChart } from '../../all-players/[id]/DailyBarsChart';
+import { DailyBarsChart } from '../../players/[id]/DailyBarsChart';
 import {
   formatPlayedHours,
   PRESENCE_RANGES,

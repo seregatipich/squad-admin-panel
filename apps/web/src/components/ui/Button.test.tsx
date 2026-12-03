@@ -115,12 +115,9 @@ describe('Button', () => {
 
 describe('ButtonLink', () => {
   it('рендерит ссылку с href, а не кнопку', () => {
-    render(<ButtonLink href="/all-players">Все игроки</ButtonLink>);
+    render(<ButtonLink href="/players">Все игроки</ButtonLink>);
 
-    expect(screen.getByRole('link', { name: 'Все игроки' })).toHaveAttribute(
-      'href',
-      '/all-players',
-    );
+    expect(screen.getByRole('link', { name: 'Все игроки' })).toHaveAttribute('href', '/players');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 

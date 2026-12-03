@@ -264,7 +264,7 @@ describe('ChatArchive on GET /chat', () => {
     const line = (await screen.findByText('живое сообщение')).closest('li') as HTMLElement;
     expect(within(line).getByText('Сапёр_Вася')).toBeTruthy();
     expect(within(line).getByRole('link', { name: 'Сапёр_Вася' }).getAttribute('href')).toBe(
-      '/all-players/1003',
+      '/players/1003',
     );
   });
 

@@ -50,7 +50,7 @@ const QUICK: ReadonlyArray<{
 }> = [
   { href: '/dashboard', labelKey: 'nav.dashboard', icon: DashboardIcon },
   { href: '/servers', labelKey: 'nav.group.servers', icon: ServerIcon, permission: 'server:view' },
-  { href: '/all-players', labelKey: 'nav.allPlayers', icon: UsersIcon },
+  { href: '/players', labelKey: 'nav.allPlayers', icon: UsersIcon },
   { href: '/chat', labelKey: 'nav.chat', icon: ChatIcon },
 ];
 

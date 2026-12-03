@@ -58,7 +58,7 @@ describe('SuspectsBrowser', () => {
     expect(within(table).getByText('Alphazz')).toBeInTheDocument();
     expect(within(table).getByRole('link', { name: 'Alphazz' })).toHaveAttribute(
       'href',
-      '/all-players/1',
+      '/players/1',
     );
     expect(within(table).getAllByText('Аимбот')).toHaveLength(2);
     expect(within(table).getByText('future_cheat')).toBeInTheDocument();

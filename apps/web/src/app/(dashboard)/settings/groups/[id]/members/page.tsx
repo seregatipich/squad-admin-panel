@@ -255,7 +255,7 @@ export default function RoleMembersPage({ params }: { params: Promise<{ id: stri
                     ) : null}
                     <Td>
                       <Link
-                        href={`/all-players/${member.player_id}`}
+                        href={`/players/${member.player_id}`}
                         className="underline-offset-2 hover:underline"
                       >
                         {member.player_name ?? member.steam_id ?? `#${member.player_id}`}

@@ -178,7 +178,7 @@ export function StaffBrowser() {
             <TableRow key={row.id}>
               <Td>
                 <Link
-                  href={`/all-players/${row.player_id}`}
+                  href={`/players/${row.player_id}`}
                   className="font-medium underline-offset-2 hover:underline"
                 >
                   {assigneeLabel(row)}

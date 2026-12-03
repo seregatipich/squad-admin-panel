@@ -226,7 +226,7 @@ export default function ClanPage() {
                   <TableRow key={member.player_id}>
                     <Td>
                       <Link
-                        href={`/all-players/${member.player_id}`}
+                        href={`/players/${member.player_id}`}
                         className="font-medium underline-offset-2 hover:underline"
                       >
                         {memberLabel(member)}

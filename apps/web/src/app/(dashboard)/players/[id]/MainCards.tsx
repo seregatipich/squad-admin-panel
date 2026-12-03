@@ -64,7 +64,7 @@ export function CoplayCard({ playerId }: { playerId: string }) {
     <section aria-label="Часто играет с" className={s.card}>
       <div className={s.chd}>
         <h2 className={s.ttl}>Часто играет с</h2>
-        <Link className={s.lk} href={`/all-players/${playerId}/compare`}>
+        <Link className={s.lk} href={`/players/${playerId}/compare`}>
           {partners.length > 0 ? `Все ${partners.length} →` : 'Все →'}
         </Link>
       </div>
@@ -80,7 +80,7 @@ export function CoplayCard({ playerId }: { playerId: string }) {
             <li key={partner.player_id}>
               <Link
                 className={s.nk}
-                href={`/all-players/${playerId}/compare?other=${partner.player_id}`}
+                href={`/players/${playerId}/compare?other=${partner.player_id}`}
               >
                 {partner.last_name ?? `игрок #${partner.player_id}`}
                 <span className={s.sr}> — сравнить онлайн</span>
@@ -182,7 +182,7 @@ export function NotesCard({
                 <div className={s.nil}>
                   <b>
                     {author.kind === 'player' ? (
-                      <Link href={`/all-players/${author.id}`}>{authorText}</Link>
+                      <Link href={`/players/${author.id}`}>{authorText}</Link>
                     ) : (
                       authorText
                     )}
