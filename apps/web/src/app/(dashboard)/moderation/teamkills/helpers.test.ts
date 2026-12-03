@@ -1,162 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { formatDateTimeRu } from '@/lib/format';
-import {
-  buildCombatLogTeamkillHref,
-  buildPlayerTeamkillApiPath,
-  buildTeamkillSummaryApiQuery,
-  formatModerationSummary,
-  parseTeamkillFilters,
-  parseTeamkillPlayerResponse,
-  teamkillSortLabel,
-} from './helpers';
+import type { EventRecord } from '@/lib/data/dto';
+import { teamkillRow } from './helpers';
 
-function params(query: string): URLSearchParams {
-  return new URLSearchParams(query);
+function died(teamkill: boolean | null, data: unknown = {}): EventRecord {
+  const p = (role: 'attacker' | 'victim', steam_id: string | null, eos_id: string | null) => ({
+    role,
+    steam_id,
+    eos_id,
+    team_id: 1,
+    squad_id: null,
+    kit: null,
+    vehicle: null,
+    seat: null,
+  });
+  return {
+    server_id: 'srv-1',
+    id: 5,
+    event_at: '2026-12-03T05:00:00.000Z',
+    event_type: 'PLAYER_DIED',
+    match_id: null,
+    payload: {
+      data,
+      ctx: {
+        match_id: null,
+        steam_id: null,
+        eos_id: null,
+        team_id: 1,
+        squad_id: null,
+        participants: [p('attacker', '7656119800000001', null), p('victim', null, 'eos-2')],
+        teamkill,
+        by: null,
+        backfill: false,
+      },
+    },
+  };
 }
 
-describe('teamkill moderation helpers', () => {
-  it('parses defaults for the moderation page', () => {
-    expect(parseTeamkillFilters(params(''))).toEqual({
-      serverId: 'all',
-      sort: 'tk_7d',
-      order: 'desc',
+describe('teamkillRow', () => {
+  it('reads killer, victim and weapon of a teamkill', () => {
+    expect(teamkillRow(died(true, { weapon: 'BP_AK', resolved_weapon: 'BP_SVD' }))).toEqual({
+      key: 'srv-1:5',
+      at: '2026-12-03T05:00:00.000Z',
+      serverId: 'srv-1',
+      killer: '7656119800000001',
+      victim: 'eos-2',
+      weapon: 'BP_SVD',
     });
   });
 
-  it('keeps a UUID server filter and drops anything else', () => {
-    const id = '22222222-2222-4222-8222-222222222222';
-    expect(parseTeamkillFilters(params(`server=${id}`)).serverId).toBe(id);
-    expect(parseTeamkillFilters(params('server=not-a-server')).serverId).toBe('all');
-    expect(parseTeamkillFilters(params('server=../x')).serverId).toBe('all');
-  });
-
-  it('builds the summary API query without leaking the all-server sentinel', () => {
-    const parsed = params(
-      buildTeamkillSummaryApiQuery({
-        serverId: 'all',
-        sort: 'total',
-        order: 'asc',
-      }),
-    );
-    expect(parsed.get('sort')).toBe('total');
-    expect(parsed.get('order')).toBe('asc');
-    expect(parsed.get('limit')).toBe('50');
-    expect(parsed.get('serverId')).toBeNull();
-  });
-
-  it('builds exact player-id combat log links for attacker and victim roles', () => {
-    expect(buildCombatLogTeamkillHref({ role: 'attacker', playerId: 'attacker-id' })).toBe(
-      '/combat-log?facet=teamkills&attackerPlayerId=attacker-id',
-    );
-    expect(buildCombatLogTeamkillHref({ role: 'victim', playerId: 'victim-id' })).toBe(
-      '/combat-log?facet=teamkills&victimPlayerId=victim-id',
-    );
-  });
-
-  it('formats sort labels for compact table cells', () => {
-    expect(teamkillSortLabel('tk_30d')).toBe('30 дней');
-  });
-
-  describe('formatModerationSummary', () => {
-    it('returns an em dash when there is no moderation history', () => {
-      expect(
-        formatModerationSummary({
-          moderation_total: 0,
-          last_moderation_at: null,
-          last_moderation_type: null,
-        }),
-      ).toBe('—');
-    });
-
-    it('formats the latest action type as a Russian label, with the date and total count', () => {
-      expect(
-        formatModerationSummary({
-          moderation_total: 3,
-          last_moderation_at: '2026-07-12T14:30:00.000Z',
-          last_moderation_type: 'warn',
-        }),
-      ).toBe(`Предупреждение · ${formatDateTimeRu('2026-07-12T14:30:00.000Z')}, всего 3`);
-    });
-
-    it('falls back to the raw action type for a code with no Russian label', () => {
-      expect(
-        formatModerationSummary({
-          moderation_total: 1,
-          last_moderation_at: '2026-07-12T14:30:00.000Z',
-          last_moderation_type: 'some_future_worker_action',
-        }),
-      ).toContain('some_future_worker_action ·');
-    });
-
-    it('falls back to an em dash date when last_moderation_at is null despite a positive total', () => {
-      expect(
-        formatModerationSummary({
-          moderation_total: 1,
-          last_moderation_at: null,
-          last_moderation_type: 'kick',
-        }),
-      ).toBe('Кик · —, всего 1');
-    });
-
-    it('falls back to an em dash date for an invalid last_moderation_at', () => {
-      expect(
-        formatModerationSummary({
-          moderation_total: 1,
-          last_moderation_at: 'not-a-date',
-          last_moderation_type: 'ban',
-        }),
-      ).toBe('Бан · —, всего 1');
-    });
-  });
-});
-
-describe('parseTeamkillPlayerResponse', () => {
-  const stats = {
-    player_id: 'p-1',
-    current_name: 'Nick',
-    steam_id64: null,
-    eos_id: null,
-    tk_total: 3,
-    tk_7d: 1,
-    tk_30d: 2,
-    victim_of_tk_total: 0,
-    last_tk_at: null,
-    moderation_total: 0,
-    last_moderation_at: null,
-    last_moderation_type: null,
-  };
-  const event = {
-    id: 1,
-    server_id: 's-1',
-    match_id: null,
-    weapon: 'M4',
-    occurred_at: '2026-07-01T10:00:00.000Z',
-    role: 'attacker',
-    attacker: { player_id: 'p-1', current_name: 'Nick' },
-    victim: null,
-  };
-
-  it('accepts a well-formed body', () => {
-    const body = { stats, recent: [event] };
-    expect(parseTeamkillPlayerResponse(body)).toEqual(body);
-  });
-
-  // Regression (#456): the body was cast with `as` and a drifted field
-  // crashed the render instead of showing an error.
-  it('rejects malformed stats or events', () => {
-    expect(
-      parseTeamkillPlayerResponse({ stats: { ...stats, tk_7d: null }, recent: [] }),
-    ).toBeNull();
-    expect(
-      parseTeamkillPlayerResponse({ stats, recent: [{ ...event, role: 'bystander' }] }),
-    ).toBeNull();
-    expect(parseTeamkillPlayerResponse({ stats })).toBeNull();
-    expect(parseTeamkillPlayerResponse(null)).toBeNull();
-  });
-});
-
-describe('buildPlayerTeamkillApiPath', () => {
-  it('encodes the player id (#472)', () => {
-    expect(buildPlayerTeamkillApiPath('../x')).toBe('/api/v1/players/..%2Fx/teamkills');
+  it('ignores deaths that are not teamkills and other event types', () => {
+    expect(teamkillRow(died(false))).toBeNull();
+    expect(teamkillRow(died(null))).toBeNull();
+    expect(teamkillRow({ ...died(true), event_type: 'PLAYER_WOUNDED' })).toBeNull();
   });
 });
