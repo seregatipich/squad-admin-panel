@@ -30,6 +30,11 @@ export default defineConfig({
     clearMocks: false,
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/.next/**', 'test/e2e/**'],
     passWithNoTests: true,
+    // A stuck test must fail loudly instead of hanging the gate. The slowest test of the full suite
+    // takes ~1 s and the slowest file ~2 s, so these limits leave a wide margin on a loaded box.
+    testTimeout: 15_000,
+    hookTimeout: 15_000,
+    teardownTimeout: 10_000,
     // Worker threads start faster than the default child processes and use
     // about half their system CPU: ~20% less wall time for the full suite,
     // a few percent under --coverage, where instrumentation dominates.
