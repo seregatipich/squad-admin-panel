@@ -63,7 +63,6 @@ const rowProps: RosterRowsProps = {
   onMessageSquad: vi.fn(),
   onQuickAction: vi.fn(),
   onOpenPlayer: vi.fn(),
-  marksByPlayer: new Map(),
 };
 
 describe('MobilePlayersTab', () => {

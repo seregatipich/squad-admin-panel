@@ -36,7 +36,6 @@ function rowProps(overrides: Partial<RosterRowsProps> = {}): RosterRowsProps {
     onMessageSquad: vi.fn(),
     onQuickAction: vi.fn(),
     onOpenPlayer: vi.fn(),
-    marksByPlayer: new Map(),
     ...overrides,
   };
 }

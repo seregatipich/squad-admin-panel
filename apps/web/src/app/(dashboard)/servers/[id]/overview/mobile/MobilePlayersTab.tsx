@@ -3,15 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FactionFlag } from '@/components/FactionFlag';
 import { Badge, SearchField, SegmentedControl } from '@/components/ui';
-import type { RosterMark } from '../../live-players';
-import {
-  KitBadge,
-  PlayerMarks,
-  type RosterRowsProps,
-  type RosterTeam,
-  rosterRowTint,
-  TimeOnServer,
-} from '../../RosterTeams';
+import { KitBadge, type RosterRowsProps, type RosterTeam, TimeOnServer } from '../../RosterTeams';
 import {
   isNewPlayer,
   kitLabel,
@@ -160,14 +152,7 @@ export function MobilePlayersTab({
               </div>
               <ul>
                 {group.players.map((entry) => (
-                  <PlayerLine
-                    key={entry.eos_id}
-                    player={entry}
-                    marks={
-                      entry.player_id ? (rowProps.marksByPlayer.get(entry.player_id) ?? []) : []
-                    }
-                    onOpen={() => setPlayer(entry)}
-                  />
+                  <PlayerLine key={entry.eos_id} player={entry} onOpen={() => setPlayer(entry)} />
                 ))}
               </ul>
             </section>
@@ -185,19 +170,10 @@ export function MobilePlayersTab({
   );
 }
 
-function PlayerLine({
-  player,
-  marks,
-  onOpen,
-}: {
-  player: RosterPlayer;
-  marks: readonly RosterMark[];
-  onOpen: () => void;
-}) {
-  const tint = rosterRowTint(marks, player.violation_count);
+function PlayerLine({ player, onOpen }: { player: RosterPlayer; onOpen: () => void }) {
   const kit = kitLabel(player.role);
   return (
-    <li className={`border-b border-line last:border-b-0 ${tint}`}>
+    <li className="border-b border-line last:border-b-0">
       <button
         type="button"
         onClick={onOpen}
@@ -217,7 +193,6 @@ function PlayerLine({
         >
           {player.name}
         </span>
-        <PlayerMarks marks={marks} />
         {isNewPlayer(player.played_seconds) ? (
           <Badge tone="accent" size="sm">
             новичок

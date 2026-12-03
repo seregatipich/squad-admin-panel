@@ -88,14 +88,6 @@ function useOpenedOnce(active: boolean): boolean {
   return opened;
 }
 
-export interface RosterMark {
-  slug: string;
-  label_ru: string;
-  severity: number;
-}
-
-const NO_MARKS: ReadonlyMap<string, RosterMark[]> = new Map();
-
 /** Tailwind `md`: from here the roster is a table, below it a card list. */
 const ROSTER_DESKTOP_QUERY = '(min-width: 768px)';
 
@@ -217,10 +209,6 @@ export const LivePlayers = memo(function LivePlayers({
   // остаётся запасным вариантом, пока игрок вышел с сервера.
   const [clickedPlayer, setClickedPlayer] = useState<RosterPlayer | null>(null);
   const [dmTarget, setDmTarget] = useState<DirectMessageTarget | null>(null);
-  // garnison-backend has no roster-wide marks summary (`/marks/active-summary` is gone, and a
-  // per-row `GET /players/{id}/marks` would be one request per player): the roster shows no
-  // mark flags; the player card still lists the marks.
-  const marksByPlayer = NO_MARKS;
 
   // Массовый выбор чекбоксами в ростере убран: действия — по строке и из карточки.
   const canBulk = false;
@@ -313,7 +301,6 @@ export const LivePlayers = memo(function LivePlayers({
       void loadPlayerActionCard();
       prefetchPlayerCard(playerId, panelPermissions);
     },
-    marksByPlayer,
   };
 
   const dialogs = (
