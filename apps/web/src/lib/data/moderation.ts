@@ -1,0 +1,136 @@
+/**
+ * Player-scoped moderation records: notes, marks and the moderation-action
+ * journal (`features/moderation`). Bans, kicks and warns live with the
+ * moderation workstream; here only what the player profile reads and edits.
+ */
+import type { PlayerId } from '@/lib/ids';
+import type { IsoDateTime, Page, Uuid } from './dto';
+import { type CallOptions, getJson, sendEmpty, sendJson } from './transport';
+
+/** `NoteView` — `moderation/types.rs`. Who wrote it: a player or a service account. */
+export interface NoteView {
+  id: number;
+  player_id: PlayerId;
+  body: string;
+  created_by_player_id: PlayerId | null;
+  created_by_service_account_id: Uuid | null;
+  created_at: IsoDateTime;
+  updated_at: IsoDateTime;
+}
+
+/** `MarkView`; a removed mark keeps `removed_*` and the reason. */
+export interface MarkView {
+  id: number;
+  player_id: PlayerId;
+  mark_type: string;
+  comment: string | null;
+  created_by_player_id: PlayerId | null;
+  created_by_service_account_id: Uuid | null;
+  created_at: IsoDateTime;
+  removed_at: IsoDateTime | null;
+  removed_by_player_id: PlayerId | null;
+  removed_by_service_account_id: Uuid | null;
+  remove_reason: string | null;
+}
+
+/** `ActionView` — one row of the moderation journal (`kind`: `ban`, `unban`, …). */
+export interface ActionView {
+  id: number;
+  kind: string;
+  server_id: Uuid | null;
+  target_player_id: PlayerId | null;
+  ban_id: number | null;
+  rule_code: string | null;
+  text: string | null;
+  via_api_key: boolean;
+  created_by_player_id: PlayerId | null;
+  created_by_service_account_id: Uuid | null;
+  /** `ok`, `failed` or `timeout`. */
+  result: string;
+  reverted_at: IsoDateTime | null;
+  reverted_by_player_id: PlayerId | null;
+  reverted_by_service_account_id: Uuid | null;
+  revert_reason: string | null;
+  created_at: IsoDateTime;
+}
+
+const playerPath = (player: PlayerId | string, tail: string) =>
+  `/players/${encodeURIComponent(String(player))}/${tail}` as const;
+
+export interface PageQuery {
+  readonly cursor?: string | null;
+  readonly limit?: number;
+}
+
+// --- notes
+
+export function listNotes(
+  player: PlayerId | string,
+  query: PageQuery = {},
+  options?: CallOptions,
+): Promise<Page<NoteView>> {
+  return getJson<Page<NoteView>>(playerPath(player, 'notes'), { ...query }, options);
+}
+
+export function createNote(player: PlayerId | string, body: string): Promise<NoteView> {
+  return sendJson<NoteView>('POST', playerPath(player, 'notes'), { body });
+}
+
+/** `PATCH /notes/{id}` — only the author may edit. */
+export function updateNote(noteId: number, body: string): Promise<NoteView> {
+  return sendJson<NoteView>('PATCH', `/notes/${noteId}`, { body });
+}
+
+/** `DELETE /notes/{id}` — `204`, only the author. */
+export function deleteNote(noteId: number): Promise<void> {
+  return sendEmpty('DELETE', `/notes/${noteId}`);
+}
+
+// --- marks
+
+/** `GET /players/{id}/marks` — active marks, or with `all` the removed ones too. Not paged. */
+export async function listMarks(
+  player: PlayerId | string,
+  { all = false }: { all?: boolean } = {},
+  options?: CallOptions,
+): Promise<readonly MarkView[]> {
+  const result = await getJson<{ items: MarkView[] }>(
+    playerPath(player, 'marks'),
+    { all: all ? true : undefined },
+    options,
+  );
+  return result.items;
+}
+
+export function createMark(
+  player: PlayerId | string,
+  mark: { markType: string; comment?: string },
+): Promise<MarkView> {
+  return sendJson<MarkView>('POST', playerPath(player, 'marks'), {
+    mark_type: mark.markType,
+    comment: mark.comment?.trim() || undefined,
+  });
+}
+
+/** `DELETE /players/{id}/marks/{markId}` with a required reason; answers the removed mark. */
+export function removeMark(
+  player: PlayerId | string,
+  markId: number,
+  reason: string,
+): Promise<MarkView> {
+  return sendJson<MarkView>('DELETE', playerPath(player, `marks/${markId}`), { reason });
+}
+
+// --- moderation journal
+
+export function listModerationActions(
+  player: PlayerId | string,
+  query: PageQuery = {},
+  options?: CallOptions,
+): Promise<Page<ActionView>> {
+  return getJson<Page<ActionView>>(playerPath(player, 'moderation-actions'), { ...query }, options);
+}
+
+export function revertModerationAction(actionId: number, reason: string): Promise<ActionView> {
+  return sendJson<ActionView>('POST', `/moderation-actions/${actionId}/revert`, { reason });
+}
