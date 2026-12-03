@@ -297,12 +297,6 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         hintKey: 'nav.hint.seasons',
         permission: 'role:edit',
       },
-      {
-        href: '/settings/message-templates',
-        labelKey: 'nav.messageTemplates',
-        hintKey: 'nav.hint.messageTemplates',
-        permission: 'role:edit',
-      },
     ],
   },
   {
