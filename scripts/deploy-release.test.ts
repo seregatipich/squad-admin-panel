@@ -218,6 +218,12 @@ describe('deploy-release.sh', () => {
     assert.equal(readFileSync(path.join(run.app, CADDYFILE), 'utf8'), TRACKED_CADDYFILE);
   });
 
+  it('syncs over a Caddyfile that already equals the release, whatever the recorded hash (an interrupted sync)', () => {
+    const run = release({ hostCaddyfile: { live: TRACKED_CADDYFILE, recorded: 'old\n' } });
+    assert.equal(run.status, 0, run.output);
+    assert.equal(readFileSync(path.join(run.app, CADDYFILE), 'utf8'), TRACKED_CADDYFILE);
+  });
+
   it('refuses a hand-edited Caddyfile and prints what the sync would have removed', () => {
     const edited = `${TRACKED_CADDYFILE}purepath.{$APP_DOMAIN} {\n}\n`;
     const run = release({ hostCaddyfile: { live: edited, recorded: TRACKED_CADDYFILE } });

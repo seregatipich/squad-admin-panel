@@ -41,7 +41,9 @@ caddyfile="infrastructure/caddy/Caddyfile"
 recorded_caddyfile_sha="$(sed -n 's/^CADDYFILE_SHA=//p' "$app_dir/.release.env" 2>/dev/null | tail -n 1)"
 if [[ -n "$recorded_caddyfile_sha" && -f "$app_dir/$caddyfile" ]]; then
   live_caddyfile_sha="$(sha256sum < "$app_dir/$caddyfile" | cut -d' ' -f1)"
-  if [[ "$live_caddyfile_sha" != "$recorded_caddyfile_sha" ]]; then
+  # A file equal to the one this release ships has nothing to lose: an interrupted sync that already
+  # copied it leaves the old record behind, and refusing then would block every redeploy.
+  if [[ "$live_caddyfile_sha" != "$recorded_caddyfile_sha" ]] && ! cmp -s "$src_dir/$caddyfile" "$app_dir/$caddyfile"; then
     diff -u --label "release ${sha:0:12}" --label "host ${app_dir}/${caddyfile}" "$src_dir/$caddyfile" "$app_dir/$caddyfile" >&2 || true
     fatal "${app_dir}/${caddyfile} was edited on the host (its hash differs from the CADDYFILE_SHA of the last release); the lines marked + above would be removed by this deploy. Add them to ${caddyfile} in git, or restore the file, and redeploy"
   fi
