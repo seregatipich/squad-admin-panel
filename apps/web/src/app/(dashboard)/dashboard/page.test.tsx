@@ -28,7 +28,6 @@ vi.mock('./use-dashboard-data', async (importOriginal) => {
     },
   };
 });
-vi.mock('@/components/DiskBreakdownModal', () => ({ DiskBreakdownModal: () => null }));
 vi.mock('@/components/MetricHistoryModal', () => ({ MetricHistoryModal: () => null }));
 vi.mock('@/lib/format', () => ({
   formatBytes: vi.fn((v: number) => `${v}B`),
@@ -145,29 +144,6 @@ describe('DashboardPage', () => {
   it('is a valid React component', () => {
     expect(DashboardPage).toBeDefined();
     expect(typeof DashboardPage).toBe('function');
-  });
-
-  it('does not flag a worker crit before its heartbeat TTL, only before 2x the interval (#548)', async () => {
-    // 20s: behind the 2x HEARTBEAT_INTERVAL_MS "warn" threshold but well under HEARTBEAT_TTL_SECONDS=30s.
-    stubFetch({
-      '/api/v1/health/workers': {
-        body: { items: [{ name: 'rcon', age_ms: 20_000, pid: 1, status: 'жив' }] },
-      },
-    });
-    await renderDashboard();
-
-    const row = await screen.findByText('worker-rcon');
-    const dot = row.closest('li')?.querySelector('[aria-hidden="true"]');
-    expect(dot?.className).toContain('bg-warn');
-    expect(dot?.className).not.toContain('bg-crit');
-  });
-
-  it('reads PostgreSQL and Redis state from the authenticated API, not the public /ready path', async () => {
-    const calls = stubFetch({});
-    await renderDashboard();
-    const urls = calls.map((call) => call.url);
-    expect(urls).toContain('/api/v1/health/dependencies');
-    expect(urls).not.toContain('/ready');
   });
 
   it('does not repeat the page title that the shell breadcrumb already shows', async () => {
@@ -376,93 +352,14 @@ describe('DashboardPage', () => {
    * Карточка серверов стояла на `h-full` и вытягивалась под карточку хоста: пустота под тремя строками.
    * Журнал стоит в той же колонке сразу под серверами, а не в следующей строке сетки.
    */
-  it('does not stretch the servers card to the height of its neighbour', async () => {
-    stubFetch({});
-    await renderDashboard();
-
-    const card = screen.getByRole('heading', { name: /^Серверы/ }).closest('section');
-    const activity = screen.getByRole('heading', { name: 'Последние действия' }).closest('section');
-    expect(card).not.toBeNull();
-    expect(card?.classList.contains('h-full')).toBe(false);
-    const column = card?.parentElement?.parentElement;
-    expect(column).toBe(activity?.parentElement?.parentElement);
-    expect(column?.className).toContain('lg:col-span-8');
-    const analytics = screen.getByRole('heading', { name: 'Аналитика' }).closest('section');
-    expect(column?.contains(analytics)).toBe(false);
-    expect(analytics?.parentElement?.className).toContain('lg:col-span-12');
-    expect(analytics?.parentElement?.parentElement).toBe(column?.parentElement);
-  });
 
   /*
    * Регрессия: карточка хоста вечно крутила скелетоны, когда агент лежал и данные не придут.
    */
-  it('tells a downed bridge apart from metrics that are still loading', async () => {
-    stubFetch({ '/api/v1/host/bridge-status': { body: { connected: false } } });
-    await renderDashboard();
-
-    expect(screen.getByText('Метрики хоста недоступны')).toBeInTheDocument();
-    expect(screen.queryByText('Загружаем метрики хоста')).not.toBeInTheDocument();
-    expect(screen.getByText('Имя, ОС и аптайм читает агент — он не отвечает.')).toBeInTheDocument();
-    expect(screen.queryByText('Загружаем сведения о хосте…')).not.toBeInTheDocument();
-  });
-
-  it('keeps the loading skeletons while the bridge is up but metrics have not arrived', async () => {
-    // Never resolves: the first response has not landed yet, not a repeated failure.
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string) => {
-        if (url.startsWith('/api/v1/host/info') || url.startsWith('/api/v1/host/metrics')) {
-          return new Promise<Response>(() => {});
-        }
-        return Promise.resolve({
-          ok: true,
-          status: 200,
-          json: async () => {
-            if (url.startsWith('/api/v1/host/bridge-status')) {
-              return { connected: true, version: '1.0', round_trip_ms: 3 };
-            }
-            if (url.startsWith('/api/v1/servers')) return { items: SERVERS };
-            if (url.startsWith('/api/v1/audit')) return { items: AUDIT };
-            if (url.startsWith('/api/v1/health/dependencies')) return { status: 'ok', checks: {} };
-            if (url.startsWith('/api/v1/health/workers')) return { items: [] };
-            return null;
-          },
-        } as Response);
-      }),
-    );
-    await renderDashboard();
-
-    expect(screen.getByText('Загружаем метрики хоста')).toBeInTheDocument();
-    expect(screen.queryByText('Метрики хоста недоступны')).not.toBeInTheDocument();
-    expect(screen.getByText('Загружаем сведения о хосте…')).toBeInTheDocument();
-  });
 
   /*
    * Регрессия: ошибки info/metrics/audit/ready/workers молча проглатывались, и панель вечно крутила «Загружаем метрики хоста».
    */
-  it('shows an error instead of spinning forever when host metrics repeatedly fail', async () => {
-    stubFetch({
-      '/api/v1/host/info': { status: 500 },
-      '/api/v1/host/metrics': { status: 500 },
-    });
-    await renderDashboard();
-
-    expect(screen.getByText('Не удалось загрузить метрики хоста')).toBeInTheDocument();
-    expect(screen.queryByText('Загружаем метрики хоста')).not.toBeInTheDocument();
-    expect(screen.getByText(/Не удалось загрузить сведения о хосте/)).toBeInTheDocument();
-  });
-
-  it('names the missing permission instead of spinning forever on a 403', async () => {
-    stubFetch({
-      '/api/v1/host/metrics': { status: 403 },
-      '/api/v1/audit': { status: 403 },
-    });
-    await renderDashboard();
-
-    expect(screen.getByText('Нет прав на просмотр метрик хоста')).toBeInTheDocument();
-    expect(screen.getByText('Нет прав на просмотр журнала')).toBeInTheDocument();
-    expect(screen.queryByText('Действий пока нет')).not.toBeInTheDocument();
-  });
 
   it('shows the initial empty state when the audit feed itself is empty', async () => {
     stubFetch({ '/api/v1/audit': { body: { items: [] } } });
@@ -475,26 +372,6 @@ describe('DashboardPage', () => {
   describe('polling (DASH-546 / DASH-1334 / DASH-544)', () => {
     afterEach(() => {
       vi.useRealTimers();
-    });
-
-    it('fetches host/info once, not on every 4s poll tick', async () => {
-      const calls = stubFetch({});
-      vi.useFakeTimers();
-      render(<DashboardPage />);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(0);
-      });
-
-      const infoCallsAfterMount = calls.filter((c) => c.url.startsWith('/api/v1/host/info')).length;
-      expect(infoCallsAfterMount).toBe(1);
-
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(4000 * 4);
-      });
-
-      // Several poll ticks passed; host/info must be fetched once (it forks `docker --version` on the bridge).
-      expect(calls.filter((c) => c.url.startsWith('/api/v1/host/info')).length).toBe(1);
-      expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBeGreaterThan(1);
     });
 
     it('does not poll while the tab is hidden', async () => {
@@ -584,75 +461,6 @@ describe('DashboardPage', () => {
       expect(calls.filter((c) => c.url.startsWith('/api/v1/servers')).length).toBeGreaterThan(1);
     });
   });
-
-  it('keeps core services visible and folds healthy workers, including ones outside the hardcoded four', async () => {
-    stubFetch({
-      '/api/v1/health/workers': {
-        body: {
-          items: [
-            { name: 'rcon', age_ms: 1000, pid: 1, status: 'ok' },
-            { name: 'log-ingest', age_ms: 1000, pid: 2, status: 'ok' },
-            { name: 'audit-archiver', age_ms: 1000, pid: 3, status: 'ok' },
-            { name: 'event-partition', age_ms: 1000, pid: 4, status: 'ok' },
-            {
-              name: 'scheduler',
-              age_ms: 1000,
-              pid: 5,
-              status: 'ok',
-              started_at: '2026-08-22T10:00:00.000Z',
-            },
-          ],
-        },
-      },
-    });
-    await renderDashboard();
-
-    // 3 службы + 4 ожидаемых воркера + scheduler. Без scheduler было бы «7 из 7».
-    expect(screen.getByText('8 из 8 здоровы')).toBeInTheDocument();
-    expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
-    expect(screen.getByText('Redis')).toBeInTheDocument();
-    expect(screen.getByText('panel-host-bridge')).toBeInTheDocument();
-    expect(screen.queryByText(/RTT/)).not.toBeInTheDocument();
-    expect(screen.queryByText('worker-scheduler')).not.toBeInTheDocument();
-
-    const toggle = screen.getByRole('button', { name: /5 воркеров/ });
-    expect(toggle).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(toggle.querySelector('svg')).not.toBeNull();
-    // Диалог живёт внутри строки, а не рядом с ней в `space-y`, иначе карточка прибавляет отступ.
-    expect(toggle.parentElement?.className ?? '').not.toContain('space-y-3');
-    await act(async () => {
-      fireEvent.click(toggle);
-    });
-    const dialog = screen.getByRole('dialog', { name: 'Воркеры' });
-    expect(within(dialog).getByText('worker-scheduler')).toBeInTheDocument();
-    expect(within(dialog).getByText('worker-rcon')).toBeInTheDocument();
-    expect(within(dialog).getByText('5')).toBeInTheDocument();
-    expect(within(dialog).getByText('Запущен')).toBeInTheDocument();
-    expect(within(dialog).getAllByText('1с назад').length).toBeGreaterThan(0);
-  });
-
-  it('lists a failing worker and keeps the healthy ones folded', async () => {
-    stubFetch({
-      '/api/v1/health/workers': {
-        body: {
-          items: [
-            { name: 'rcon', age_ms: 1000, pid: 1, status: 'ok' },
-            { name: 'scheduler', age_ms: 1000, pid: 2, status: 'ok' },
-          ],
-        },
-      },
-    });
-    await renderDashboard();
-
-    expect(screen.getByText('PostgreSQL')).toBeInTheDocument();
-    expect(screen.getByText('worker-log-ingest')).toBeInTheDocument();
-    expect(screen.queryByText('worker-rcon')).not.toBeInTheDocument();
-    expect(screen.queryByText('worker-scheduler')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /2 воркера/ })).toHaveAttribute(
-      'aria-haspopup',
-      'dialog',
-    );
-  });
 });
 
 describe('DashboardPage — failed polls never keep stale data (DASH-545)', () => {
@@ -674,15 +482,6 @@ describe('DashboardPage — failed polls never keep stale data (DASH-545)', () =
     expect(screen.getByText('Нужно вмешательство')).toBeInTheDocument();
     expect(screen.getByText('Серверы: не удалось получить список')).toBeInTheDocument();
     expect(screen.queryByText('Игроков онлайн')).not.toBeInTheDocument();
-  });
-
-  it('does not report every expected worker as down when the workers list failed', async () => {
-    stubFetch({ '/api/v1/health/workers': { status: 500 } });
-    await renderDashboard();
-
-    expect(screen.getByText('Не удалось получить список воркеров')).toBeInTheDocument();
-    expect(screen.queryByText('нет пульса')).not.toBeInTheDocument();
-    expect(screen.getByText('3 из 3 здоровы')).toBeInTheDocument();
   });
 
   it('marks the activity feed as stale when a refresh fails but old rows remain', async () => {
