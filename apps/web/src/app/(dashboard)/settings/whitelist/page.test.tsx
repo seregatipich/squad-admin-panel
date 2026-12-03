@@ -139,6 +139,36 @@ describe('WhitelistSettingsPage', () => {
     expect(screen.queryByText('Играю два года')).not.toBeInTheDocument();
   });
 
+  it('rejects a request with a comment and keeps it under the «Все заявки» filter', async () => {
+    held.add('whitelist:manage');
+    const fetchMock = stub((url, init) =>
+      init.method === 'POST' && url.endsWith('/reject')
+        ? json(request({ state: 'rejected', decision_comment: 'мало часов' }))
+        : undefined,
+    );
+    await act(async () => render(<WhitelistSettingsPage />));
+    await screen.findByText('Играю два года');
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Статус заявки'), { target: { value: '' } });
+    });
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Отклонить' })),
+    );
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Комментарий/), {
+      target: { value: ' мало часов ' },
+    });
+    await act(async () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Отклонить' })),
+    );
+    const post = calls(fetchMock).find((c) => c.line === 'POST /api/v1/whitelist/5/reject');
+    expect(JSON.parse(String(post?.body))).toEqual({ comment: 'мало часов' });
+    expect(lines(fetchMock)).toContain('GET /api/v1/whitelist?limit=50');
+    const row = (await screen.findByText('Играю два года')).closest('tr') as HTMLElement;
+    expect(row).toHaveTextContent('Отклонена');
+    expect(row).toHaveTextContent('мало часов');
+  });
+
   it('reloads when someone else already decided the request', async () => {
     held.add('whitelist:manage');
     const fetchMock = stub((_url, init) =>
