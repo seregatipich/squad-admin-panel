@@ -150,24 +150,6 @@ export function hasActiveFilters(filters: ChatFilters): boolean {
   );
 }
 
-/**
- * Старая форма строки архива (`/api/v1/chat/messages`). Читается только экраном сервера
- * (`servers/[id]/chat`), пока он не перешёл на `ChatDto`; архив её больше не использует.
- * @deprecated архив чата — `ChatDto` из `@/lib/data/dto`.
- */
-export interface ChatApiItem {
-  id: number;
-  serverId: string;
-  scope: string;
-  message: string;
-  source: string;
-  isFlagged: boolean;
-  teamId: number | null;
-  squadId: number | null;
-  sentAt: string;
-  player: { id: string; nickname: string };
-}
-
 export interface ChatRow {
   key: string;
   playerId: PlayerId | null;
