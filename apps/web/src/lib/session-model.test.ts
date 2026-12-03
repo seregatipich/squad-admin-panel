@@ -73,6 +73,29 @@ describe('toMe', () => {
     expect(me.grants?.map((grant) => grant.permission)).not.toContain('roles:manage');
   });
 
+  it('keeps only role assignments in force', () => {
+    const role = (id: number, active: boolean) => ({
+      id,
+      player_id: 42,
+      steam_id: null,
+      eos_id: null,
+      player_name: null,
+      role_id: 1,
+      role_name: 'Модератор',
+      role_kind: 'staff' as const,
+      rank: null,
+      server_id: null,
+      expires_at: null,
+      active,
+      granted_by_player_id: null,
+      granted_by_service_account_id: null,
+      comment: null,
+      created_at: '2026-12-01T00:00:00Z',
+    });
+    const withRoles = toMe(ME, { ...PERMS, roles: [role(1, true), role(2, false)] });
+    expect(withRoles.roles?.map((r) => r.id)).toEqual([1]);
+  });
+
   it('maps the role flags and synthetic game permissions', () => {
     expect(me.can_manage_clans).toBe(true);
     expect(me.can_manage_ban_sources).toBe(false);
