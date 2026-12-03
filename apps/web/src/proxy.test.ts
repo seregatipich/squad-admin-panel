@@ -15,12 +15,13 @@ vi.mock('next/server', () => {
 
 import { config, proxy } from './proxy';
 
-function makeRequest(pathname: string, hasCookie: boolean) {
+function makeRequest(pathname: string, hasCookie: boolean, search = '') {
   return {
     headers: new Headers(),
     cookies: { has: (name: string) => (name === '__Host-sid' ? hasCookie : false) },
     nextUrl: {
       pathname,
+      search,
       clone: () => {
         const url = new URL(`http://localhost${pathname}`);
         return url;
@@ -33,8 +34,14 @@ describe('proxy', () => {
   it('redirects unauthenticated requests to protected paths', () => {
     const res = proxy(makeRequest('/dashboard', false));
     expect(res.type).toBe('redirect');
-    expect(res.url).toContain('/login');
-    expect(res.url).not.toContain('next=');
+    expect(new URL(res.url).pathname).toBe('/login');
+    expect(new URL(res.url).searchParams.get('next')).toBe('/dashboard');
+  });
+
+  it('carries the requested path and query as `next` for the return trip', () => {
+    const res = proxy(makeRequest('/servers/abc', false, '?tab=events'));
+    expect(new URL(res.url).searchParams.get('next')).toBe('/servers/abc?tab=events');
+    expect(new URL(res.url).origin).toBe('http://localhost');
   });
 
   it('passes through authenticated requests', () => {

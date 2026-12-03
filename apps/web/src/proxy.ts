@@ -56,6 +56,10 @@ export function proxy(req: NextRequest) {
   ) {
     const url = req.nextUrl.clone();
     url.pathname = '/login';
+    // The page to come back to after the Steam login; `/login` validates it
+    // (`isSafeReturnPath`) before keeping it, so this never redirects off-site.
+    url.search = '';
+    url.searchParams.set('next', `${pathname}${req.nextUrl.search}`);
     return NextResponse.redirect(url);
   }
 
@@ -63,6 +67,7 @@ export function proxy(req: NextRequest) {
   const policy = contentSecurityPolicy({
     nonce,
     production: process.env.NODE_ENV === 'production',
+    appOrigin: process.env.APP_ORIGIN,
   });
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set(NONCE_HEADER, nonce);
