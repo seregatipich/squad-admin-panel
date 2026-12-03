@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatDateTimeRu } from '@/lib/format';
+import { moscowDayKey } from '@/lib/presence-daily';
 import { json } from '@/test-support';
 import { formatKd } from './player-card-helpers';
 import {
@@ -110,11 +111,15 @@ describe('PlayerActionCard — шапка и досье', () => {
   });
 
   it('читаемая подсказка дня на графике показывает буст', async () => {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = moscowDayKey(Date.now());
     stubApi([
       [
         '/presence/daily',
-        () => json({ series: [{ day, online_seconds: 7200, boost_seconds: 3600 }] }),
+        () =>
+          json([
+            { day, server_id: 's1', play_minutes: 120, seed_minutes: 0, boost_minutes: 30 },
+            { day, server_id: 's2', play_minutes: 0, seed_minutes: 0, boost_minutes: 30 },
+          ]),
       ],
     ]);
     await renderCard();

@@ -14,6 +14,7 @@ import {
   playerMarksPath,
   playerMarksPrefix,
 } from '@/lib/marks';
+import { parseDailyPresence } from '@/lib/presence-daily';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useCachedResource } from '@/lib/use-polled-resource';
 import { PlayerActions } from './player-card-actions';
@@ -23,12 +24,11 @@ import { PlayerHeader } from './player-card-header';
 import {
   type DossierBody,
   type PlayerProfileBody,
-  type PresenceDay,
   type PresenceRange,
   pickActiveBan,
   toProfilePlayer,
 } from './player-card-helpers';
-import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceDailyPath } from './player-card-prefetch';
+import { activeBansPath, PRESENCE_DEFAULT_RANGE, presenceRangePath } from './player-card-prefetch';
 import { CombatSummary, PlayerIdentity } from './player-card-summary';
 import { type CardTab, PlayerTabs } from './player-card-tabs';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
@@ -111,16 +111,17 @@ function PlayerCard({
   const profileBody = useCachedResource<PlayerProfileBody>(playerPath).data;
   // График активности грузится отдельным запросом на каждый диапазон:
   // переключатель 30/90/365 не должен перетягивать остальные секции.
-  const presenceRead = useCachedResource<{
-    series?: PresenceDay[];
-    live?: { online: boolean; since: string | null };
-  }>(playerId && presenceDailyPath(playerId, presenceRange));
+  const presenceRead = useCachedResource<unknown>(
+    playerId && presenceRangePath(playerId, presenceRange),
+  );
 
   const marks = itemsOf(marksRead.data);
   const combat = dossier?.combat ?? null;
   const profile = toProfilePlayer(profileBody, dossier);
-  const presence = presenceRead.data?.series ?? [];
-  const liveSince = presenceRead.data?.live?.online ? (presenceRead.data.live.since ?? null) : null;
+  const presenceRows = parseDailyPresence(presenceRead.data);
+  const presence = presenceRows ?? [];
+  const presenceDrifted = presenceRead.data != null && presenceRows === null;
+  const online = (profileBody?.online_servers?.length ?? 0) > 0;
   const activeBan = pickActiveBan(activeBanRead.data?.items, serverId);
   const unban = useUnbanFlow({
     playerId,
@@ -179,10 +180,10 @@ function PlayerCard({
         <PlayerActivity
           profile={profile}
           matches={combat ? combat.matches : null}
-          liveSince={liveSince}
+          online={online}
           series={presence}
           range={presenceRange}
-          failed={presenceRead.error !== null}
+          failed={presenceRead.error !== null || presenceDrifted}
           onRetry={() => void presenceRead.refresh()}
           onRangeChange={(value) => setPresenceRange(value as PresenceRange)}
         />
