@@ -276,8 +276,6 @@ function stubFetch(scenario: Scenario = {}) {
           })),
           next_cursor: null,
         });
-      case `/api/v1/players/${PLAYER_ID}/media`:
-        return json({ items: [] });
       default:
         return json({ error: 'not_found' }, 404);
     }
@@ -357,7 +355,7 @@ const UNBAN = actionView({
 });
 
 describe('player profile page', () => {
-  it('hides the evidence section and asks for no media while playerEvidence is off', async () => {
+  it('has no evidence section and asks for no media', async () => {
     const fetchMock = stubFetch();
     await renderPage();
     await screen.findByRole('heading', { level: 1, name: /CurrentNick/ });
