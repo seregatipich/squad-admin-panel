@@ -29,7 +29,7 @@ export function parseImport(text: string): ImportParse {
     const list = Array.isArray(parsed)
       ? parsed
       : typeof parsed === 'object' && parsed !== null && 'members' in parsed
-        ? (parsed as { members: unknown }).members
+        ? parsed.members
         : null;
     if (!Array.isArray(list) || !list.every((item) => typeof item === 'object' && item !== null)) {
       return { ok: false, error: 'Ожидается массив записей или объект с полем members.' };
