@@ -3,6 +3,7 @@
 // redirects to /login on a missing session cookie for protected prefixes and sets the per-request
 // Content-Security-Policy nonce (src/lib/csp.ts), which is why it runs on every page.
 import { type NextRequest, NextResponse } from 'next/server';
+import { isMockMode, mockSessionActive } from '@/lib/api-mode';
 import { contentSecurityPolicy, createNonce, NONCE_HEADER } from '@/lib/csp';
 
 const SESSION_COOKIE = '__Host-sid';
@@ -50,6 +51,7 @@ export function proxy(req: NextRequest) {
 
   if (
     !req.cookies.has(SESSION_COOKIE) &&
+    !(isMockMode() && mockSessionActive(req.cookies.get('mock-auth')?.value)) &&
     SESSION_REDIRECT_PREFIXES.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
     )
