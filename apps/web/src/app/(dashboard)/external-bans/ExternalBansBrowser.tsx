@@ -34,6 +34,7 @@ import {
   listExternalBans,
 } from '@/lib/data/external-bans';
 import { playerNames } from '@/lib/data/players';
+import { useHolds } from '@/lib/me-context';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { usePlayerId } from '@/lib/use-player-id';
 import { usePolledResource } from '@/lib/use-polled-resource';
@@ -48,6 +49,7 @@ import {
   STATUS_OPTIONS,
   type StatusFilter,
 } from './helpers';
+import { LocalBanModal } from './LocalBanModal';
 
 const NO_SOURCES: readonly BanSourceView[] = [];
 const NO_NAMES: ReadonlyMap<number, string | null> = new Map();
@@ -100,6 +102,9 @@ export function ExternalBansBrowser() {
   // Until the player is one id the list is not requested: it would show every ban.
   const listBlocked = player.kind !== 'none' && player.kind !== 'ref';
   const [failure, setFailure] = useState<unknown>(null);
+  const canBan = useHolds('bans:write');
+  const [banning, setBanning] = useState<(ExternalBanView & { player_id: number }) | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchPage = useCallback(
     async (cursor: string | null) => {
@@ -157,6 +162,8 @@ export function ExternalBansBrowser() {
           }
         />
       ) : null}
+
+      {notice ? <InlineBanner tone="good" title={notice} /> : null}
 
       <Toolbar
         search={
@@ -245,6 +252,7 @@ export function ExternalBansBrowser() {
                   <Th>Выдан</Th>
                   <Th>Истекает</Th>
                   <Th>Состояние</Th>
+                  {canBan ? <Th align="right">Действия</Th> : null}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -285,6 +293,21 @@ export function ExternalBansBrowser() {
                           {status.label}
                         </Badge>
                       </Td>
+                      {canBan ? (
+                        <Td align="right">
+                          {ban.active && ban.player_id !== null ? (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() =>
+                                setBanning({ ...ban, player_id: ban.player_id as number })
+                              }
+                            >
+                              Локальный бан
+                            </Button>
+                          ) : null}
+                        </Td>
+                      ) : null}
                     </TableRow>
                   );
                 })}
@@ -300,6 +323,17 @@ export function ExternalBansBrowser() {
           />
         </Card>
       )}
+      {banning ? (
+        <LocalBanModal
+          ban={banning}
+          playerName={names.get(banning.player_id) ?? `#${banning.player_id}`}
+          onClose={() => setBanning(null)}
+          onDone={() => {
+            setBanning(null);
+            setNotice('Локальный бан выдан.');
+          }}
+        />
+      ) : null}
     </div>
   );
 }

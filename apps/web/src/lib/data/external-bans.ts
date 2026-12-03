@@ -3,6 +3,7 @@
  * from `crates/panel/src/features/moderation/types.rs` (garnison-backend). Both reads need `bans:read`.
  */
 import type { PlayerId } from '@/lib/ids';
+import type { BanView } from './bans';
 import type { Page } from './dto';
 import { type CallOptions, getJson, sendEmpty, sendJson } from './transport';
 
@@ -165,4 +166,35 @@ export function deleteBanSource(id: number): Promise<void> {
 /** `POST /ban-sources/{id}/sync` — one synchronous sync (`bans:rules_manage`, `ban_sources.sync`). */
 export function syncBanSource(id: number): Promise<SyncReport> {
   return sendJson<SyncReport>('POST', `/ban-sources/${id}/sync`);
+}
+
+/** Body of the local ban — `LocalBanRequest`, `moderation/types.rs:704` (`deny_unknown_fields`). */
+export interface LocalBanRequest {
+  /** Server of a server ban; absent for a global ban. */
+  server_id?: string;
+  /** Length in minutes; absent for a permanent ban. */
+  duration_minutes?: number;
+  /** Absent: the external reason (or the source name). */
+  reason?: string;
+  /** `punishment_rules.code`. */
+  reason_code?: string;
+}
+
+/**
+ * `POST /players/{id}/external-bans/{extId}/local-ban` (`moderation/routes.rs:348`, `bans:write` in the
+ * ban's scope, audited `external_bans.local_ban`) — issues a local ban from an external one, once per
+ * external ban. Answers `201`-style with the new `BanView`. Errors (`external_bans.rs:808`): `400`
+ * (`unknown_server`, `unknown_rule`, `invalid_args`), `403` (scope, rank, `duration_too_long`),
+ * `404` (player, or an external ban of another player), `409 already_converted`.
+ */
+export function localBan(
+  playerId: PlayerId,
+  externalBanId: number,
+  body: LocalBanRequest,
+): Promise<BanView> {
+  return sendJson<BanView>(
+    'POST',
+    `/players/${encodeURIComponent(String(playerId))}/external-bans/${externalBanId}/local-ban`,
+    body,
+  );
 }
