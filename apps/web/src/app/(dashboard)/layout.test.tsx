@@ -32,7 +32,6 @@ vi.mock('@/components/CommandPalette', () => ({
 import { redirect } from 'next/navigation';
 import { apiFetch } from '@/lib/api';
 import { requireSession } from '@/lib/dal';
-import { parseSetupStatus } from '@/lib/json-guards';
 import { MeProvider } from '@/lib/me-context';
 import DashboardLayout from './layout';
 
@@ -78,51 +77,15 @@ describe('DashboardLayout', () => {
     expect(redirectMock).not.toHaveBeenCalled();
   });
 
-  // `redirect()` aborts by throwing, so calling it inside the setup-status `try` let the bare
-  // `catch` swallow it.
-  it('sends a session to /setup while setup is incomplete', async () => {
+  // garnison-backend has no `/setup/status`; the shell must not ask for it.
+  it('never reads a setup status', async () => {
     requireSessionMock.mockResolvedValue(session(['servers.view']));
-    apiFetchMock.mockResolvedValue({ setup_completed: false });
-    await expect(DashboardLayout({ children: null })).rejects.toThrow(/NEXT_REDIRECT/);
-    expect(redirectMock).toHaveBeenCalledWith('/setup');
-  });
-
-  it('validates the setup-status body before reading it (#819)', async () => {
-    requireSessionMock.mockResolvedValue(session(['servers.view']));
-    await DashboardLayout({ children: null });
-    expect(apiFetchMock).toHaveBeenCalledWith(
-      '/api/v1/setup/status',
-      expect.objectContaining({ parse: parseSetupStatus }),
-    );
-  });
-
-  // The `catch` still has a job: a setup-status outage must not lock the panel.
-  it('renders the shell when the setup-status endpoint fails', async () => {
-    requireSessionMock.mockResolvedValue(session(['servers.view']));
-    apiFetchMock.mockRejectedValue(new Error('api down'));
     await expect(DashboardLayout({ children: null })).resolves.toBeTruthy();
-    expect(redirectMock).not.toHaveBeenCalled();
+    expect(apiFetchMock).not.toHaveBeenCalled();
   });
 
-  it('starts the setup-status read without waiting for the session', async () => {
-    let resolveSession: (value: ReturnType<typeof session>) => void = () => {};
-    requireSessionMock.mockReturnValue(
-      new Promise((resolve) => {
-        resolveSession = resolve;
-      }),
-    );
-    const rendering = DashboardLayout({ children: null });
-    await Promise.resolve();
-
-    expect(apiFetchMock).toHaveBeenCalledTimes(1);
-
-    resolveSession(session(['servers.view']));
-    await expect(rendering).resolves.toBeTruthy();
-  });
-
-  it('still checks panel access before the setup redirect', async () => {
+  it('sends a session without panel permissions to /me', async () => {
     requireSessionMock.mockResolvedValue(session([]));
-    apiFetchMock.mockResolvedValue({ setup_completed: false });
     await expect(DashboardLayout({ children: null })).rejects.toThrow('NEXT_REDIRECT:/me');
   });
 
