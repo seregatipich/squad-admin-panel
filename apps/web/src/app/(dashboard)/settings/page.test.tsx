@@ -15,6 +15,7 @@ const ALL_PERMISSIONS = [
   'matches:read',
   'roles:read',
   'bans:rules_manage',
+  'alts:read',
 ];
 
 function stubMe(permissions: string[]) {
