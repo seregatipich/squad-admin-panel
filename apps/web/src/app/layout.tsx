@@ -4,6 +4,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '../styles/globals.css';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
+import { MockBoot } from '@/components/MockBoot';
 import { TITLE_TEMPLATE } from '@/lib/page-title';
 import { parseTheme, THEME_COOKIE, themeDocumentClass } from '@/lib/theme';
 
@@ -25,7 +26,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   return (
     <html lang="ru" className={themeDocumentClass(theme)}>
-      <body>{children}</body>
+      <body>
+        <MockBoot>{children}</MockBoot>
+      </body>
     </html>
   );
 }
