@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from '@/lib/api';
+import { apiPath } from '@/lib/data/transport';
 import { forwardedClientHeaders } from '@/lib/forwarded-client';
 
 /** `PublicClan` — `clans/types.rs:113`. */
@@ -22,15 +23,31 @@ export interface PublicClanPage {
   next_cursor: string | null;
 }
 
+/** Clans per page of the public directory (the backend allows up to 200). */
+export const PUBLIC_CLANS_PAGE_LIMIT = 50;
+
+/** Longest cursor the backend accepts (`core/pagination.rs`); a longer one is not sent. */
+const MAX_CURSOR_LEN = 1024;
+
 /**
- * The first page of the anonymous clan directory (`GET /public/clans`, cached with an `ETag`;
- * the backend's default page of 50). `cursor`/`limit` stay unsent until `api-contract.json` lists
- * the route's `ListQuery`. Relays the visitor's IP so the API rate-limits each visitor.
+ * One page of the anonymous clan directory (`GET /public/clans?cursor=&limit=`, cached with an
+ * `ETag`). `null` when the backend refuses the cursor (`400`, e.g. a stale or edited link); other
+ * failures are rethrown for the error boundary. Relays the visitor's IP so the API rate-limits
+ * each visitor.
  */
-export async function getPublicClans(): Promise<PublicClanPage> {
-  return apiFetch<PublicClanPage>('/api/v1/public/clans', {
-    headers: await forwardedClientHeaders(),
-  });
+export async function getPublicClans(cursor?: string | null): Promise<PublicClanPage | null> {
+  if (cursor && cursor.length > MAX_CURSOR_LEN) return null;
+  try {
+    return await apiFetch<PublicClanPage>(
+      apiPath('/public/clans', { cursor, limit: PUBLIC_CLANS_PAGE_LIMIT }),
+      {
+        headers: await forwardedClientHeaders(),
+      },
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) return null;
+    throw error;
+  }
 }
 
 /**
