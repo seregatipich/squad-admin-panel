@@ -506,11 +506,11 @@ describe('player profile page', () => {
     expect(posts).toContainEqual({
       url: '/api/v1/banned-names',
       body: {
+        mode: 'exact',
         pattern: 'CurrentNick',
-        match_type: 'exact',
         action: 'kick',
-        reason: null,
-        is_active: true,
+        kick_message: null,
+        enabled: true,
       },
     });
     expect(await screen.findByText('Ник забанен')).toBeTruthy();
