@@ -1,3 +1,2 @@
-src/app/(dashboard)/notes/page.tsx	1
 src/app/(dashboard)/settings/groups/[id]/members/page.tsx	1
 src/app/(dashboard)/users/UsersBrowser.tsx	1
