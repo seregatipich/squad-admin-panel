@@ -54,7 +54,7 @@ describe('loadMe', () => {
   it('rejects a body of neither shape and passes error statuses on', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => json(200, { hello: 1 })),
+      vi.fn(async () => json(200, ['not', 'an', 'object'])),
     );
     await expect(loadMe()).rejects.toBeInstanceOf(ApiResponseError);
     vi.stubGlobal(
