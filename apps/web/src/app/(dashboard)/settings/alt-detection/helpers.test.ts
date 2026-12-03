@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidIpOrCidr, validateAltDetectionSettingsForm } from './helpers';
+import { formFromSettings, isValidIpOrCidr, settingsFromForm } from './helpers';
 
 describe('isValidIpOrCidr', () => {
   it('accepts a bare IPv4 address', () => {
@@ -41,65 +41,38 @@ describe('isValidIpOrCidr', () => {
   });
 });
 
-describe('validateAltDetectionSettingsForm', () => {
-  const baseForm = {
-    weight_shared_ip: 50,
-    weight_shared_name: 25,
-    weight_young_account: 15,
-    weight_steamid_proximity: 10,
-    weight_coplay_overlap: 30,
-    steamid_delta_threshold: 10_000,
-    medium_threshold: 50,
-    high_threshold: 75,
-    coplay_overlap_threshold_seconds: 36_000,
-  };
+const SETTINGS = {
+  shared_ip: 50,
+  shared_name: 25,
+  created_after_last_ban: 15,
+  close_steam_id: 10,
+  close_steam_id_range: 10000,
+  coplay: -30,
+  coplay_min_hours: 10,
+  max_candidates: 1000,
+};
 
-  it('rejects a negative weight_coplay_overlap (#669)', () => {
-    expect(
-      validateAltDetectionSettingsForm({ ...baseForm, weight_coplay_overlap: -1 }),
-    ).not.toBeNull();
+describe('settingsFromForm', () => {
+  it('round-trips the stored scoring', () => {
+    expect(settingsFromForm(formFromSettings(SETTINGS))).toEqual({ ok: true, body: SETTINGS });
   });
 
-  it('rejects a non-integer coplay_overlap_threshold_seconds (#669)', () => {
-    expect(
-      validateAltDetectionSettingsForm({ ...baseForm, coplay_overlap_threshold_seconds: 1.5 }),
-    ).not.toBeNull();
-  });
-
-  it('accepts a valid form', () => {
-    expect(validateAltDetectionSettingsForm(baseForm)).toBeNull();
-  });
-
-  it('rejects medium_threshold above high_threshold', () => {
-    expect(
-      validateAltDetectionSettingsForm({ ...baseForm, medium_threshold: 90, high_threshold: 80 }),
-    ).not.toBeNull();
-  });
-
-  it('accepts medium_threshold exactly equal to high_threshold', () => {
-    expect(
-      validateAltDetectionSettingsForm({ ...baseForm, medium_threshold: 75, high_threshold: 75 }),
-    ).toBeNull();
-  });
-
-  it('rejects a negative weight', () => {
-    expect(validateAltDetectionSettingsForm({ ...baseForm, weight_shared_ip: -1 })).not.toBeNull();
-  });
-
-  it('rejects a non-integer value', () => {
-    expect(validateAltDetectionSettingsForm({ ...baseForm, weight_shared_ip: 1.5 })).not.toBeNull();
-  });
-
-  it('ignores the non-form metadata the API returns alongside the settings', () => {
-    // GET /api/v1/settings/alt-detection отдаёт settings вместе с updated_at и
-    // updated_by_player_id; страница валидирует именно этот объект.
-    const neverSaved = { ...baseForm, updated_at: null, updated_by_player_id: null };
-    const saved = {
-      ...baseForm,
-      updated_at: '2026-07-20T10:00:00.000Z',
-      updated_by_player_id: '019e2000-0000-7000-8000-0000000000aa',
-    };
-    expect(validateAltDetectionSettingsForm(neverSaved)).toBeNull();
-    expect(validateAltDetectionSettingsForm(saved)).toBeNull();
+  it('refuses what validate_settings refuses', () => {
+    const form = formFromSettings(SETTINGS);
+    for (const bad of [
+      { shared_ip: '1001' },
+      { coplay: '-1001' },
+      { shared_name: '1.5' },
+      { shared_name: '' },
+      { max_candidates: '0' },
+      { max_candidates: '1001' },
+      { close_steam_id_range: '-1' },
+      { coplay_min_hours: '-1' },
+    ]) {
+      expect(settingsFromForm({ ...form, ...bad })).toMatchObject({ ok: false });
+    }
+    expect(settingsFromForm({ ...form, coplay: '-1000', max_candidates: '1' })).toMatchObject({
+      ok: true,
+    });
   });
 });

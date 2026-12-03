@@ -19,7 +19,6 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   '/upload',
   '/users',
   '/settings/backup',
-  '/settings/alt-detection',
   '/settings/whitelist',
   '/settings/remote-lists',
   '/settings/message-templates',

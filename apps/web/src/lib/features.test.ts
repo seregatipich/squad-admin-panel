@@ -39,6 +39,7 @@ describe('isRouteHidden', () => {
     expect(isRouteHidden('/settings/ban-sources')).toBe(false);
     expect(isRouteHidden('/settings/groups')).toBe(false);
     expect(isRouteHidden('/settings/chat-flags')).toBe(false);
+    expect(isRouteHidden('/settings/alt-detection')).toBe(false);
     expect(isRouteHidden('/matches/9?x=1')).toBe(false);
   });
 

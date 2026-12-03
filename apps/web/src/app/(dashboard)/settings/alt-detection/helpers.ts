@@ -83,46 +83,77 @@ export function isValidIpOrCidr(input: string): boolean {
   return (value & hostMask) === 0n;
 }
 
-/** The alt-detection scoring-settings form, keyed like the API's snake_case body. */
-export interface AltDetectionSettingsForm {
-  weight_shared_ip: number;
-  weight_shared_name: number;
-  weight_young_account: number;
-  weight_steamid_proximity: number;
-  weight_coplay_overlap: number;
-  steamid_delta_threshold: number;
-  medium_threshold: number;
-  high_threshold: number;
-  coplay_overlap_threshold_seconds: number;
+import { ALT_MAX_CANDIDATES, ALT_SCORE_LIMIT, type AltDetection } from '@/lib/data/alt-detection';
+
+/** Scoring fields in form order, with labels for the settings card. */
+export const SCORE_FIELDS: ReadonlyArray<{
+  key: keyof AltDetection;
+  label: string;
+  hint: string;
+}> = [
+  { key: 'shared_ip', label: 'Общий IP', hint: 'Очки за общий IP-адрес.' },
+  { key: 'shared_name', label: 'Общий ник', hint: 'Очки за общий никнейм.' },
+  {
+    key: 'created_after_last_ban',
+    label: 'Аккаунт после бана',
+    hint: 'Один аккаунт появился после последнего бана другого.',
+  },
+  { key: 'close_steam_id', label: 'Близкие SteamID', hint: 'Очки, если SteamID64 ближе порога.' },
+  {
+    key: 'close_steam_id_range',
+    label: 'Порог близости SteamID',
+    hint: 'Разница SteamID64, не меньше 0.',
+  },
+  {
+    key: 'coplay',
+    label: 'Совместная игра',
+    hint: 'Обычно отрицательное: играли вместе — вряд ли альты.',
+  },
+  {
+    key: 'coplay_min_hours',
+    label: 'Часов вместе',
+    hint: 'Сколько часов совместной игры включают штраф, не меньше 0.',
+  },
+  { key: 'max_candidates', label: 'Кандидатов на игрока', hint: `От 1 до ${ALT_MAX_CANDIDATES}.` },
+];
+
+export type AltForm = Record<keyof AltDetection, string>;
+
+export function formFromSettings(settings: AltDetection): AltForm {
+  return Object.fromEntries(SCORE_FIELDS.map(({ key }) => [key, String(settings[key])])) as AltForm;
 }
 
-/** Every field of {@link AltDetectionSettingsForm}, in form order. */
-const ALT_DETECTION_SETTINGS_FORM_KEYS = [
-  'weight_shared_ip',
-  'weight_shared_name',
-  'weight_young_account',
-  'weight_steamid_proximity',
-  'weight_coplay_overlap',
-  'steamid_delta_threshold',
-  'medium_threshold',
-  'high_threshold',
-  'coplay_overlap_threshold_seconds',
-] as const satisfies readonly (keyof AltDetectionSettingsForm)[];
-
-/**
- * Validates the scoring-settings form before submit: every field a non-negative integer and `medium_threshold` <= `high_threshold`
- * (mirrors `alt_detection_settings_thresholds_chk`). Only the form fields are checked: the page passes the whole settings view,
- * which also carries non-numeric metadata.
- */
-export function validateAltDetectionSettingsForm(form: AltDetectionSettingsForm): string | null {
-  for (const key of ALT_DETECTION_SETTINGS_FORM_KEYS) {
-    const value = form[key];
-    if (!Number.isInteger(value) || value < 0) {
-      return `Поле "${key}" должно быть неотрицательным целым числом.`;
+/** The `PUT` body for the form, or the first problem in Russian (mirrors `validate_settings`). */
+export function settingsFromForm(
+  form: AltForm,
+): { ok: true; body: AltDetection } | { ok: false; error: string } {
+  const body = {} as Record<keyof AltDetection, number>;
+  for (const { key, label } of SCORE_FIELDS) {
+    const raw = form[key].trim();
+    const value = Number(raw);
+    if (raw === '' || !Number.isInteger(value)) {
+      return { ok: false, error: `«${label}» должно быть целым числом.` };
     }
+    body[key] = value;
   }
-  if (form.medium_threshold > form.high_threshold) {
-    return 'Порог "medium" не может быть больше порога "high".';
+  const scores = [
+    body.shared_ip,
+    body.shared_name,
+    body.created_after_last_ban,
+    body.close_steam_id,
+    body.coplay,
+  ];
+  if (scores.some((score) => Math.abs(score) > ALT_SCORE_LIMIT)) {
+    return { ok: false, error: `Очки — от -${ALT_SCORE_LIMIT} до ${ALT_SCORE_LIMIT}.` };
   }
-  return null;
+  if (body.max_candidates < 1 || body.max_candidates > ALT_MAX_CANDIDATES) {
+    return { ok: false, error: `«Кандидатов на игрока» — от 1 до ${ALT_MAX_CANDIDATES}.` };
+  }
+  if (body.close_steam_id_range < 0 || body.coplay_min_hours < 0) {
+    return {
+      ok: false,
+      error: 'Порог близости SteamID и часы совместной игры не могут быть отрицательными.',
+    };
+  }
+  return { ok: true, body };
 }

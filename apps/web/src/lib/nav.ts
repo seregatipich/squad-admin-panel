@@ -274,7 +274,8 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         href: '/settings/alt-detection',
         labelKey: 'nav.altDetection',
         hintKey: 'nav.hint.altDetection',
-        permission: 'player:view_ips',
+        // GET /settings/alt-detection needs alts:read; changes need alts:manage (moderation/routes.rs:401-440), checked by the page.
+        permission: 'alts:read',
       },
       {
         href: '/settings/whitelist',
