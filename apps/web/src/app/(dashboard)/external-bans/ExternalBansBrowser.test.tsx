@@ -1,141 +1,154 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { router, setPathname, setSearchParams } from '@/test-navigation';
+let mockSearchParams = new URLSearchParams();
+const replaceMock = vi.fn();
 
+vi.mock('next/navigation', () => ({
+  useRouter: vi.fn(() => ({ replace: replaceMock })),
+  usePathname: vi.fn(() => '/external-bans'),
+  useSearchParams: vi.fn(() => mockSearchParams),
+}));
+
+import { clearPlayerNames } from '@/lib/data/players';
+import { json } from '@/test-support';
 import { ExternalBansBrowser } from './ExternalBansBrowser';
 
-const BAN = {
-  id: 'ban-1',
-  source_id: 'src-1',
-  source_name: 'Источник',
-  trust_level: 'trusted',
-  discord_url: null,
-  nickname: 'Читер',
-  reason: 'Чит',
-  admin_name: 'Админ',
-  issued_at: new Date('2026-01-02T03:04:05Z').toISOString(),
-  expires_at: null,
-  revoked_at: null,
-  is_active: true,
-  is_permanent: true,
-};
-
-const ROW = {
-  steam_id64: '76561198000000000',
+const ban = (id: number, extra: Record<string, unknown> = {}) => ({
+  id,
+  source_id: 1,
+  external_id: `ext-${id}`,
+  steam_id: '76561198000000001',
   eos_id: null,
-  player_id: 'player-1',
-  panel_nickname: 'Читер',
-  bans: [BAN],
-  active_source_count: 1,
-};
-
-function stubFetch(rows: unknown[], total = rows.length, ok = true) {
-  return vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.startsWith('/api/v1/ban-sources/options')) {
-      return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
-    }
-    if (!ok) return Promise.resolve(new Response('', { status: 500 }));
-    return Promise.resolve(
-      new Response(JSON.stringify({ rows, total, limit: 25, offset: 0 }), { status: 200 }),
-    );
-  });
-}
-
-beforeEach(() => {
-  setPathname('/external-bans');
+  player_id: 7,
+  reason: 'Читы',
+  expires_at: null,
+  source_created_at: '2026-12-01T10:00:00Z',
+  revoked_at: null,
+  active: true,
+  created_at: '2026-12-01T10:05:00Z',
+  updated_at: '2026-12-01T10:05:00Z',
+  ...extra,
 });
+
+/** Serves sources and a player card and hands every `/api/v1/external-bans…` request to `list`. */
+function stub(list: (url: string) => Response | Promise<Response>) {
+  const urls: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.startsWith('/api/v1/external-bans')) return Promise.resolve(list(url));
+      if (url.startsWith('/api/v1/ban-sources'))
+        return Promise.resolve(json({ items: [{ id: 1, name: 'SquadBanList' }] }));
+      if (url.startsWith('/api/v1/players/7'))
+        return Promise.resolve(json({ id: 7, last_name: 'Иван', names: [] }));
+      return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    }),
+  );
+  return urls;
+}
 
 afterEach(() => {
   cleanup();
+  clearPlayerNames();
   vi.unstubAllGlobals();
+  replaceMock.mockClear();
+  mockSearchParams = new URLSearchParams();
 });
 
 describe('ExternalBansBrowser', () => {
-  it('renders one row per identity with a link to the player card', async () => {
-    vi.stubGlobal('fetch', stubFetch([ROW]));
+  it('lists bans with the source name, linked player and permanence, asking only for real keys', async () => {
+    const urls = stub(() =>
+      json({
+        items: [
+          ban(2),
+          ban(1, {
+            player_id: null,
+            expires_at: '2026-12-02T00:00:00Z',
+            active: false,
+            revoked_at: '2026-12-02T01:00:00Z',
+          }),
+        ],
+        next_cursor: null,
+      }),
+    );
     render(<ExternalBansBrowser />);
-
-    expect(await screen.findByRole('link', { name: 'Читер' })).toHaveAttribute(
+    const table = within(await screen.findByRole('table'));
+    expect(await table.findByRole('link', { name: 'Иван' })).toHaveAttribute(
       'href',
-      '/all-players/player-1',
+      '/all-players/7',
     );
+    expect(table.getAllByText('SquadBanList')).toHaveLength(2);
+    expect(table.getByText('Навсегда')).toBeInTheDocument();
+    expect(table.getByText('Действует')).toBeInTheDocument();
+    expect(table.getByText('Снят источником')).toBeInTheDocument();
+    expect(table.getAllByText('76561198000000001')).toHaveLength(1);
+    expect(urls.filter((u) => u.startsWith('/api/v1/external-bans'))).toEqual([
+      '/api/v1/external-bans?limit=50',
+    ]);
+    expect(await screen.findByText('Больше банов нет')).toBeInTheDocument();
   });
 
-  it('loads the registry once per filter set instead of refetching on every render', async () => {
-    const fetchMock = stubFetch([ROW]);
-    vi.stubGlobal('fetch', fetchMock);
+  it('shows an empty state', async () => {
+    stub(() => json({ items: [], next_cursor: null }));
     render(<ExternalBansBrowser />);
-    await screen.findByRole('link', { name: 'Читер' });
+    expect(await screen.findByText('Внешних банов пока нет')).toBeInTheDocument();
+  });
 
-    // Даём бесконечному циклу «рендер → новый load → эффект → fetch» время проявиться.
-    await new Promise((resolve) => setTimeout(resolve, 300));
-
-    const registryCalls = fetchMock.mock.calls.filter(([input]) =>
-      String(input).startsWith('/api/v1/external-bans'),
+  it('loads the next page with the cursor and appends it', async () => {
+    const urls = stub((url) =>
+      url.includes('cursor=c2')
+        ? json({ items: [ban(1)], next_cursor: null })
+        : json({ items: [ban(2)], next_cursor: 'c2' }),
     );
-    expect(registryCalls).toHaveLength(1);
-  });
-
-  it('expands the bans of a row and announces the expanded state', async () => {
-    vi.stubGlobal('fetch', stubFetch([ROW]));
     render(<ExternalBansBrowser />);
-
-    const toggle = await screen.findByRole('button', { name: 'Показать (1)' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-
-    fireEvent.click(toggle);
-
-    // Источник есть и бейджем в строке, и в раскрытом списке банов — проверяем список.
-    const bans = await screen.findByRole('list', { name: 'Баны игрока' });
-    expect(within(bans).getByText('Источник')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Скрыть' })).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(await screen.findByRole('button', { name: 'Показать ещё' }));
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3));
+    expect(urls).toContain('/api/v1/external-bans?cursor=c2&limit=50');
   });
 
-  it('tells an empty registry apart from an empty filter result', async () => {
-    setSearchParams('q=никого');
-    vi.stubGlobal('fetch', stubFetch([], 0));
+  it('turns source and status into source_id and active', async () => {
+    const urls = stub(() => json({ items: [], next_cursor: null }));
+    mockSearchParams = new URLSearchParams('source=1&status=inactive');
     render(<ExternalBansBrowser />);
-
-    const empty = await screen.findByText('Ничего не нашлось');
-    expect(empty.closest('[data-variant]')).toHaveAttribute('data-variant', 'filtered');
+    await screen.findByText('Ничего не нашлось');
+    expect(urls.find((u) => u.startsWith('/api/v1/external-bans'))).toBe(
+      '/api/v1/external-bans?source_id=1&active=false&limit=50',
+    );
+    fireEvent.change(screen.getByLabelText('Состояние'), { target: { value: 'active' } });
+    expect(replaceMock).toHaveBeenCalledWith(expect.stringContaining('status=active'));
   });
 
-  it('resets the filters back to a bare URL', async () => {
-    setSearchParams('q=никого');
-    vi.stubGlobal('fetch', stubFetch([], 0));
-    render(<ExternalBansBrowser />);
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Сбросить фильтр' }));
-
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/external-bans'));
-  });
-
-  it('offers a retry when the registry request fails', async () => {
-    vi.stubGlobal('fetch', stubFetch([], 0, false));
-    render(<ExternalBansBrowser />);
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить реестр');
-    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
-  });
-
-  it('ignores a malformed /api/v1/ban-sources/options response instead of crashing', async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.startsWith('/api/v1/ban-sources/options')) {
-        return Promise.resolve(new Response(JSON.stringify({ not: 'an array' }), { status: 200 }));
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify({ rows: [ROW], total: 1, limit: 25, offset: 0 }), {
-          status: 200,
-        }),
-      );
+  it('shows an honest error with a retry', async () => {
+    let attempt = 0;
+    stub(() => {
+      attempt += 1;
+      return attempt === 1
+        ? json({ code: 'internal', message: 'boom', request_id: 'r1' }, 500)
+        : json({ items: [ban(1)], next_cursor: null });
     });
-    vi.stubGlobal('fetch', fetchMock);
     render(<ExternalBansBrowser />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+  });
 
-    expect(await screen.findByRole('link', { name: 'Читер' })).toBeInTheDocument();
+  it('explains a missing permission', async () => {
+    stub(() =>
+      json(
+        {
+          code: 'forbidden',
+          message: 'no',
+          details: { permission: 'bans:read' },
+          request_id: null,
+        },
+        403,
+      ),
+    );
+    render(<ExternalBansBrowser />);
+    expect(await screen.findByText('Нет доступа')).toBeInTheDocument();
+    expect(screen.getByText(/bans:read/)).toBeInTheDocument();
   });
 });

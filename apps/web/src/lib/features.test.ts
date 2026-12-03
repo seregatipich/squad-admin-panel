@@ -29,11 +29,12 @@ describe('isRouteHidden', () => {
   });
 
   it('hides the screens whose API calls the backend answers with 400', () => {
-    for (const path of ['/external-bans', '/upload/tok']) {
+    for (const path of ['/upload/tok']) {
       expect(isRouteHidden(path)).toBe(true);
     }
     expect(isRouteHidden('/matches')).toBe(false);
     expect(isRouteHidden('/leaderboards')).toBe(false);
+    expect(isRouteHidden('/external-bans')).toBe(false);
     expect(isRouteHidden('/matches/9?x=1')).toBe(false);
   });
 
