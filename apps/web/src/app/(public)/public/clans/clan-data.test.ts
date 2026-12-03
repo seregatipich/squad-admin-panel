@@ -39,10 +39,21 @@ describe('public clan fetchers forward the visitor IP', () => {
 });
 
 describe('getPublicClans', () => {
-  it('asks the first page without query keys', async () => {
+  it('asks a page of 50, with the cursor of a later page', async () => {
     const fn = stubFetch();
     await getPublicClans();
-    expect(String(fn.mock.calls[0]?.[0])).toMatch(/\/api\/v1\/public\/clans$/);
+    expect(String(fn.mock.calls[0]?.[0])).toMatch(/\/api\/v1\/public\/clans\?limit=50$/);
+    await getPublicClans('c2');
+    expect(String(fn.mock.calls[1]?.[0])).toMatch(/\/api\/v1\/public\/clans\?cursor=c2&limit=50$/);
+  });
+
+  it('returns null for a refused or oversized cursor', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{"code":"invalid_cursor"}', { status: 400 }))),
+    );
+    expect(await getPublicClans('bad')).toBeNull();
+    expect(await getPublicClans('x'.repeat(1025))).toBeNull();
   });
 });
 
