@@ -261,6 +261,13 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         permission: 'bans:rules_manage',
       },
       {
+        href: '/settings/upload-links',
+        labelKey: 'nav.uploadLinks',
+        hintKey: 'nav.hint.uploadLinks',
+        // POST /media/upload-tokens needs media:write (media/routes.rs:96-102).
+        permission: 'media:write',
+      },
+      {
         href: '/settings/alt-detection',
         labelKey: 'nav.altDetection',
         hintKey: 'nav.hint.altDetection',

@@ -92,6 +92,7 @@ const BY_HREF: Record<string, Entry> = {
   '/settings/alt-detection': [RadarIcon, 'emerald'],
   '/settings/whitelist': [ListCheckIcon, 'emerald'],
   '/settings/ban-sources': [LinkIcon, 'emerald'],
+  '/settings/upload-links': [LinkIcon, 'emerald'],
   '/settings/remote-lists': [BoxesIcon, 'emerald'],
   '/settings/seasons': [LayersIcon, 'emerald'],
   '/settings/alerts': [WarningIcon, 'emerald'],

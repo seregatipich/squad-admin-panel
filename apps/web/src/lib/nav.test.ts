@@ -63,6 +63,7 @@ describe('NAV_GROUPS', () => {
     ['/clans', 'clans:read'],
     ['/settings/alt-detection', 'alts:read'],
     ['/settings/remote-lists', 'servers:read'],
+    ['/settings/upload-links', 'media:write'],
   ])('gates %s on %s, which its API requires', (href, permission) => {
     const item = flattenNavItems(NAV_ALL).find((entry) => entry.href === href);
     expect(item?.permission).toBe(permission);
@@ -176,6 +177,7 @@ describe('NAV_GROUPS', () => {
     expect(moderation?.children?.map((c) => c.label)).toEqual([
       'Типы меток',
       'Флаги чата',
+      'Ссылки для загрузки',
       'Альт-детект',
       'Whitelist',
       'Источники банов',
