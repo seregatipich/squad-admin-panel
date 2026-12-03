@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/api';
 import { type ServerLive, type ServerPorts, toServerLive } from '@/lib/server-model';
 import type { ServerRow } from './types';
 
@@ -71,4 +72,14 @@ export async function loadServerRows(
     }),
   );
   return rows.flatMap((row) => (row ? [row] : []));
+}
+
+/** `GET /servers` plus the state of each running server, for pages that poll the fleet. */
+export async function fetchServerRows(signal: AbortSignal): Promise<{ items: ServerRow[] }> {
+  const body = await apiFetch<unknown>('/api/v1/servers?limit=200', { signal });
+  return {
+    items: await loadServerRows(body, (id) =>
+      apiFetch<unknown>(`/api/v1/servers/${id}/state`, { signal }),
+    ),
+  };
 }
