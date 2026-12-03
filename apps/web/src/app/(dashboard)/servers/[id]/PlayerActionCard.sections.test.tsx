@@ -171,24 +171,27 @@ describe('PlayerActionCard — действия', () => {
 });
 
 describe('PlayerActionCard — баны и разбан', () => {
-  const banRoute: [string, Route] = ['active_bans=true', () => json({ actions: [ACTIVE_BAN] })];
+  const banRoute: [string, Route] = [
+    'active=true',
+    () => json({ items: [ACTIVE_BAN], next_cursor: null }),
+  ];
 
-  it('бан без сервера и причины показывается плашкой с запасным текстом', async () => {
+  it('глобальный бан без причины показывается плашкой с запасным текстом', async () => {
     stubApi([
       [
-        'active_bans=true',
-        () => json({ actions: [{ ...ACTIVE_BAN, server: null, reason: null }] }),
+        'active=true',
+        () => json({ items: [{ ...ACTIVE_BAN, server_id: null, reason: '' }], next_cursor: null }),
       ],
     ]);
     await renderCard();
-    expect(await screen.findByText('Забанен')).toBeInTheDocument();
+    expect(await screen.findByText('Забанен на всех серверах навсегда')).toBeInTheDocument();
     expect(screen.getByText('Причина не указана.')).toBeInTheDocument();
   });
 
   it('проверку банов можно повторить после сбоя', async () => {
-    const fetchMock = stubApi([['active_bans=true', () => json({ error: 'boom' }, 500)]]);
+    const fetchMock = stubApi([['active=true', () => json({ error: 'boom' }, 500)]]);
     await renderCard();
-    const lookups = () => urlsOf(fetchMock).filter((url) => url.includes('active_bans=true'));
+    const lookups = () => urlsOf(fetchMock).filter((url) => url.includes('active=true'));
     const before = lookups().length;
 
     await act(async () => {
@@ -209,25 +212,9 @@ describe('PlayerActionCard — баны и разбан', () => {
     expect(
       within(dialog).getByText('Укажите причину разбана — она попадёт в журнал.'),
     ).toBeInTheDocument();
-    expect(urlsOf(fetchMock).some((url) => url.includes('/revert'))).toBe(false);
+    expect(urlsOf(fetchMock).some((url) => url.includes('/api/v1/bans/1'))).toBe(false);
 
     fireEvent.click(within(dialog).getByText('Отмена'));
     await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
-  });
-
-  it('предупреждение после разбана скрывается крестиком', async () => {
-    stubApi([banRoute, ['/revert', () => json({ unbanned_in_game: false, removed_lines: 1 })]]);
-    await renderCard();
-    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-    fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
-    const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
-    await act(async () => {
-      fireEvent.click(within(dialog).getByText('Разбанить'));
-    });
-
-    const notice = 'Бан снят в панели, игра применит это при старте матча';
-    await screen.findByText(notice);
-    fireEvent.click(screen.getByRole('button', { name: 'Скрыть предупреждение' }));
-    expect(screen.queryByText(notice)).not.toBeInTheDocument();
   });
 });

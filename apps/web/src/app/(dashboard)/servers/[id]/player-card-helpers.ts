@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from '@/lib/api';
+import { type BanView, revokeBanPath } from '@/lib/data/bans';
 import { describeLoadError } from '@/lib/load-error';
 
 const DAY_MS = 86_400_000;
@@ -136,45 +137,38 @@ export const PRESENCE_RANGES = [
 ] as const;
 export type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
 
-export interface ModerationActionRow {
-  id: string;
-  action_type: string;
-  reason: string | null;
-  server: { id: string; name: string } | null;
-  /** Бан ещё действует (не отменён и не истёк); `null` у не-банов, нет ключа у старого API. */
-  in_force?: boolean | null;
-}
-
+/** Действующий бан, который карточка показывает и снимает. */
 export interface ActiveBan {
-  id: string;
-  action_type: string;
-  reason: string | null;
-  server_name: string | null;
+  id: number;
+  reason: string;
+  /** `null` — бан на всех серверах. */
+  server_id: string | null;
+  expires_at: string | null;
 }
 
 /**
- * Выбирает бан для разбана из ответа `?active_bans=true`: бан сервера, с
- * ростера которого открыта карточка, иначе самый свежий из остальных.
+ * Выбирает бан для разбана из `GET /bans?player_id=&active=true`: бан сервера, с ростера
+ * которого открыта карточка, затем глобальный, иначе первый из остальных.
  *
- * @param actions Баны игрока из `?active_bans=true`, новые первыми; истёкшие (`in_force: false`)
- *   пропускаются.
+ * @param bans Действующие баны игрока; `undefined`, пока не загружены.
  * @param serverId Сервер открытой страницы.
  * @returns Бан или `null`, когда действующих банов нет.
  */
 export function pickActiveBan(
-  actions: readonly ModerationActionRow[] | undefined,
+  bans: readonly BanView[] | undefined,
   serverId: string,
 ): ActiveBan | null {
-  // Истёкший временный бан остаётся без `reverted_at`; новый API помечает его `in_force: false`.
-  const bans = (actions ?? []).filter((action) => action.in_force !== false);
-  const ban = bans.find((action) => action.server?.id === serverId) ?? bans[0];
+  const list = bans ?? [];
+  const ban =
+    list.find((b) => b.server_id === serverId) ?? list.find((b) => b.server_id === null) ?? list[0];
   if (!ban) return null;
-  return {
-    id: ban.id,
-    action_type: ban.action_type,
-    reason: ban.reason,
-    server_name: ban.server?.name ?? null,
-  };
+  return { id: ban.id, reason: ban.reason, server_id: ban.server_id, expires_at: ban.expires_at };
+}
+
+/** Где действует бан — относительно сервера открытой страницы. */
+export function banScopeText(ban: Pick<ActiveBan, 'server_id'>, serverId: string): string {
+  if (ban.server_id === null) return 'на всех серверах';
+  return ban.server_id === serverId ? 'на этом сервере' : 'на другом сервере';
 }
 
 /** Код ответа API (`{ error }`) либо `null`, когда ошибка не от API. */
@@ -186,24 +180,20 @@ function apiErrorCode(error: unknown): string | null {
 
 const UNBAN_ERROR_TEXT: Record<string, string> = {
   forbidden: 'Недостаточно прав для разбана.',
-  moderation_action_not_found: 'Запись о бане не найдена.',
-  not_a_ban_action: 'Эта запись не является баном.',
+  not_found: 'Бан не найден — список обновлён.',
+  ban_revoked: 'Бан уже снят — список обновлён.',
+  // Коды старого `POST /moderation-actions/:id/revert`, которые ещё читает
+  // `settings/EffectiveBansSection` (Dev A); уйдут вместе с ним с `/servers/{id}/bans/*`.
   already_reverted: 'Бан уже снят.',
-  server_missing: 'Сервер этого бана удалён — снять бан через панель нельзя.',
-  player_not_found: 'Игрок не найден.',
-  bans_cfg_conflict: 'Файл банов изменяется параллельно. Повторите разбан.',
-  bans_cfg_unavailable: 'Не удалось прочитать файл банов на сервере. Повторите позже.',
-  ban_line_not_found:
-    'В файле банов сервера нет строки этого игрока: бан мог быть снят вручную, лежать в удалённом списке или в другом инструменте. Проверьте Bans.cfg и списки банов; запись в журнале панели не изменена. Если бан действительно снят или хранится вне Bans.cfg, подтвердите это ниже.',
   external_server_unban_unsupported:
-    'Это внешний сервер: панель не имеет доступа к его файлу банов и не может снять бан. Удалите строку игрока из Bans.cfg на самом сервере, затем подтвердите это ниже.',
+    'Это внешний сервер: панель не имеет доступа к его файлу банов и не может снять бан. Удалите строку игрока из Bans.cfg на самом сервере.',
 };
 
 /**
  * Русский текст ошибки разбана: сырое `API /path 403: {...}` оператору не
  * показываем.
  *
- * @param error Значение из `catch` вокруг `POST /api/v1/moderation-actions/:id/revert`.
+ * @param error Значение из `catch` вокруг `DELETE /api/v1/bans/:id`.
  */
 export function describeUnbanError(error: unknown): string {
   const code = apiErrorCode(error);
@@ -211,85 +201,14 @@ export function describeUnbanError(error: unknown): string {
 }
 
 /**
- * Отказ, который оператор может снять явным подтверждением: у панели нет
- * строки бана, которую она могла бы удалить (`ban_line_not_found` на сервере
- * панели, `external_server_unban_unsupported` на внешнем). После подтверждения
- * запрос уходит с `acknowledge_ledger_only: true`, и бан отмечается снятым
- * только в журнале.
+ * Снимает бан через `DELETE /api/v1/bans/:id` (`RevokeBan { reason }`); запись бана остаётся.
  *
- * @param error Значение из `catch` вокруг `POST /api/v1/moderation-actions/:id/revert`.
- */
-export function isLedgerOnlyUnbanRefusal(error: unknown): boolean {
-  const code = apiErrorCode(error);
-  return code === 'ban_line_not_found' || code === 'external_server_unban_unsupported';
-}
-
-/** Подпись флажка подтверждения; нажимая «Разбанить» с ним, оператор отвечает за запись в аудите. */
-export const UNBAN_ACKNOWLEDGE_LABEL =
-  'Подтверждаю: строка бана уже удалена вручную или бан хранится вне Bans.cfg. Отметить бан снятым только в журнале панели, без правки файла (действие попадёт в аудит).';
-
-/** Подсказка, пока подтверждение не отмечено, а оператор жмёт «Разбанить». */
-export const UNBAN_ACKNOWLEDGE_REQUIRED_TEXT =
-  'Отметьте подтверждение: без него панель не может снять этот бан.';
-
-/** Заголовок и пояснение плашки «бан снят в панели, игра применит это при старте матча». */
-export const UNBAN_NOT_IN_GAME_NOTICE = {
-  title: 'Бан снят в панели, игра применит это при старте матча',
-  description:
-    'Строка удалена из Bans.cfg, но игра читает файл только при запуске сервера и при старте каждого матча (проверено на Training): перезагрузка конфига бан не снимает. Бан действует до старта следующего матча; перезапускать сервер не нужно (проверено на Training).',
-};
-
-/** Плашка «бан снят, но игра применит это позже» после разбана. */
-export interface UnbanNotice {
-  title: string;
-  description: string;
-}
-
-/**
- * Плашка для бана, который держался только в списке, публикуемом панелью (`Bans.cfg` не правился):
- * запись уже убрана из списка, игра загрузит список при старте следующего матча.
- */
-export const UNBAN_REMOTE_LIST_NOTICE: UnbanNotice = {
-  title: 'Бан убран из списка панели; игра применит это при старте матча',
-  description:
-    'Этот бан держался только в списке, который сервер скачивает с панели, поэтому Bans.cfg не правился. Запись уже убрана из списка; игра загрузит список при старте следующего матча и тогда снимет бан. Перезапускать сервер не нужно.',
-};
-
-/** Ответ `POST /api/v1/moderation-actions/:id/revert` в той части, что читает интерфейс. */
-interface UnbanResponse {
-  /**
-   * `true`/`false` — строка удалена из файла (игра применит это не раньше следующего старта
-   * матча, перезагрузка конфига бан не снимает); `null` — файл не правился (отмечен только журнал).
-   */
-  unbanned_in_game?: boolean | null;
-  /** `remote_list`: бан держался только в списке панели, файл не правился. */
-  ledger_only_reason?: string | null;
-}
-
-/**
- * Снимает бан через `POST /api/v1/moderation-actions/:id/revert`.
- *
- * @param actionId Запись бана в журнале.
- * @param reason Причина разбана (обязательна для API).
- * @param acknowledgeLedgerOnly Оператор подтвердил, что строки в файле нет: бан отмечается
- *   снятым только в журнале.
- * @returns плашку, если игра применит снятие не сразу и разбан нельзя показывать как обычный
- *   успех: {@link UNBAN_NOT_IN_GAME_NOTICE}, когда строка удалена из файла (`unbanned_in_game`
- *   не `null`), и {@link UNBAN_REMOTE_LIST_NOTICE}, когда бан держался только в списке панели
- *   (`ledger_only_reason: 'remote_list'`); `null`, когда отмечен только журнал.
+ * @param banId Бан из `GET /bans`.
+ * @param reason Причина разбана (обязательна для API, 1–500 символов).
  * @throws {ApiError} API отказал; текст — {@link describeUnbanError}.
  */
-export async function sendUnban(
-  actionId: string,
-  reason: string,
-  acknowledgeLedgerOnly: boolean,
-): Promise<UnbanNotice | null> {
-  const response = await apiFetch<UnbanResponse>(`/api/v1/moderation-actions/${actionId}/revert`, {
-    method: 'POST',
-    json: acknowledgeLedgerOnly ? { reason, acknowledge_ledger_only: true } : { reason },
-  });
-  if (response?.ledger_only_reason === 'remote_list') return UNBAN_REMOTE_LIST_NOTICE;
-  return typeof response?.unbanned_in_game === 'boolean' ? UNBAN_NOT_IN_GAME_NOTICE : null;
+export async function sendUnban(banId: number, reason: string): Promise<void> {
+  await apiFetch(revokeBanPath(banId), { method: 'DELETE', json: { reason } });
 }
 
 const MARK_ERROR_TEXT: Record<string, string> = {

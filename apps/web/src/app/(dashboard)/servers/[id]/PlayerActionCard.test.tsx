@@ -26,13 +26,13 @@ const PLAYER: RosterPlayer = {
 const ABILITIES = { warn: true, kick: true, ban: true };
 
 const ACTIVE_BAN = {
-  id: 'ban-1',
-  action_type: 'ban',
+  id: 1,
+  player_id: 42,
+  server_id: SERVER_ID,
   reason: 'читы',
+  expires_at: null,
   created_at: '2026-07-01T10:00:00.000Z',
-  reverted_at: null,
-  server: { id: SERVER_ID, name: 'Тестовый сервер' },
-  author: { kind: 'system', label: 'test' },
+  revoked_at: null,
 };
 
 type Route = (url: string, init?: RequestInit) => Response | undefined;
@@ -49,7 +49,7 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
     if (url.includes('/presence/daily')) {
       return Promise.resolve(json({ series: [], live: { online: true, since: '2026-07-01' } }));
     }
-    if (url.includes('active_bans=true')) return Promise.resolve(json({ actions: [] }));
+    if (url.includes('active=true')) return Promise.resolve(json({ items: [], next_cursor: null }));
     if (url.includes('/moderation-actions')) return Promise.resolve(json({ actions: [] }));
     if (url.includes('/marks')) return Promise.resolve(json({ items: [] }));
     if (url.includes('/mark-types')) return Promise.resolve(json([]));
@@ -303,14 +303,14 @@ describe('PlayerActionCard — боевые вкладки и combat_view (#157)
 
 describe('PlayerActionCard — разбан', () => {
   function banRoute(): [string, Route] {
-    return ['active_bans=true', () => json({ actions: [ACTIVE_BAN] })];
+    return ['active=true', () => json({ items: [ACTIVE_BAN], next_cursor: null })];
   }
 
-  it('ищет действующий бан отдельным запросом, а не среди 50 последних действий', async () => {
+  it('ищет действующий бан через GET /bans?player_id=&active=true', async () => {
     const fetchMock = stubCardApi([banRoute()]);
     await renderCard();
     expect(urlsOf(fetchMock)).toContain(
-      `/api/v1/players/${PLAYER_ID}/moderation-actions?active_bans=true&limit=50`,
+      `/api/v1/bans?player_id=${encodeURIComponent(PLAYER_ID)}&active=true&limit=20`,
     );
     expect(await screen.findByRole('button', { name: 'Разбанить' })).toBeInTheDocument();
   });
@@ -318,24 +318,24 @@ describe('PlayerActionCard — разбан', () => {
   it('кнопка «Разбанить» требует mod:unban', async () => {
     stubCardApi([banRoute()]);
     await renderCard(['player:view']);
-    await screen.findByText(/Забанен на «Тестовый сервер»/);
+    await screen.findByText(/Забанен на этом сервере/);
     expect(screen.queryByRole('button', { name: 'Разбанить' })).not.toBeInTheDocument();
   });
 
   it('после разбана перечитывает бан и историю, а второй действующий бан остаётся', async () => {
     let unbanned = false;
-    const secondBan = { ...ACTIVE_BAN, id: 'ban-2', reason: 'второй', server: null };
+    const secondBan = { ...ACTIVE_BAN, id: 2, reason: 'второй', server_id: null };
     const fetchMock = stubCardApi([
       [
-        '/revert',
+        '/api/v1/bans/1',
         () => {
           unbanned = true;
-          return json({ ok: true });
+          return json({ ...ACTIVE_BAN, revoked_at: '2026-07-02T10:00:00.000Z' });
         },
       ],
       [
-        'active_bans=true',
-        () => json({ actions: unbanned ? [secondBan] : [ACTIVE_BAN, secondBan] }),
+        'active=true',
+        () => json({ items: unbanned ? [secondBan] : [ACTIVE_BAN, secondBan], next_cursor: null }),
       ],
     ]);
     await renderCard();
@@ -348,10 +348,10 @@ describe('PlayerActionCard — разбан', () => {
     });
 
     await waitFor(() => expect(unbanned).toBe(true));
-    const banLookups = urlsOf(fetchMock).filter((url) => url.includes('active_bans=true'));
+    const banLookups = urlsOf(fetchMock).filter((url) => url.includes('active=true'));
     expect(banLookups.length).toBeGreaterThanOrEqual(2);
-    const historyLookups = urlsOf(fetchMock).filter(
-      (url) => url.includes('/moderation-actions?limit=50') && !url.includes('active_bans'),
+    const historyLookups = urlsOf(fetchMock).filter((url) =>
+      url.includes('/moderation-actions?limit=50'),
     );
     expect(historyLookups.length).toBeGreaterThanOrEqual(2);
     expect(await screen.findByText('второй')).toBeInTheDocument();
@@ -361,7 +361,10 @@ describe('PlayerActionCard — разбан', () => {
   it('отказ API показывает русский текст, а не сырой ответ', async () => {
     stubCardApi([
       banRoute(),
-      ['/revert', () => json({ error: 'forbidden', required: ['ban'] }, 403)],
+      [
+        '/api/v1/bans/1',
+        () => json({ code: 'forbidden', message: 'x', details: null, request_id: 'r' }, 403),
+      ],
     ]);
     await renderCard();
 
@@ -376,95 +379,8 @@ describe('PlayerActionCard — разбан', () => {
     expect(screen.queryByText(/API \/api/)).not.toBeInTheDocument();
   });
 
-  describe('разбан без строки в Bans.cfg', () => {
-    function revertBodies(fetchMock: ReturnType<typeof stubCardApi>): unknown[] {
-      return fetchMock.mock.calls
-        .filter(([input]) => String(input).includes('/revert'))
-        .map(([, init]) => JSON.parse(String(init?.body)));
-    }
-
-    async function submitUnban() {
-      fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'вручную' } });
-      const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
-      await act(async () => {
-        fireEvent.click(within(dialog).getByText('Разбанить'));
-      });
-      return dialog;
-    }
-
-    it('после отказа просит явное подтверждение и шлёт acknowledge_ledger_only только с ним', async () => {
-      let refusals = 0;
-      const fetchMock = stubCardApi([
-        banRoute(),
-        [
-          '/revert',
-          () => {
-            if (refusals++ === 0) return json({ error: 'ban_line_not_found' }, 409);
-            return json({ unbanned_in_game: null, ledger_only_reason: 'acknowledged' });
-          },
-        ],
-      ]);
-      await renderCard();
-      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-
-      // Первая попытка идёт без подтверждения и без флажка в диалоге.
-      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-      const dialog = await submitUnban();
-      expect(revertBodies(fetchMock)).toEqual([{ reason: 'вручную' }]);
-      expect(await within(dialog).findByText(/нет строки этого игрока/)).toBeInTheDocument();
-      const acknowledge = within(dialog).getByRole('checkbox');
-
-      // Без флажка второй запрос не уходит.
-      await act(async () => {
-        fireEvent.click(within(dialog).getByText('Разбанить'));
-      });
-      expect(revertBodies(fetchMock)).toHaveLength(1);
-      expect(within(dialog).getByText(/Отметьте подтверждение/)).toBeInTheDocument();
-
-      fireEvent.click(acknowledge);
-      await act(async () => {
-        fireEvent.click(within(dialog).getByText('Разбанить'));
-      });
-      expect(revertBodies(fetchMock)).toEqual([
-        { reason: 'вручную' },
-        { reason: 'вручную', acknowledge_ledger_only: true },
-      ]);
-      await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
-    });
-
-    it('предлагает то же подтверждение для внешнего сервера', async () => {
-      stubCardApi([
-        banRoute(),
-        ['/revert', () => json({ error: 'external_server_unban_unsupported' }, 409)],
-      ]);
-      await renderCard();
-      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-
-      const dialog = await submitUnban();
-
-      expect(await within(dialog).findByText(/внешний сервер/)).toBeInTheDocument();
-      expect(within(dialog).getByRole('checkbox')).not.toBeChecked();
-    });
-
-    it('другая ошибка флажка не показывает', async () => {
-      stubCardApi([banRoute(), ['/revert', () => json({ error: 'bans_cfg_conflict' }, 409)]]);
-      await renderCard();
-      fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-
-      const dialog = await submitUnban();
-
-      expect(
-        await within(dialog).findByText(/Файл банов изменяется параллельно/),
-      ).toBeInTheDocument();
-      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
-    });
-  });
-
-  it('разбан, который игра могла не применить, не выглядит как обычный успех', async () => {
-    stubCardApi([
-      banRoute(),
-      ['/revert', () => json({ unbanned_in_game: false, removed_lines: 1 })],
-    ]);
+  it('шлёт DELETE /bans/{id} только с причиной', async () => {
+    const fetchMock = stubCardApi([banRoute(), ['/api/v1/bans/1', () => json(ACTIVE_BAN)]]);
     await renderCard();
     fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
     fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
@@ -472,33 +388,14 @@ describe('PlayerActionCard — разбан', () => {
     await act(async () => {
       fireEvent.click(within(dialog).getByText('Разбанить'));
     });
-
-    expect(
-      await screen.findByText('Бан снят в панели, игра применит это при старте матча'),
-    ).toBeInTheDocument();
-  });
-
-  it('разбан с командой перезагрузки всё равно предупреждает: игра читает файл при старте матча', async () => {
-    stubCardApi([
-      banRoute(),
-      ['/revert', () => json({ unbanned_in_game: true, removed_lines: 1 })],
-    ]);
-    await renderCard();
-    fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
-    fireEvent.change(screen.getByLabelText('Причина разбана'), { target: { value: 'ошибка' } });
-    const dialog = screen.getByLabelText('Причина разбана').closest('dialog') as HTMLElement;
-    await act(async () => {
-      fireEvent.click(within(dialog).getByText('Разбанить'));
-    });
-
-    await waitFor(() => expect((dialog as HTMLDialogElement).open).toBe(false));
-    expect(
-      await screen.findByText('Бан снят в панели, игра применит это при старте матча'),
-    ).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find(([input]) => String(input).includes('/api/v1/bans/1'));
+    expect(call?.[1]?.method).toBe('DELETE');
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ reason: 'ошибка' });
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
   it('сбой проверки банов не выглядит как «игрок не забанен»', async () => {
-    stubCardApi([['active_bans=true', () => json({ error: 'boom' }, 500)]]);
+    stubCardApi([['active=true', () => json({ error: 'boom' }, 500)]]);
     await renderCard();
     expect(await screen.findByText('Не удалось проверить действующие баны')).toBeInTheDocument();
   });
@@ -527,7 +424,10 @@ describe('PlayerActionCard — состояние принадлежит игр�
     );
   }
 
-  const banRoute: [string, Route] = ['active_bans=true', () => json({ actions: [ACTIVE_BAN] })];
+  const banRoute: [string, Route] = [
+    'active=true',
+    () => json({ items: [ACTIVE_BAN], next_cursor: null }),
+  ];
 
   it('regression: the unban reason and dialog do not leak to the next player', async () => {
     stubCardApi([banRoute]);

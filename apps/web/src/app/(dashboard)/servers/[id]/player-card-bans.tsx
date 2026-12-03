@@ -1,20 +1,23 @@
 'use client';
-import { AlertDialog, Button, Checkbox, InlineBanner, Textarea } from '@/components/ui';
-import { type ActiveBan, UNBAN_ACKNOWLEDGE_LABEL, type UnbanNotice } from './player-card-helpers';
+import { AlertDialog, Button, InlineBanner, Textarea } from '@/components/ui';
+import { type ActiveBan, banScopeText } from './player-card-helpers';
 import type { UnbanFlow } from './use-unban-flow';
+
+/** «22.12.2026» — дата окончания бана. */
+function fmtBanExpiry(iso: string): string {
+  return new Date(iso).toLocaleDateString('ru-RU');
+}
 
 export function BanNotices({
   checkFailed,
   onRetry,
-  notice,
-  onDismissNotice,
   activeBan,
+  serverId,
 }: {
   checkFailed: boolean;
   onRetry: () => void;
-  notice: UnbanNotice | null;
-  onDismissNotice: () => void;
   activeBan: ActiveBan | null;
+  serverId: string;
 }) {
   return (
     <>
@@ -32,20 +35,13 @@ export function BanNotices({
           }
         />
       ) : null}
-      {notice ? (
-        <InlineBanner
-          tone="warn"
-          title={notice.title}
-          description={notice.description}
-          onDismiss={onDismissNotice}
-          dismissLabel="Скрыть предупреждение"
-        />
-      ) : null}
       {activeBan ? (
         <InlineBanner
           tone="crit"
-          title={`Забанен${activeBan.server_name ? ` на «${activeBan.server_name}»` : ''}`}
-          description={activeBan.reason ?? 'Причина не указана.'}
+          title={`Забанен ${banScopeText(activeBan, serverId)}${
+            activeBan.expires_at ? ` до ${fmtBanExpiry(activeBan.expires_at)}` : ' навсегда'
+          }`}
+          description={activeBan.reason || 'Причина не указана.'}
         />
       ) : null}
     </>
@@ -59,10 +55,12 @@ export function BanNotices({
 export function UnbanDialog({
   playerName,
   activeBan,
+  serverId,
   unban,
 }: {
   playerName: string;
   activeBan: ActiveBan | null;
+  serverId: string;
   unban: UnbanFlow;
 }) {
   return (
@@ -78,7 +76,7 @@ export function UnbanDialog({
         <div className="space-y-3">
           <p>
             {playerName} — бан
-            {activeBan?.server_name ? ` на «${activeBan.server_name}»` : ''}
+            {activeBan ? ` ${banScopeText(activeBan, serverId)}` : ''}
             {activeBan?.reason ? ` (${activeBan.reason})` : ''} будет отменён.
           </p>
           <Textarea
@@ -91,13 +89,6 @@ export function UnbanDialog({
             invalid={unban.error !== null}
           />
           {unban.error ? <p className="text-xs text-crit">{unban.error}</p> : null}
-          {unban.acknowledgeNeeded ? (
-            <Checkbox
-              label={UNBAN_ACKNOWLEDGE_LABEL}
-              checked={unban.acknowledged}
-              onChange={(e) => unban.setAcknowledged(e.target.checked)}
-            />
-          ) : null}
         </div>
       }
     />

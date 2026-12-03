@@ -1,3 +1,4 @@
+import { playerActiveBansPath } from '@/lib/data/bans';
 import { cachedApiGet } from '@/lib/read-cache';
 
 /*
@@ -13,8 +14,7 @@ export const presenceDailyPath = (playerId: string, range: string) =>
 export const playerChatPath = (playerId: string) =>
   `/api/v1/players/${encodeURIComponent(playerId)}/chat?limit=50`;
 /** Один путь для карточки и префетча — иначе прогретый ответ не попадёт в кэш. */
-export const activeBansPath = (playerId: string) =>
-  `/api/v1/players/${playerId}/moderation-actions?active_bans=true&limit=50`;
+export const activeBansPath = (playerId: string) => playerActiveBansPath(playerId);
 
 const PREFETCH_DEBOUNCE_MS = 150;
 const PREFETCH_RETRY_AFTER_MS = 60_000;

@@ -155,14 +155,20 @@ describe('activity rows', () => {
     ).toBe('причина: Ертт');
   });
 
-  it('builds the ban line from the first ban in force', () => {
-    const lifted = action({ id: 'old', in_force: false });
-    const binding = action({ id: 'now', reason: 'читы', context: { expires_at: null } });
-    expect(activeBanLine([lifted, binding], NOW)).toEqual({
-      text: 'Забанен навсегда · читы',
-      actionId: 'now',
-    });
-    expect(activeBanLine([lifted], NOW)).toBeNull();
+  it('builds the ban line from the first active ban of the dossier', () => {
+    const ban = {
+      id: 9,
+      server_id: null,
+      reason: 'читы',
+      expires_at: null,
+      created_at: local(2026, 10, 1, 12),
+    };
+    expect(activeBanLine([ban], NOW)).toEqual({ text: 'Забанен навсегда · читы', banId: 9 });
+    expect(
+      activeBanLine([{ ...ban, reason: '', expires_at: local(2026, 10, 22, 12) }], NOW)?.text,
+    ).toBe('Забанен до 22.10');
+    expect(activeBanLine([], NOW)).toBeNull();
+    expect(activeBanLine(null, NOW)).toBeNull();
   });
 });
 

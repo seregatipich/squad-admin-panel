@@ -1,4 +1,5 @@
 import { resolveBanExpiry } from '@squad/shared-config/ban-length';
+import type { ActiveBan } from '@/lib/data/dto';
 import { moderationActionLabel } from '@/lib/moderation-actions';
 
 /**
@@ -164,22 +165,19 @@ export function activityDetails(action: ActivityAction, now: Date = new Date()):
 
 /**
  * The red line under the name while a ban binds: `Забанен до ДД.ММ · причина`
- * (`навсегда` for a permanent one); `null` when no ban in the list is in force.
+ * (`навсегда` for a permanent one) from the dossier's active bans, newest first;
+ * `null` when none binds or the caller may not read bans (`null` list).
  */
 export function activeBanLine(
-  actions: ActivityAction[],
+  bans: readonly ActiveBan[] | null,
   now: Date = new Date(),
-): {
-  text: string;
-  actionId: string;
-} | null {
-  const active = actions.find((action) => BAN_TYPES.has(action.action_type) && action.in_force);
+): { text: string; banId: number } | null {
+  const active = bans?.[0];
   if (!active) return null;
-  const expiry = resolveBanExpiry(active.context ?? {}, new Date(active.created_at));
-  const until = expiry ? `до ${fmtShortDate(expiry.toISOString(), now)}` : 'навсегда';
+  const until = active.expires_at ? `до ${fmtShortDate(active.expires_at, now)}` : 'навсегда';
   return {
     text: `Забанен ${until}${active.reason ? ` · ${active.reason}` : ''}`,
-    actionId: active.id,
+    banId: active.id,
   };
 }
 

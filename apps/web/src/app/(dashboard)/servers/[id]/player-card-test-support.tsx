@@ -50,13 +50,13 @@ export const DOSSIER = {
 };
 
 export const ACTIVE_BAN = {
-  id: 'ban-1',
-  action_type: 'ban',
+  id: 1,
+  player_id: 42,
+  server_id: SERVER_ID,
   reason: 'читы',
+  expires_at: null,
   created_at: '2026-07-01T10:00:00.000Z',
-  reverted_at: null,
-  server: { id: SERVER_ID, name: 'Тестовый сервер' },
-  author: { kind: 'system', label: 'test' },
+  revoked_at: null,
 };
 
 export type Route = (url: string, init?: RequestInit) => Response | undefined;
@@ -64,7 +64,7 @@ export type Route = (url: string, init?: RequestInit) => Response | undefined;
 const DEFAULT_BODIES: Array<[string, unknown]> = [
   ['/dossier', DOSSIER],
   ['/presence/daily', { series: [] }],
-  ['active_bans=true', { actions: [] }],
+  ['active=true', { items: [], next_cursor: null }],
   ['/moderation-actions', { actions: [] }],
   ['/marks', { items: [] }],
   ['/mark-types', []],
