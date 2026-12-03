@@ -98,7 +98,7 @@ describe('NAV_GROUPS', () => {
       NAV_GROUPS.map((group) => [group.label ?? null, group.items.map((item) => item.href)]),
     ).toEqual([
       [null, ['/dashboard']],
-      ['Серверы', ['/servers', '/servers/archive']],
+      ['Серверы', ['/servers']],
       [
         'Модерация',
         [
@@ -147,7 +147,6 @@ describe('NAV_GROUPS', () => {
   it('keeps the pages that left the sidebar findable in NAV_EXTRA', () => {
     const extra = flattenNavItems(NAV_EXTRA).map((item) => item.href);
     expect(extra).toContain('/servers/new');
-    expect(extra).toContain('/settings/integrations/discord');
   });
 
   it('finds «Роли игроков» by «персонал», «администрация» and «VIP», with no «Персонал» entry', () => {
@@ -188,10 +187,7 @@ describe('NAV_GROUPS', () => {
     const integrations = flattenNavItems(NAV_ALL).filter((item) =>
       item.href?.startsWith('/settings/integrations/'),
     );
-    expect(integrations.map((item) => item.href)).toEqual([
-      '/settings/integrations/discord',
-      '/settings/integrations/geoip',
-    ]);
+    expect(integrations.map((item) => item.href)).toEqual(['/settings/integrations/geoip']);
     for (const item of integrations) expect(item.permission).toBe('integration:manage');
   });
 
@@ -291,7 +287,7 @@ describe('isNavHrefActive', () => {
 describe('activeNavGroupLabel', () => {
   it('resolves a nested page to the top-bar entry that owns it', () => {
     expect(activeNavGroupLabel('/servers/01a0/monitoring')).toBe('Серверы');
-    expect(activeNavGroupLabel('/settings/integrations/discord')).toBe('Настройки');
+    expect(activeNavGroupLabel('/settings/integrations/geoip')).toBe('Настройки');
     expect(activeNavGroupLabel('/moderation/teamkills')).toBe('Модерация');
     expect(activeNavGroupLabel('/clans/7/roster')).toBe('Сообщество');
   });
