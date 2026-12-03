@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
-import { GameAssetIcon } from '@/components/GameAssetIcon';
 import { useApiResource } from '@/lib/use-polled-resource';
 import { kindLabel } from '../../events/helpers';
 import s from './profile.module.css';
@@ -17,7 +16,7 @@ import {
 import { ChevronIcon } from './profile-icons';
 
 /** Activity filter values; `admin` is offered only for members of the administration. */
-export type ActivityFilter = 'punish' | 'all' | 'joins' | 'squads' | 'tk' | 'admin';
+export type ActivityFilter = 'punish' | 'all' | 'joins' | 'squads' | 'admin';
 
 const ADMIN_KINDS = {
   all: ['moderation.ban', 'moderation.unban', 'moderation.kick', 'moderation.warn'],
@@ -36,15 +35,6 @@ interface EventRow {
   kind: string;
   server_name: string | null;
   server_slug: string | null;
-}
-
-interface TeamkillRow {
-  id: number;
-  occurred_at: string;
-  weapon: string | null;
-  role: 'attacker' | 'victim';
-  attacker: { current_name: string | null } | null;
-  victim: { current_name: string | null } | null;
 }
 
 const TONE_CLASS: Record<TagTone, string> = {
@@ -95,7 +85,7 @@ function Row({
 
 /**
  * «Активность»: by default only moderator decisions on the player (the moderation journal);
- * the header select switches to the event journal (all, joins, squads), teamkills, and — for a
+ * the header select switches to the event journal (all, joins, squads) and — for a
  * member of the administration — the moderation actions they issued, with a type sub-filter.
  * «Весь лог →» opens the event journal filtered by the player's name.
  */
@@ -106,7 +96,6 @@ export function ActivityCard({
   actionsError,
   isStaff,
   canViewEvents,
-  canViewCombat,
 }: {
   playerId: string;
   playerName: string;
@@ -115,7 +104,6 @@ export function ActivityCard({
   actionsError: string | null;
   isStaff: boolean;
   canViewEvents: boolean;
-  canViewCombat: boolean;
 }) {
   const [filter, setFilter] = useState<ActivityFilter>('punish');
   const [adminFilter, setAdminFilter] = useState<AdminFilter>('all');
@@ -135,11 +123,6 @@ export function ActivityCard({
   const events = useApiResource<{ items: EventRow[] }>(
     eventKinds !== null && canViewEvents ? eventsPath(playerId, eventKinds) : null,
   );
-  const teamkills = useApiResource<{ recent: TeamkillRow[] }>(
-    filter === 'tk' && canViewCombat
-      ? `/api/v1/players/${playerId}/teamkills?limit=${EVENT_LIMIT}`
-      : null,
-  );
 
   function body() {
     if (filter === 'punish') {
@@ -158,41 +141,6 @@ export function ActivityCard({
               >
                 <b>{activityAuthor(action)}</b>
                 {details ? <span className={s.nil}> · {details}</span> : null}
-              </Row>
-            );
-          })}
-        </ul>
-      );
-    }
-    if (filter === 'tk') {
-      if (!canViewCombat) return <div className={s.empty}>Нет доступа к боевой статистике</div>;
-      if (teamkills.errorMessage) return <div className={s.errText}>{teamkills.errorMessage}</div>;
-      if (!teamkills.data) return <div className={s.empty}>Загрузка…</div>;
-      if (teamkills.data.recent.length === 0) return <div className={s.empty}>Тимкиллов нет</div>;
-      return (
-        <ul className={s.list} aria-label="События игрока">
-          {teamkills.data.recent.map((row) => {
-            const other = row.role === 'attacker' ? row.victim : row.attacker;
-            return (
-              <Row
-                key={row.id}
-                time={fmtShortDateTime(row.occurred_at)}
-                tag={{ label: 'TK', tone: 'tk' }}
-              >
-                <b>{other?.current_name ?? 'Неизвестный'}</b>
-                <span className={s.nil}>
-                  {' '}
-                  · {row.role === 'attacker' ? 'убит игроком' : 'убил игрока'}
-                  {row.weapon ? (
-                    <>
-                      {' · '}
-                      <span className="inline-flex items-center gap-1.5 align-middle">
-                        <GameAssetIcon kind="weapon" asset={row.weapon} />
-                        {row.weapon}
-                      </span>
-                    </>
-                  ) : null}
-                </span>
               </Row>
             );
           })}
@@ -240,7 +188,6 @@ export function ActivityCard({
               <option value="all">Все события</option>
               <option value="joins">Входы</option>
               <option value="squads">Сквады</option>
-              <option value="tk">TK</option>
               {isStaff ? <option value="admin">Админ</option> : null}
             </select>
             <ChevronIcon />
