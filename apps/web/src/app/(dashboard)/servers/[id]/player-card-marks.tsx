@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useId, useState } from 'react';
 import { MarkTypeIcon } from '@/components/MarkTypeIcon';
 import { markBorderClass } from '@/components/mark-style';
@@ -23,29 +22,12 @@ import {
   markTitles,
   playerMarksPrefix,
 } from '@/lib/marks';
-import { type ActionAuthor, actionAuthor, actionAuthorText } from '@/lib/moderation-actions';
+import { actionAuthor } from '@/lib/moderation-actions';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { usePlayerNames } from '@/lib/use-player-names';
 import { useCachedResource } from '@/lib/use-polled-resource';
+import { AuthorLink } from './author-link';
 import { describeMarkError, isStaleMarkError } from './player-card-helpers';
-
-/** Автор метки или снятия: ник со ссылкой на профиль, иначе «игрок #id» / «Сервис» / «Система». */
-function MarkAuthor({
-  author,
-  names,
-}: {
-  author: ActionAuthor;
-  names: ReadonlyMap<number, string | null>;
-}) {
-  const text = actionAuthorText(author, author.kind === 'player' ? names.get(author.id) : null);
-  return author.kind === 'player' ? (
-    <Link className="hover:underline" href={`/all-players/${author.id}`}>
-      {text}
-    </Link>
-  ) : (
-    <>{text}</>
-  );
-}
 
 /**
  * Одна активная метка: заголовок с типом всегда виден, а комментарий и автор
@@ -96,7 +78,7 @@ function MarkCard({
         <>
           {mark.comment ? <p className="mt-1 text-xs text-ink-2">{mark.comment}</p> : null}
           <p className="mt-1 text-2xs text-ink-4">
-            <MarkAuthor author={actionAuthor(mark)} names={names} /> ·{' '}
+            <AuthorLink author={actionAuthor(mark)} names={names} /> ·{' '}
             <DateTime value={mark.created_at} />
           </p>
         </>
@@ -324,7 +306,7 @@ export function MarksPanel({
                   <DateTime value={mark.created_at} />
                   {' → снята · '}
                   <DateTime value={mark.removed_at} /> ·{' '}
-                  <MarkAuthor
+                  <AuthorLink
                     author={actionAuthor({
                       created_by_player_id: mark.removed_by_player_id,
                       created_by_service_account_id: mark.removed_by_service_account_id,
