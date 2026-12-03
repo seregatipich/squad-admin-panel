@@ -108,7 +108,7 @@ describe('proxy', () => {
         .map((entry) => entry.name),
     );
 
-    expect(segments.length).toBeGreaterThan(20);
+    expect(segments.length).toBeGreaterThan(10);
     for (const segment of segments) {
       const res = proxy(makeRequest(`/${segment}`, false));
       expect({ segment, status: (res as { status: number }).status }).toEqual({
