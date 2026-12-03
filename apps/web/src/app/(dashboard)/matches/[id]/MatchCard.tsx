@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
 import { LoadFailureState } from '@/components/LoadFailureState';
@@ -164,6 +165,16 @@ export function MatchCard({ matchId, backHref }: { matchId: string; backHref: st
   );
 }
 
+/** Nickname (or `#id`) as a link to the player's profile. */
+function PlayerLink({ id, label }: { id: number | null; label: (id: number | null) => string }) {
+  if (id === null) return '—';
+  return (
+    <Link href={`/all-players/${id}`} className="text-ink underline-offset-2 hover:underline">
+      {label(id)}
+    </Link>
+  );
+}
+
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
@@ -247,7 +258,9 @@ function Roster({
                   const delta = ratingDelta(player.rating_before, player.rating_after);
                   return (
                     <TableRow key={player.player_id}>
-                      <Td>{label(player.player_id)}</Td>
+                      <Td>
+                        <PlayerLink id={player.player_id} label={label} />
+                      </Td>
                       <Td>{player.points ?? '—'}</Td>
                       <Td>{combat ? `${combat.kills}/${combat.deaths}` : '—'}</Td>
                       <Td>{combat?.wounds_dealt ?? '—'}</Td>
@@ -385,9 +398,15 @@ function CombatFeed({ matchId, startedAt }: { matchId: string; startedAt: string
                         </span>
                       ) : null}
                     </Td>
-                    <Td>{label(event.attacker_id)}</Td>
+                    <Td>
+                      <PlayerLink id={event.attacker_id} label={label} />
+                    </Td>
                     <Td className="text-ink-2">
-                      {event.victim_id !== null ? label(event.victim_id) : (event.target ?? '—')}
+                      {event.victim_id !== null ? (
+                        <PlayerLink id={event.victim_id} label={label} />
+                      ) : (
+                        (event.target ?? '—')
+                      )}
                     </Td>
                     <Td className="text-ink-2">{event.weapon ?? '—'}</Td>
                     <Td>{event.damage === null ? '—' : Math.round(event.damage)}</Td>

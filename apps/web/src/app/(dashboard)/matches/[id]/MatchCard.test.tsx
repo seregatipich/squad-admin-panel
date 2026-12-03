@@ -139,7 +139,9 @@ describe('MatchCard', () => {
 
     expect(urls).toContain(`/api/v1/matches/${MATCH}/combat?limit=50`);
     expect(urls.some((url) => url.includes('/links') || url.includes('/all-players'))).toBe(false);
-    expect(screen.queryByRole('link', { name: 'Игрок11' })).not.toBeInTheDocument();
+    expect(
+      within(team2.getByRole('row', { name: /Игрок11/ })).getByRole('link', { name: 'Игрок11' }),
+    ).toHaveAttribute('href', '/all-players/11');
   });
 
   it('pages the feed with the cursor and filters it by the real type key', async () => {
