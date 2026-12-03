@@ -1,163 +1,113 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const navigateDocument = vi.fn();
+vi.mock('@/lib/document-navigation', () => ({
+  navigateDocument: (url: string) => navigateDocument(url),
+}));
+
 import PublicWhitelistPage from './page';
 
-const TEST_TIMEOUT_MS = 15_000;
-
 const STEAM_ID = '76561198000000001';
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const envelope = (code: string) => ({ code, message: code, details: null, request_id: null });
+const ME = { player_id: '42', steam_id64: STEAM_ID, canonical_name: 'Ivan', permissions: [] };
 
-function mockFetch(opts: { enabled?: boolean; postStatus?: number; signedIn?: boolean } = {}) {
-  const enabled = opts.enabled ?? true;
-  const postStatus = opts.postStatus ?? 201;
-  const signedIn = opts.signedIn ?? true;
-  return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input.toString();
-    if (url.endsWith('/api/v1/public/whitelist/settings')) {
-      return Promise.resolve(new Response(JSON.stringify({ enabled }), { status: 200 }));
+function stub(opts: { me?: Response; post?: Response } = {}) {
+  const fetchMock = vi.fn(async (input: string, init: RequestInit = {}) => {
+    const url = String(input);
+    if (url === '/api/v1/me') return opts.me ?? json(ME);
+    if (url === '/api/v1/whitelist' && init.method === 'POST') {
+      return opts.post ?? json({ id: 1, state: 'pending' }, 201);
     }
-    if (url.endsWith('/api/v1/me')) {
-      return Promise.resolve(
-        signedIn
-          ? new Response(JSON.stringify({ steam_id64: STEAM_ID }), { status: 200 })
-          : new Response(JSON.stringify({ error: 'unauthenticated' }), { status: 401 }),
-      );
-    }
-    if (url.endsWith('/api/v1/public/whitelist/applications') && init?.method === 'POST') {
-      const bodyText =
-        postStatus === 201
-          ? JSON.stringify({ id: 'app-1', status: 'pending' })
-          : JSON.stringify({ error: 'boom' });
-      return Promise.resolve(new Response(bodyText, { status: postStatus }));
-    }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`));
+    return json(envelope('not_found'), 404);
   });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
 }
 
-async function fillAndSubmit(message: string) {
-  fireEvent.change(await screen.findByPlaceholderText(/расскажите о себе/i), {
-    target: { value: message },
-  });
-  fireEvent.click(screen.getByRole('button', { name: /отправить заявку/i }));
+async function send(message: string) {
+  fireEvent.change(await screen.findByLabelText(/Сообщение/), { target: { value: message } });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Отправить заявку' })));
 }
 
+beforeEach(() => {
+  navigateDocument.mockClear();
+  window.sessionStorage.clear();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
 describe('PublicWhitelistPage', () => {
-  it(
-    'shows the signed-in SteamID64 read-only next to the application form',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: true }));
-      render(<PublicWhitelistPage />);
-      const steam = await screen.findByDisplayValue(STEAM_ID);
-      expect(steam).toHaveAttribute('readonly');
-      expect(screen.getByRole('button', { name: /отправить заявку/i })).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('invites a visitor without a session to sign in with Steam and comes back here', async () => {
+    stub({ me: json(envelope('unauthenticated'), 401) });
+    await act(async () => render(<PublicWhitelistPage />));
+    await act(async () =>
+      fireEvent.click(await screen.findByRole('button', { name: 'Войти через Steam' })),
+    );
+    expect(navigateDocument).toHaveBeenCalledWith('/api/v1/auth/steam/login');
+    expect(window.sessionStorage.getItem('squad:return-to')).toBe('/public/whitelist');
+    expect(screen.queryByRole('button', { name: 'Отправить заявку' })).not.toBeInTheDocument();
+  });
 
-  it(
-    'asks for a Steam login instead of a typed SteamID64 when signed out (#375)',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: true, signedIn: false }));
-      render(<PublicWhitelistPage />);
-      const login = await screen.findByRole('link', { name: 'Войти через Steam' });
-      expect(login).toHaveAttribute('href', '/api/v1/auth/steam/login');
-      expect(screen.queryByRole('button', { name: /отправить заявку/i })).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('sends a global request with the typed message and confirms it', async () => {
+    const fetchMock = stub();
+    await act(async () => render(<PublicWhitelistPage />));
+    expect(await screen.findByText(STEAM_ID)).toBeInTheDocument();
+    await send('  Играю два года  ');
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ message: 'Играю два года' });
+    expect(await screen.findByText('Заявка отправлена.')).toBeInTheDocument();
+  });
 
-  it(
-    'renders the closed state when the portal is disabled',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: false }));
-      render(<PublicWhitelistPage />);
-      expect(await screen.findByText(/приём заявок сейчас закрыт/i)).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /отправить заявку/i })).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('sends an empty message as null', async () => {
+    const fetchMock = stub();
+    await act(async () => render(<PublicWhitelistPage />));
+    await send('');
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ message: null });
+  });
 
-  it(
-    'posts only the message and contact — the SteamID64 comes from the session',
-    async () => {
-      const fetchMock = mockFetch({ enabled: true, postStatus: 201 });
-      vi.stubGlobal('fetch', fetchMock);
-      render(<PublicWhitelistPage />);
-      await fillAndSubmit('веду сервер');
+  it('keeps the text and explains the hourly limit on 429', async () => {
+    stub({ post: json(envelope('rate_limited'), 429) });
+    await act(async () => render(<PublicWhitelistPage />));
+    await send('Привет');
+    expect(await screen.findByText('Слишком много попыток.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Сообщение/)).toHaveValue('Привет');
+  });
 
-      await waitFor(() => expect(screen.getByText(/заявка отправлена/i)).toBeInTheDocument());
-      const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST');
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ body: 'веду сервер' });
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('says a request is already waiting instead of showing the form', async () => {
+    stub({ post: json(envelope('request_pending'), 409) });
+    await act(async () => render(<PublicWhitelistPage />));
+    await send('Привет');
+    expect(await screen.findByText('Ваша заявка уже ждёт решения.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Отправить заявку' })).not.toBeInTheDocument();
+  });
 
-  it(
-    'shows the duplicate message on a 409',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: true, postStatus: 409 }));
-      render(<PublicWhitelistPage />);
-      await fillAndSubmit('дубликат');
-      await waitFor(() => expect(screen.getByText(/уже на рассмотрении/i)).toBeInTheDocument());
-      // Someone else may have filed for this SteamID64: point the owner at the
-      // Steam login, whose application is verified and is never blocked (#52).
-      expect(screen.getByText(/войдите через Steam/i)).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('turns back into the sign-in invite when the session expired', async () => {
+    stub({ post: json(envelope('unauthenticated'), 401) });
+    await act(async () => render(<PublicWhitelistPage />));
+    await send('Привет');
+    expect(await screen.findByText('Сессия истекла — войдите ещё раз.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Войти через Steam' })).toBeInTheDocument();
+  });
 
-  it(
-    'explains a 403 when the SteamID64 differs from the signed-in Steam account (#52)',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: true, postStatus: 403 }));
-      render(<PublicWhitelistPage />);
-      await fillAndSubmit('чужой id');
+  it('explains a non-Steam session', async () => {
+    stub({ post: json(envelope('steam_session_required'), 403) });
+    await act(async () => render(<PublicWhitelistPage />));
+    await send('Привет');
+    expect(await screen.findByText(/только игроки, вошедшие через Steam/)).toBeInTheDocument();
+  });
 
-      await waitFor(() =>
-        expect(screen.getByText(/не совпадает с аккаунтом Steam/i)).toBeInTheDocument(),
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'offers a Steam login that verifies ownership of the SteamID64 (#52)',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: true }));
-      render(<PublicWhitelistPage />);
-      const link = await screen.findByRole('link', { name: /войти через steam/i });
-      expect(link).toHaveAttribute('href', '/api/v1/auth/steam/login');
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'shows the throttling message on a 429',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: true, postStatus: 429 }));
-      render(<PublicWhitelistPage />);
-      await fillAndSubmit('частые заявки');
-
-      await waitFor(() => expect(screen.getByText(/слишком много заявок/i)).toBeInTheDocument());
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'shows an error banner on a 500',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ enabled: true, postStatus: 500 }));
-      render(<PublicWhitelistPage />);
-      await fillAndSubmit('ошибка');
-      await waitFor(() =>
-        expect(screen.getByText(/не удалось отправить заявку/i)).toBeInTheDocument(),
-      );
-    },
-    TEST_TIMEOUT_MS,
-  );
+  it('shows an outage with a retry, not a fake sign-in', async () => {
+    stub({ me: json(envelope('internal'), 503) });
+    await act(async () => render(<PublicWhitelistPage />));
+    expect(await screen.findByText('Не удалось проверить вход.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Войти через Steam' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeInTheDocument();
+  });
 });
