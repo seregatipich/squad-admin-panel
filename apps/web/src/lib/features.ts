@@ -23,7 +23,6 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   '/settings/chat-flags',
   '/settings/alt-detection',
   '/settings/whitelist',
-  '/settings/ban-sources',
   '/settings/remote-lists',
   '/settings/message-templates',
   '/settings/integrations/discord',

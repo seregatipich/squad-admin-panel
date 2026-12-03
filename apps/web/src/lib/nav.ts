@@ -284,6 +284,8 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         href: '/settings/ban-sources',
         labelKey: 'nav.banSources',
         hintKey: 'nav.hint.banSources',
+        // GET /ban-sources needs bans:read; changes need bans:rules_manage (moderation/routes.rs:294-338), checked by the page.
+        permission: 'bans:read',
       },
       {
         href: '/settings/remote-lists',
