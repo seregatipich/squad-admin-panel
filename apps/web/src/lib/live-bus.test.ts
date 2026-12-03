@@ -153,33 +153,37 @@ describe('getLiveBus in a browser', () => {
   describe('frame validation (#830)', () => {
     async function received(frames: unknown[]) {
       const bus = await freshBus();
-      const events: unknown[] = [];
-      bus.subscribe((event) => events.push(event));
+      const legacy: unknown[] = [];
+      const frameLog: unknown[] = [];
+      bus.subscribe((event) => legacy.push(event));
+      bus.subscribeChannel({ channel: 'alerts' }, (frame) => frameLog.push(frame));
       const socket = FakeWebSocket.instances[0];
       for (const frame of frames) socket?.onmessage?.({ data: JSON.stringify(frame) });
-      return events;
+      return { legacy, frames: frameLog };
     }
 
-    const ts = '2026-01-01T00:00:00.000Z';
+    const alert = { type: 'alert', alert_event_id: 1, alert_type: 'x', server_id: null };
 
-    it('delivers a well-formed frame to subscribers', async () => {
-      const frame = { type: 'server.deleted', ts, data: { server_id: 's1' } };
-      expect(await received([frame])).toEqual([frame]);
+    it('hands garnison-backend frames to channel subscribers, none to legacy ones', async () => {
+      const got = await received([alert]);
+      expect(got.frames).toEqual([alert]);
+      expect(got.legacy).toEqual([]);
     });
 
     it.each([
-      ['no data', { type: 'bridge.connection', ts }],
-      ['null data', { type: 'bridge.connection', ts, data: null }],
-      ['array data', { type: 'bridge.connection', ts, data: [] }],
-      ['string data', { type: 'bridge.connection', ts, data: 'up' }],
-      ['non-string ts', { type: 'bridge.connection', ts: 1, data: { state: 'up' } }],
-    ])('drops a frame with %s instead of handing it to subscribers', async (_label, frame) => {
-      expect(await received([frame])).toEqual([]);
+      ['an unknown type', { type: 'server.deleted', ts: 'x', data: {} }],
+      ['no type', { event: {} }],
+      [
+        'an acknowledgement',
+        { type: 'subscribed', channel: 'alerts', server_id: null, player_id: null },
+      ],
+      ['an error frame', { type: 'error', code: 'forbidden', message: 'no' }],
+    ])('does not hand %s to subscribers', async (_label, frame) => {
+      expect((await received([frame])).frames).toEqual([]);
     });
 
-    it('keeps delivering after a bridge.connection frame without data', async () => {
-      const good = { type: 'server.deleted', ts, data: { server_id: 's1' } };
-      expect(await received([{ type: 'bridge.connection', ts }, good])).toEqual([good]);
+    it('keeps delivering after a malformed frame', async () => {
+      expect((await received([{ type: 'bogus' }, alert])).frames).toEqual([alert]);
     });
   });
 });

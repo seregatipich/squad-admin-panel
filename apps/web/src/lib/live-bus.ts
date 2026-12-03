@@ -1,6 +1,13 @@
+import {
+  isWsServerFrame,
+  WS_CLOSE,
+  type WsClientMessage,
+  type WsServerFrame,
+  type WsSubscription,
+} from '@squad/api-client';
 import type { LiveEvent } from '@squad/shared-types';
 import { apiResult } from './api';
-import { isRecord } from './json-guards';
+import { notifyAuthFailure } from './auth-failure';
 import { jitteredBackoffMs } from './ws-backoff';
 
 export type { LiveEvent } from '@squad/shared-types';
@@ -35,13 +42,18 @@ type LiveBusState = 'connecting' | 'open' | 'closed';
 
 export interface LiveBusHandle {
   /**
-   * Receive every event this socket is sent. Pass `eventType` to also declare
-   * interest in that type: the API pushes high-volume types (chat, combat,
-   * roster snapshots) only to sockets that subscribed to them, and replays the
-   * chat/combat tail on subscribe. The subscription is reference-counted and
-   * re-sent after every reconnect.
+   * Legacy (Fastify panel) event stream. garnison-backend sends no such frames,
+   * so these callbacks are not called; they keep the connection alive and their
+   * consumers keep their HTTP data. Each consumer moves to {@link subscribeChannel}
+   * with its feature's phase.
    */
   subscribe(cb: (event: LiveEvent) => void, eventType?: LiveEvent['type']): () => void;
+  /**
+   * Subscribe to a channel of `GET /api/v1/ws` and receive its frames
+   * (`event`, `alert`, `job`, `resync_required`; filter by `server_id`). The
+   * subscription is reference-counted per target and re-sent after every reconnect.
+   */
+  subscribeChannel(target: WsSubscription, cb: (frame: WsServerFrame) => void): () => void;
   state(): LiveBusState;
   onStateChange(cb: (state: LiveBusState) => void): () => void;
   /** Force the singleton's WS connection to be opened (or kept alive)
@@ -61,9 +73,10 @@ let singleton: LiveBusHandle | null = null;
 
 function makeLiveBus(): LiveBusHandle {
   const eventSubs = new Set<(event: LiveEvent) => void>();
+  const frameSubs = new Set<(frame: WsServerFrame) => void>();
   const stateSubs = new Set<(state: LiveBusState) => void>();
-  /** Declared interest per event type; the server is told on 0→1 and 1→0. */
-  const typeRefs = new Map<string, number>();
+  /** Channel subscriptions by target key; the server is told on 0→1 and 1→0. */
+  const channelRefs = new Map<string, { target: WsSubscription; count: number }>();
   let retainCount = 0;
 
   let socket: WebSocket | null = null;
@@ -98,7 +111,7 @@ function makeLiveBus(): LiveBusHandle {
     }
   };
 
-  const sendFrame = (frame: { type: 'subscribe' | 'unsubscribe'; events: string[] }): void => {
+  const sendFrame = (frame: WsClientMessage): void => {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     try {
       socket.send(JSON.stringify(frame));
@@ -107,20 +120,35 @@ function makeLiveBus(): LiveBusHandle {
     }
   };
 
-  const addTypeRef = (eventType: string): void => {
-    const next = (typeRefs.get(eventType) ?? 0) + 1;
-    typeRefs.set(eventType, next);
-    if (next === 1) sendFrame({ type: 'subscribe', events: [eventType] });
-  };
+  const targetKey = (target: WsSubscription): string =>
+    `${target.channel}|${target.server_id ?? ''}|${target.player_id ?? ''}`;
 
-  const releaseTypeRef = (eventType: string): void => {
-    const next = (typeRefs.get(eventType) ?? 0) - 1;
-    if (next > 0) {
-      typeRefs.set(eventType, next);
+  /** Only the fields the server accepts (`deny_unknown_fields`). */
+  const targetFields = (target: WsSubscription): WsSubscription => ({
+    channel: target.channel,
+    ...(target.server_id ? { server_id: target.server_id } : {}),
+    ...(target.player_id != null ? { player_id: target.player_id } : {}),
+  });
+
+  const addChannelRef = (target: WsSubscription): void => {
+    const key = targetKey(target);
+    const entry = channelRefs.get(key);
+    if (entry) {
+      entry.count++;
       return;
     }
-    typeRefs.delete(eventType);
-    sendFrame({ type: 'unsubscribe', events: [eventType] });
+    channelRefs.set(key, { target, count: 1 });
+    sendFrame({ type: 'subscribe', ...targetFields(target) });
+  };
+
+  const releaseChannelRef = (target: WsSubscription): void => {
+    const key = targetKey(target);
+    const entry = channelRefs.get(key);
+    if (!entry) return;
+    entry.count--;
+    if (entry.count > 0) return;
+    channelRefs.delete(key);
+    sendFrame({ type: 'unsubscribe', ...targetFields(target) });
   };
 
   const clearReconnect = (): void => {
@@ -200,7 +228,7 @@ function makeLiveBus(): LiveBusHandle {
     let url: string;
     try {
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-      url = `${proto}://${window.location.host}/api/v1/ws/live`;
+      url = `${proto}://${window.location.host}/api/v1/ws`;
     } catch (err) {
       debug('cannot derive url', err);
       scheduleReconnect();
@@ -219,47 +247,38 @@ function makeLiveBus(): LiveBusHandle {
 
     ws.onopen = () => {
       attempts = 0;
-      // A new connection starts with no subscriptions: re-declare every type
-      // a mounted consumer still listens to (the server replays tails then).
-      if (typeRefs.size > 0) sendFrame({ type: 'subscribe', events: [...typeRefs.keys()] });
+      // A new connection starts with no subscriptions: re-declare every channel
+      // a mounted consumer still listens to.
+      for (const { target } of channelRefs.values()) {
+        sendFrame({ type: 'subscribe', ...targetFields(target) });
+      }
       setState('open');
     };
 
     ws.onmessage = (ev) => {
-      let frame: Record<string, unknown> | null = null;
+      let frame: unknown;
       try {
-        frame = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data)) as Record<
-          string,
-          unknown
-        > | null;
+        frame = JSON.parse(typeof ev.data === 'string' ? ev.data : String(ev.data));
       } catch {
         return;
       }
-      if (!frame || typeof frame.type !== 'string') return;
-      // Subscription acknowledgements are protocol frames, not live events.
+      // The socket is a trust boundary: only known frame types go on.
+      if (!isWsServerFrame(frame)) {
+        debug('dropping unknown frame');
+        return;
+      }
+      // Acknowledgements are protocol frames; errors are logged (a refused
+      // subscription leaves its consumer on its HTTP data).
       if (frame.type === 'subscribed' || frame.type === 'unsubscribed') return;
-      if (frame.type === 'ping') {
-        try {
-          ws.send(JSON.stringify({ type: 'pong' }));
-        } catch (err) {
-          debug('pong send failed', err);
-        }
+      if (frame.type === 'error') {
+        debug('ws error frame', frame.code, frame.message);
         return;
       }
-      // The socket is a trust boundary: a frame without the `ts`/`data`
-      // envelope would hand subscribers a payload TypeScript treats as
-      // guaranteed. Per-type payloads are not checked here; the API validates
-      // the envelope and types every publisher (`apps/api/src/plugins/live-bus.ts`).
-      if (typeof frame.ts !== 'string' || !isRecord(frame.data)) {
-        debug('dropping malformed frame', frame.type);
-        return;
-      }
-      const event = frame as unknown as LiveEvent;
-      for (const cb of eventSubs) {
+      for (const cb of frameSubs) {
         try {
-          cb(event);
+          cb(frame);
         } catch (err) {
-          debug('event-sub threw', err);
+          debug('frame-sub threw', err);
         }
       }
     };
@@ -268,9 +287,22 @@ function makeLiveBus(): LiveBusHandle {
       debug('ws error');
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev?: CloseEvent) => {
+      const code = ev?.code;
       socket = null;
       setState('closed');
+      if (code === WS_CLOSE.revoked) {
+        // The session or token was revoked: no point reconnecting.
+        stop();
+        notifyAuthFailure({ kind: 'unauthenticated' });
+        return;
+      }
+      if (code === WS_CLOSE.rightsChanged) {
+        // Permissions changed: reconnect at once so subscriptions are re-checked.
+        attempts = 0;
+        if (refCount() > 0) open();
+        return;
+      }
       scheduleReconnect();
     };
   };
@@ -292,7 +324,7 @@ function makeLiveBus(): LiveBusHandle {
   };
 
   function refCount(): number {
-    return eventSubs.size + stateSubs.size + retainCount;
+    return eventSubs.size + frameSubs.size + stateSubs.size + retainCount;
   }
 
   const scheduleIdleClose = (): void => {
@@ -337,13 +369,24 @@ function makeLiveBus(): LiveBusHandle {
         release();
       };
     },
-    subscribe(cb, eventType) {
+    subscribe(cb) {
       eventSubs.add(cb);
-      if (eventType) addTypeRef(eventType);
       retain();
       return () => {
         eventSubs.delete(cb);
-        if (eventType) releaseTypeRef(eventType);
+        release();
+      };
+    },
+    subscribeChannel(target, cb) {
+      frameSubs.add(cb);
+      addChannelRef(target);
+      retain();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        frameSubs.delete(cb);
+        releaseChannelRef(target);
         release();
       };
     },
@@ -365,6 +408,7 @@ export function getLiveBus(): LiveBusHandle {
   if (typeof window === 'undefined') {
     return {
       subscribe: () => () => {},
+      subscribeChannel: () => () => {},
       state: () => 'closed',
       onStateChange: () => () => {},
       retain: () => () => {},
