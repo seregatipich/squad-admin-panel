@@ -1,13 +1,23 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { GameAssetIcon } from '@/components/GameAssetIcon';
-import { Button, DateTime, Select, Skeleton, Spinner, Switch } from '@/components/ui';
+import { Button, DateTime, Skeleton, Spinner, Switch } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { COMBAT_MAX_LIMIT, type CombatTab, combatTabRows } from '@/lib/data/combat';
-import type { ChatDto, CombatEventDto } from '@/lib/data/dto';
+import type { ChatDto, CombatEventDto, Page } from '@/lib/data/dto';
+import type { ActionView } from '@/lib/data/moderation';
 import { playerNames } from '@/lib/data/players';
 import { type PlayerId, parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
+import {
+  type ActionTone,
+  actionAuthor,
+  actionAuthorText,
+  actionResultNote,
+  moderationActionLabel,
+  moderationActionTone,
+} from '@/lib/moderation-actions';
+import { usePlayerNames } from '@/lib/use-player-names';
 import { useCachedResource } from '@/lib/use-polled-resource';
 import { playerChatPath } from './player-card-prefetch';
 
@@ -246,64 +256,23 @@ export function JoinsPanel({ playerId }: { playerId: string }) {
 
 /* ------------------------------ История ------------------------------ */
 
-interface HistoryEntry {
-  id: string;
-  action_type: string;
-  reason: string | null;
-  created_at: string;
-  reverted_at: string | null;
-  /** Для банов: действует ли ещё (не отменён и не истёк); `null` у остальных действий. */
-  in_force?: boolean | null;
-  server: { id: string; name: string } | null;
-  author:
-    | { kind: 'player'; id: string; name: string | null }
-    | { kind: 'system'; label: string | null };
-  evidence_count?: number;
-}
-
-const ACTION_LABEL: Record<string, string> = {
-  warn: 'предупреждение',
-  kick: 'кик',
-  ban: 'бан',
-  name_ban: 'бан ника',
-  ip_ban: 'бан IP',
-  name_kick: 'кик за ник',
-  ip_kick: 'кик по IP',
-  unban: 'разбан',
-};
-
-const ACTION_TONE: Record<string, string> = {
+const ACTION_TONE_CLASS: Record<ActionTone, string> = {
+  crit: 'text-crit-ink',
   warn: 'text-warn-ink',
-  kick: 'text-warn-ink',
-  ban: 'text-crit-ink',
-  name_ban: 'text-crit-ink',
-  ip_ban: 'text-crit-ink',
-  name_kick: 'text-warn-ink',
-  ip_kick: 'text-warn-ink',
-  unban: 'text-good-ink',
+  good: 'text-good-ink',
+  neutral: '',
 };
 
-const HISTORY_FILTERS = [
-  { value: '', label: 'Все действия' },
-  { value: 'warn', label: 'Предупреждения' },
-  { value: 'kick', label: 'Кики' },
-  { value: 'ban', label: 'Баны' },
-  { value: 'name_ban', label: 'Баны ника' },
-  { value: 'ip_ban', label: 'Баны IP' },
-  { value: 'unban', label: 'Разбаны' },
-];
-
-function authorLabel(entry: HistoryEntry): string {
-  if (entry.author.kind === 'player') return entry.author.name ?? 'админ';
-  return entry.author.label ?? 'система';
-}
-
-/** Строк в странице журнала; полная страница значит, что старее могут быть ещё записи. */
+/** Строк в странице журнала; дальше — по `next_cursor`. */
 const HISTORY_PAGE_SIZE = 50;
 
+const historyPath = (playerId: string) =>
+  `/api/v1/players/${encodeURIComponent(playerId)}/moderation-actions?limit=${HISTORY_PAGE_SIZE}`;
+
 /**
- * Вкладка «История»: журнал наказаний игрока с фильтром по типу, скрытием
- * отменённых и подгрузкой более старых записей по курсору (id последней строки).
+ * Вкладка «История»: журнал `GET /players/{id}/moderation-actions` (`Page<ActionView>`),
+ * новые первыми, со скрытием отменённых и подгрузкой более старых по `next_cursor`.
+ * Фильтра по типу нет: бэкенд его не принимает.
  *
  * @param playerId Игрок открытой карточки.
  * @param reloadToken Любая смена значения перечитывает журнал с первой страницы —
@@ -316,50 +285,47 @@ export function HistoryPanel({
   playerId: string;
   reloadToken?: number;
 }) {
-  const [typeFilter, setTypeFilter] = useState('');
   // «Считать только действующие»: наказания с реверсом не должны решать судьбу
   // игрока — переключатель прячет их, пока оператор не попросит полный журнал.
   const [hideReverted, setHideReverted] = useState(true);
   const [older, setOlder] = useState<{
     scope: string;
-    entries: HistoryEntry[];
-    hasMore: boolean;
+    entries: ActionView[];
+    next: string | null;
   } | null>(null);
   const [olderBusy, setOlderBusy] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
 
-  const path = `/api/v1/players/${playerId}/moderation-actions?limit=${HISTORY_PAGE_SIZE}${
-    typeFilter ? `&action_type=${typeFilter}` : ''
-  }`;
-  const state = usePanelData(
-    playerId,
-    path,
-    (body) => (body as { actions?: HistoryEntry[] }).actions ?? [],
-    reloadToken,
-  );
+  const path = historyPath(playerId);
+  const state = usePanelData(playerId, path, (body) => body as Page<ActionView>, reloadToken);
 
-  // Подгруженные страницы относятся к одной выдаче; смена фильтра, игрока или
+  // Подгруженные страницы относятся к одной выдаче; смена игрока или
   // перезагрузка делает их неактуальными без отдельного эффекта сброса.
   const scope = `${path}#${reloadToken}`;
   const loadedOlder = older?.scope === scope ? older : null;
-  const firstPage = state.status === 'ok' ? state.data : [];
+  const firstPage = state.status === 'ok' ? (state.data.items ?? []) : [];
   const loaded = [...firstPage, ...(loadedOlder?.entries ?? [])];
-  const hasMore = loadedOlder ? loadedOlder.hasMore : firstPage.length >= HISTORY_PAGE_SIZE;
-  const combined: PanelState<HistoryEntry[]> =
+  const next = loadedOlder
+    ? loadedOlder.next
+    : state.status === 'ok'
+      ? (state.data.next_cursor ?? null)
+      : null;
+  const combined: PanelState<ActionView[]> =
     state.status === 'ok' ? { status: 'ok', data: loaded } : state;
+  const authorNames = usePlayerNames(
+    loaded.flatMap((a) => (a.created_by_player_id === null ? [] : [a.created_by_player_id])),
+  );
 
   async function loadOlder() {
-    const last = loaded[loaded.length - 1];
-    if (!last || olderBusy) return;
+    if (!next || olderBusy) return;
     setOlderBusy(true);
     setOlderError(null);
     try {
-      const body = await apiFetch<{ actions?: HistoryEntry[] }>(`${path}&cursor=${last.id}`);
-      const page = body.actions ?? [];
+      const page = await apiFetch<Page<ActionView>>(`${path}&cursor=${encodeURIComponent(next)}`);
       setOlder((current) => ({
         scope,
-        entries: [...(current?.scope === scope ? current.entries : []), ...page],
-        hasMore: page.length >= HISTORY_PAGE_SIZE,
+        entries: [...(current?.scope === scope ? current.entries : []), ...(page.items ?? [])],
+        next: page.next_cursor ?? null,
       }));
     } catch (error) {
       setOlderError(describeLoadError(error));
@@ -371,19 +337,6 @@ export function HistoryPanel({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
-        <Select
-          aria-label="Фильтр по типу действия"
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          size="sm"
-          className="w-44"
-        >
-          {HISTORY_FILTERS.map((f) => (
-            <option key={f.value} value={f.value}>
-              {f.label}
-            </option>
-          ))}
-        </Select>
         <Switch checked={hideReverted} onChange={setHideReverted} label="Скрыть отменённые" />
       </div>
       {/* Пустой список после фильтра — не то же, что пустая история: PanelBody
@@ -394,34 +347,43 @@ export function HistoryPanel({
       combined.data.every((a) => a.reverted_at) ? (
         <p className="py-6 text-center text-xs text-ink-3">
           Все загруженные записи отменены — выключите фильтр
-          {hasMore ? ' или покажите более ранние' : ''}.
+          {next ? ' или покажите более ранние' : ''}.
         </p>
       ) : (
         <PanelBody state={combined} emptyText="История пуста.">
           {(actions) => (
             <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="История наказаний">
-              {(hideReverted ? actions.filter((a) => !a.reverted_at) : actions).map((entry) => (
-                <li
-                  key={entry.id}
-                  className={`rounded-ctl border border-line bg-raised px-2.5 py-1.5 text-xs ${
-                    entry.reverted_at ? 'opacity-55' : ''
-                  }`}
-                >
-                  <span className={`font-medium ${ACTION_TONE[entry.action_type] ?? ''}`}>
-                    {ACTION_LABEL[entry.action_type] ?? entry.action_type}
-                  </span>
-                  {entry.reason ? <span className="text-ink-2"> — {entry.reason}</span> : null}
-                  {(entry.evidence_count ?? 0) > 0 ? (
-                    <span className="text-ink-3"> · {entry.evidence_count} док.</span>
-                  ) : null}
-                  <span className="block text-2xs text-ink-4">
-                    {fmt(entry.created_at)} · {authorLabel(entry)}
-                    {entry.server?.name ? ` · ${entry.server.name}` : ''}
-                    {entry.reverted_at ? ' · отменено' : ''}
-                    {!entry.reverted_at && entry.in_force === false ? ' · истёк' : ''}
-                  </span>
-                </li>
-              ))}
+              {(hideReverted ? actions.filter((a) => !a.reverted_at) : actions).map((entry) => {
+                const author = actionAuthor(entry);
+                const failed = actionResultNote(entry.result);
+                return (
+                  <li
+                    key={entry.id}
+                    className={`rounded-ctl border border-line bg-raised px-2.5 py-1.5 text-xs ${
+                      entry.reverted_at ? 'opacity-55' : ''
+                    }`}
+                  >
+                    <span
+                      className={`font-medium ${ACTION_TONE_CLASS[moderationActionTone(entry.kind)]}`}
+                    >
+                      {moderationActionLabel(entry.kind)}
+                    </span>
+                    {entry.text ? <span className="text-ink-2"> — {entry.text}</span> : null}
+                    <span className="block text-2xs text-ink-4">
+                      {fmt(entry.created_at)} ·{' '}
+                      {actionAuthorText(
+                        author,
+                        author.kind === 'player' ? authorNames.get(author.id) : null,
+                      )}
+                      {entry.server_id === null ? ' · все серверы' : ''}
+                      {failed ? ` · ${failed}` : ''}
+                      {entry.reverted_at
+                        ? ` · отменено${entry.revert_reason ? `: ${entry.revert_reason}` : ''}`
+                        : ''}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </PanelBody>
@@ -431,7 +393,7 @@ export function HistoryPanel({
           {olderError}
         </p>
       ) : null}
-      {combined.status === 'ok' && hasMore ? (
+      {combined.status === 'ok' && next ? (
         <Button size="sm" onClick={() => void loadOlder()} loading={olderBusy}>
           Показать более ранние
         </Button>

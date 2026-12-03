@@ -50,7 +50,8 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
       return Promise.resolve(json({ series: [], live: { online: true, since: '2026-07-01' } }));
     }
     if (url.includes('active=true')) return Promise.resolve(json({ items: [], next_cursor: null }));
-    if (url.includes('/moderation-actions')) return Promise.resolve(json({ actions: [] }));
+    if (url.includes('/moderation-actions'))
+      return Promise.resolve(json({ items: [], next_cursor: null }));
     if (url.includes('/marks')) return Promise.resolve(json({ items: [] }));
     if (url.includes('/mark-types')) return Promise.resolve(json([]));
     if (url.includes('/dossier')) {
@@ -508,23 +509,32 @@ describe('PlayerActionCard — состояние принадлежит игр�
 describe('PlayerActionCard — вкладка «История»', () => {
   const page = (from: number, count: number) =>
     Array.from({ length: count }, (_, index) => ({
-      id: `act-${from + index}`,
-      action_type: 'warn',
-      reason: `причина ${from + index}`,
-      created_at: '2026-07-01T10:00:00.000Z',
+      id: from + index,
+      kind: 'warn',
+      server_id: SERVER_ID,
+      target_player_id: 42,
+      ban_id: null,
+      rule_code: null,
+      text: `причина ${from + index}`,
+      via_api_key: false,
+      created_by_player_id: null,
+      created_by_service_account_id: null,
+      result: 'ok',
       reverted_at: null,
-      server: null,
-      author: { kind: 'system', label: 'система' },
+      reverted_by_player_id: null,
+      reverted_by_service_account_id: null,
+      revert_reason: null,
+      created_at: '2026-07-01T10:00:00.000Z',
     }));
 
-  it('подгружает более ранние записи по курсору последней строки', async () => {
+  it('подгружает более ранние записи по next_cursor', async () => {
     const fetchMock = stubCardApi([
       [
         '/moderation-actions?limit=50',
         (url) =>
-          url.includes('cursor=act-49')
-            ? json({ actions: page(50, 3) })
-            : json({ actions: page(0, 50) }),
+          url.includes('cursor=c%3D49')
+            ? json({ items: page(50, 3), next_cursor: null })
+            : json({ items: page(0, 50), next_cursor: 'c=49' }),
       ],
     ]);
     await renderCard();
@@ -535,12 +545,14 @@ describe('PlayerActionCard — вкладка «История»', () => {
     });
 
     expect(await screen.findByText(/причина 52/)).toBeInTheDocument();
-    expect(urlsOf(fetchMock).some((url) => url.includes('limit=50&cursor=act-49'))).toBe(true);
+    expect(urlsOf(fetchMock).some((url) => url.includes('limit=50&cursor=c%3D49'))).toBe(true);
     expect(screen.queryByText('Показать более ранние')).not.toBeInTheDocument();
   });
 
-  it('не предлагает подгрузку, когда записей меньше страницы', async () => {
-    stubCardApi([['/moderation-actions?limit=50', () => json({ actions: page(0, 3) })]]);
+  it('не предлагает подгрузку без next_cursor', async () => {
+    stubCardApi([
+      ['/moderation-actions?limit=50', () => json({ items: page(0, 3), next_cursor: null })],
+    ]);
     await renderCard();
     await screen.findByText(/причина 2/);
     expect(screen.queryByText('Показать более ранние')).not.toBeInTheDocument();

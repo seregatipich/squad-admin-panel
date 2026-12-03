@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { ActionView } from '@/lib/data/moderation';
 import {
-  type ActivityAction,
   activeBanLine,
-  activityAuthor,
   activityDetails,
   activityTag,
   dailyAxisMax,
@@ -24,16 +23,24 @@ const NOW = new Date(2026, 9, 25, 12, 0);
 const local = (y: number, m: number, d: number, h = 0, min = 0) =>
   new Date(y, m - 1, d, h, min).toISOString();
 
-function action(overrides: Partial<ActivityAction>): ActivityAction {
+function action(overrides: Partial<ActionView>): ActionView {
   return {
-    id: 'a',
-    action_type: 'ban',
-    reason: null,
-    context: {},
-    created_at: local(2026, 10, 19, 15, 34),
+    id: 1,
+    kind: 'ban',
+    server_id: null,
+    target_player_id: 42,
+    ban_id: 5,
+    rule_code: null,
+    text: null,
+    via_api_key: false,
+    created_by_player_id: 7,
+    created_by_service_account_id: null,
+    result: 'ok',
     reverted_at: null,
-    in_force: true,
-    author: { kind: 'player', id: 'p', name: 'Kot_31' },
+    reverted_by_player_id: null,
+    reverted_by_service_account_id: null,
+    revert_reason: null,
+    created_at: local(2026, 10, 19, 15, 34),
     ...overrides,
   };
 }
@@ -125,34 +132,25 @@ describe('chat text', () => {
 });
 
 describe('activity rows', () => {
-  it('colours a ban red only while it binds', () => {
-    expect(activityTag(action({ in_force: true }))).toEqual({ label: 'Бан', tone: 'ban' });
-    expect(activityTag(action({ in_force: false }))).toEqual({ label: 'Бан', tone: 'banOff' });
-    expect(activityTag(action({ action_type: 'unban', in_force: null }))).toEqual({
-      label: 'Разбан',
-      tone: 'ok',
-    });
-    expect(activityTag(action({ action_type: 'kick', in_force: null })).tone).toBe('off');
+  const ACTIVE = new Set([5]);
+
+  it('colours a ban red only while its ban is among the active ones', () => {
+    expect(activityTag(action({}), ACTIVE)).toEqual({ label: 'Бан', tone: 'ban' });
+    expect(activityTag(action({ ban_id: 6 }), ACTIVE)).toEqual({ label: 'Бан', tone: 'banOff' });
+    expect(activityTag(action({ reverted_at: local(2026, 10, 20) }), ACTIVE).tone).toBe('banOff');
+    expect(activityTag(action({ kind: 'unban' }), ACTIVE)).toEqual({ label: 'Разбан', tone: 'ok' });
+    expect(activityTag(action({ kind: 'kick' }), ACTIVE)).toEqual({ label: 'Кик', tone: 'off' });
   });
 
-  it('names the author or the system label', () => {
-    expect(activityAuthor(action({}))).toBe('Kot_31');
-    expect(activityAuthor(action({ author: { kind: 'system', label: 'ban-sync' } }))).toBe(
-      'ban-sync',
+  it('joins the reason, the server, a failed command and a revert', () => {
+    expect(activityDetails(action({ text: 'Тимкилл' }), 'Main')).toBe('Тимкилл · Main');
+    expect(activityDetails(action({ kind: 'unban', text: 'Ертт' }), null)).toBe('причина: Ертт');
+    expect(activityDetails(action({ kind: 'kick', result: 'timeout' }), null)).toBe(
+      'сервер не ответил',
     );
-    expect(activityAuthor(action({ author: { kind: 'system', label: null } }))).toBe('Система');
-  });
-
-  it('adds the ban end and the reason', () => {
-    const temp = action({ reason: 'Тимкилл', context: { expires_at: local(2026, 10, 22, 12) } });
-    expect(activityDetails(temp, NOW)).toBe('до 22.10 · Тимкилл');
-    expect(activityDetails(action({ context: { expires_at: null } }), NOW)).toBe('навсегда');
     expect(
-      activityDetails(action({ action_type: 'warn', reason: 'мат', in_force: null }), NOW),
-    ).toBe('мат');
-    expect(
-      activityDetails(action({ action_type: 'unban', reason: 'Ертт', in_force: null }), NOW),
-    ).toBe('причина: Ертт');
+      activityDetails(action({ reverted_at: local(2026, 10, 20), revert_reason: 'ошибка' }), null),
+    ).toBe('отменено: ошибка');
   });
 
   it('builds the ban line from the first active ban of the dossier', () => {

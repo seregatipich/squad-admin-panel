@@ -12,7 +12,8 @@ import {
   Skeleton,
   StatusBadge,
 } from '@/components/ui';
-import type { Dossier, PlayerIp } from '@/lib/data/dto';
+import type { Dossier, Page, PlayerIp } from '@/lib/data/dto';
+import type { ActionView } from '@/lib/data/moderation';
 import { playerDossierPath, playerIpsPath, playerLabel } from '@/lib/data/players';
 import { parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
@@ -26,7 +27,7 @@ import { OnlineCard } from './OnlineCard';
 import { ProfileHeader } from './ProfileHeader';
 import { PROFILE_ANCHOR, type ProfileSection, ProfileSectionNav } from './ProfileSectionNav';
 import s from './profile.module.css';
-import { type ActivityAction, activeBanLine, fmtHours, fmtShortDate } from './profile-format';
+import { activeBanLine, fmtHours, fmtShortDate } from './profile-format';
 import { IdentityCard, NowPlayingCard } from './SideCards';
 
 /** Якоря блоков профиля: `#notes` уже ведут сюда из ленты заметок. */
@@ -77,7 +78,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const servers = useCachedResource<ServerListResponse>(id === null ? null : '/api/v1/servers');
   const [notesTotal, setNotesTotal] = useState<number | undefined>(undefined);
   const [evidenceCount, setEvidenceCount] = useState<number | undefined>(undefined);
-  const actions = useApiResource<{ actions: ActivityAction[] }>(
+  const actions = useApiResource<Page<ActionView>>(
     id === null ? null : `/api/v1/players/${id}/moderation-actions?limit=${ACTIONS_LIMIT}`,
   );
 
@@ -129,10 +130,13 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
 
   const { profile, steam, combat, presence, live, roles, bans: profileBans } = dossier.data;
   const name = playerLabel(profile);
-  const serverName = (serverId: string) =>
-    servers.data?.items.find((server) => server.id === serverId)?.display_name ?? null;
+  const serverNames = new Map(
+    (servers.data?.items ?? []).map((server) => [server.id, server.display_name] as const),
+  );
+  const serverName = (serverId: string) => serverNames.get(serverId) ?? null;
+  const activeBanIds = new Set((profileBans ?? []).map((ban) => ban.id));
   const liveEntry = live[0] ?? null;
-  const actionRows = actions.data?.actions;
+  const actionRows = actions.data?.items;
   const roleNames = roles?.map((role) => role.role) ?? [];
 
   return (
@@ -196,6 +200,8 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
               playerName={name}
               actions={actionRows}
               actionsError={actions.errorMessage}
+              activeBanIds={activeBanIds}
+              serverNames={serverNames}
               isStaff={roleNames.length > 0}
               canViewEvents={hasPermission(me, 'events:view')}
             />

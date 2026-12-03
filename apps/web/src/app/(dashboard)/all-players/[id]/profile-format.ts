@@ -1,6 +1,6 @@
-import { resolveBanExpiry } from '@squad/shared-config/ban-length';
 import type { ActiveBan } from '@/lib/data/dto';
-import { moderationActionLabel } from '@/lib/moderation-actions';
+import type { ActionView } from '@/lib/data/moderation';
+import { actionResultNote, moderationActionLabel } from '@/lib/moderation-actions';
 
 /**
  * Formatting and mapping rules of the player profile page, kept apart from the JSX so they
@@ -112,53 +112,40 @@ export function splitChatCommand(message: string): { command: string | null; res
   return { command: found[1] ?? null, rest: found[2] ?? '' };
 }
 
-/** A row of `GET /api/v1/players/:id/moderation-actions` as the activity card reads it. */
-export interface ActivityAction {
-  id: string;
-  action_type: string;
-  reason: string | null;
-  context?: Record<string, unknown> | null;
-  created_at: string;
-  reverted_at: string | null;
-  in_force?: boolean | null;
-  author:
-    | { kind: 'player'; id: string; name: string | null }
-    | { kind: 'system'; label: string | null };
-}
-
 export type TagTone = 'ban' | 'banOff' | 'ok' | 'tk' | 'off';
 
-const BAN_TYPES = new Set(['ban', 'name_ban', 'ip_ban', 'external_ban.local_ban']);
-
 /**
- * The event pill of an activity row. A ban is red only while it binds; a reverted or expired
- * one turns into the muted «Бан». Unbans are green; everything else is a grey pill.
+ * The event pill of a journal row. A ban is red only while it binds (its `ban_id` is among the
+ * dossier's active bans); a lifted or expired one turns into the muted «Бан». Unbans are green;
+ * everything else is a grey pill.
  */
-export function activityTag(action: ActivityAction): { label: string; tone: TagTone } {
-  if (BAN_TYPES.has(action.action_type)) {
-    return { label: 'Бан', tone: action.in_force ? 'ban' : 'banOff' };
+export function activityTag(
+  action: Pick<ActionView, 'kind' | 'ban_id' | 'reverted_at'>,
+  activeBanIds: ReadonlySet<number>,
+): { label: string; tone: TagTone } {
+  if (action.kind === 'ban') {
+    const binds = action.ban_id !== null && activeBanIds.has(action.ban_id) && !action.reverted_at;
+    return { label: 'Бан', tone: binds ? 'ban' : 'banOff' };
   }
-  if (action.action_type === 'unban') return { label: 'Разбан', tone: 'ok' };
-  return { label: moderationActionLabel(action.action_type), tone: 'off' };
-}
-
-/** Name of whoever issued the action, or the system label. */
-export function activityAuthor(action: ActivityAction): string {
-  if (action.author.kind === 'player') return action.author.name ?? 'Неизвестный';
-  return action.author.label ?? 'Система';
+  if (action.kind === 'unban') return { label: 'Разбан', tone: 'ok' };
+  return { label: moderationActionLabel(action.kind), tone: 'off' };
 }
 
 /**
- * The muted tail of an activity row: `до ДД.ММ` for a temporary ban, then the reason.
+ * The muted tail of a journal row: the reason or message, the server, a command that did not
+ * go through, and a revert with its reason.
  */
-export function activityDetails(action: ActivityAction, now: Date = new Date()): string {
+export function activityDetails(
+  action: Pick<ActionView, 'kind' | 'text' | 'result' | 'reverted_at' | 'revert_reason'>,
+  serverName: string | null,
+): string {
   const parts: string[] = [];
-  if (BAN_TYPES.has(action.action_type)) {
-    const expiry = resolveBanExpiry(action.context ?? {}, new Date(action.created_at));
-    parts.push(expiry ? `до ${fmtShortDate(expiry.toISOString(), now)}` : 'навсегда');
-  }
-  if (action.reason) {
-    parts.push(action.action_type === 'unban' ? `причина: ${action.reason}` : action.reason);
+  if (action.text) parts.push(action.kind === 'unban' ? `причина: ${action.text}` : action.text);
+  if (serverName) parts.push(serverName);
+  const failed = actionResultNote(action.result);
+  if (failed) parts.push(failed);
+  if (action.reverted_at) {
+    parts.push(action.revert_reason ? `отменено: ${action.revert_reason}` : 'отменено');
   }
   return parts.join(' · ');
 }
