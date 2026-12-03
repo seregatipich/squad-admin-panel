@@ -96,6 +96,49 @@ describe('PlayerActionCard — метки', () => {
     expect(screen.getByRole('tab', { name: /Метки/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('автор метки и снятия — ник со ссылкой из GET /players/{id}, сервис — «Сервис»', async () => {
+    const fetchMock = stubApi([
+      marksRoute([
+        markOf(11, 'aimbot', { created_by_player_id: 902 }),
+        markOf(12, 'griefing', {
+          created_by_player_id: null,
+          created_by_service_account_id: 'svc',
+        }),
+        markOf(13, 'old', {
+          created_by_player_id: 902,
+          removed_by_player_id: 903,
+          removed_at: '2026-07-02T10:00:00.000Z',
+        }),
+      ]),
+      [
+        '/api/v1/players/90',
+        (url) =>
+          url.endsWith('/players/902')
+            ? json({ id: 902, last_name: 'Kot_31' })
+            : url.endsWith('/players/903')
+              ? json({ id: 903, last_name: 'Major' })
+              : undefined,
+      ],
+    ]);
+    await renderCard();
+    const panel = await openMarks();
+
+    fireEvent.click(within(panel).getByRole('button', { name: /Токсик/ }));
+    fireEvent.click(within(panel).getByRole('button', { name: /Спорный/ }));
+    expect(await within(panel).findAllByRole('link', { name: 'Kot_31' })).not.toHaveLength(0);
+    expect(within(panel).getAllByRole('link', { name: 'Kot_31' })[0]).toHaveAttribute(
+      'href',
+      '/all-players/902',
+    );
+    expect(within(panel).getByText(/^Сервис ·/)).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: 'Major' })).toHaveAttribute(
+      'href',
+      '/all-players/903',
+    );
+    const lookups = urlsOf(fetchMock).filter((url) => /\/players\/90[23]$/.test(url));
+    expect(new Set(lookups).size).toBe(lookups.length);
+  });
+
   it('карточка метки раскрывается, снятые метки идут в журнал', async () => {
     stubApi([marksRoute([...ACTIVE, CLEARED])]);
     await renderCard();
