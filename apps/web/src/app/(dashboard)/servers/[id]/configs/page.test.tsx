@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef } from 'react';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
@@ -145,166 +145,174 @@ const MANAGED_ADMINS_CONTENT = [
 const PLAIN_CONFIG_CONTENT = '[SquadName]\nName=Test Server\n';
 const SERVER_CRLF_CONTENT = ['[SquadName]', 'ServerName="X"', 'MaxPlayers=80'].join('\r\n');
 
-function mockFetch(fileName: string, content: string, behavior: string) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string) => {
-      if (url.endsWith('/configs')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: [
-                { name: fileName, size: content.length, sha256: 'abc', behavior, exists: true },
-              ],
-            }),
-            { status: 200 },
-          ),
-        );
-      }
-      if (url.endsWith(`/configs/${fileName}`)) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ name: fileName, content, sha256: 'abc', behavior }), {
-            status: 200,
-          }),
-        );
-      }
-      return Promise.resolve(new Response('not found', { status: 404 }));
-    }),
-  );
-}
-
 interface FetchCall {
   method: string;
   url: string;
   body?: string;
 }
 
-interface DriftItemFixture {
-  name: string;
-  state: 'in_sync' | 'drift' | 'missing' | 'unreachable' | 'unknown';
-  disk_sha256: string | null;
-  version_sha256: string | null;
-  tip_version_id: string | null;
+/** A file of the fake backend; `sha256: null` means it is not on disk. */
+interface FakeFile {
+  content: string;
+  sha256: string | null;
+  /** Latest stored version (`null`/absent: none yet). */
+  version?: number | null;
+  versionSha?: string | null;
+  /** The file on disk differs from its latest version. */
+  drifted?: boolean;
 }
 
-/** One row of `GET …/configs/:name/history`, in the shape the API answers with. */
+/** One row of `GET …/config/:file/versions` (`VersionInfo`, configs.rs:323). */
 interface VersionFixture {
-  id: string;
+  file: string;
+  version: number;
   sha256: string;
-  parent_version_id: string | null;
-  author_player_id: string | null;
-  author_canonical_name: string;
-  author_ip: string | null;
-  message: string | null;
-  size: number;
+  author_player_id: number | null;
+  author_service_account_id: string | null;
   created_at: string;
 }
 
-function installFetch(opts: {
-  fileName: string;
-  content: string;
-  behavior: string;
+/** Drift of one file as the list reports it (`drifted` against version `version`). */
+interface DriftItemFixture {
+  name: string;
+  state: 'in_sync' | 'drift';
+  disk_sha256: string;
+  version_sha256: string;
+  version: number;
+}
+
+interface FakeBackend {
+  /** The files, or a function read on every request (a test that edits the disk mid-run). */
+  files: Record<string, FakeFile> | (() => Record<string, FakeFile>);
   permissions?: string[];
-  drift?: DriftItemFixture[];
   versions?: VersionFixture[];
-  putStatus?: number;
-}): FetchCall[] {
+  versionContent?: string;
+  blame?: unknown;
+  /** Answers a PUT; `undefined` falls back to a stored version. */
+  put?: (name: string, body: Record<string, unknown>) => Promise<Response> | undefined;
+  /** Answers any request before the default routes; `undefined` falls through. */
+  route?: (url: string, method: string) => Promise<Response> | undefined;
+}
+
+const json = (payload: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(payload), { status }));
+
+/** The garnison-backend error envelope. */
+const failure = (status: number, code: string, message = code) =>
+  json({ code, message, details: null, request_id: 'req-1' }, status);
+
+/** The `VersionInfo` a write answers with. */
+function written(name: string, sha256 = 'def') {
+  return {
+    file: name,
+    version: 9,
+    sha256,
+    author_player_id: 1,
+    author_service_account_id: null,
+    created_at: '2026-12-03T10:00:00.000Z',
+  };
+}
+
+const CONFIG_URL = /\/api\/v1\/servers\/[^/]+\/config(?:\/([^/?]+)(\/[^?]*)?)?(?:\?.*)?$/;
+
+/** Serves the garnison-backend config routes (`servers/routes.rs:152-205`) from `fake`. */
+function installBackend(fake: FakeBackend): FetchCall[] {
   const calls: FetchCall[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
       const method = (init?.method ?? 'GET').toUpperCase();
       calls.push({ method, url, body: init?.body as string | undefined });
-      if (url.includes('/history')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ items: opts.versions ?? [] }), { status: 200 }),
-        );
-      }
-      if (method === 'POST' && url.includes('/restore/')) {
-        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
-      }
-      if (url.endsWith('/configs/drift')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ items: opts.drift ?? [], checked_at: '2026-07-26T00:00:00Z' }),
-            { status: 200 },
-          ),
-        );
-      }
-      if (
-        method === 'POST' &&
-        (url.endsWith('/drift/accept') ||
-          url.endsWith('/drift/revert') ||
-          url.endsWith('/reset-default'))
-      ) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ ok: true, unchanged: false }), { status: 200 }),
-        );
-      }
-      if (url.includes('/versions/')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ content: 'tip content\n' }), { status: 200 }),
-        );
-      }
+      const custom = fake.route?.(url, method);
+      if (custom) return custom;
       if (url.endsWith('/api/v1/me')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ permissions: opts.permissions ?? WRITE_PERMISSIONS }), {
-            status: 200,
-          }),
-        );
+        return json({ permissions: fake.permissions ?? WRITE_PERMISSIONS });
       }
-      if (method === 'POST' && url.endsWith('/restart')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ status: 'restarting' }), { status: 200 }),
-        );
+      if (method === 'POST' && url.endsWith('/restart')) return json({});
+      const files = typeof fake.files === 'function' ? fake.files() : fake.files;
+      const match = CONFIG_URL.exec(url);
+      if (!match) return Promise.resolve(new Response('not found', { status: 404 }));
+      const name = match[1] ? decodeURIComponent(match[1]) : null;
+      const rest = match[2] ?? '';
+      if (name === null) {
+        return json({
+          items: Object.entries(files).map(([file, f]) => ({
+            file,
+            sha256: f.sha256,
+            size: f.sha256 === null ? null : f.content.length,
+            version: f.version ?? null,
+            version_sha256: f.versionSha ?? null,
+            drifted: f.drifted ?? f.version == null,
+          })),
+          next_cursor: null,
+        });
       }
-      if (method === 'PUT' && url.endsWith(`/configs/${opts.fileName}`)) {
-        const status = opts.putStatus ?? 200;
-        if (status !== 200) {
-          return Promise.resolve(new Response('boom', { status }));
-        }
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({ behavior: opts.behavior, unchanged: false, sha256: 'def' }),
-            { status: 200 },
-          ),
-        );
+      const file = files[name];
+      if (rest === '' && method === 'GET') {
+        if (!file || file.sha256 === null) return failure(404, 'agent_not_found');
+        return json({
+          file: name,
+          content: file.content,
+          sha256: file.sha256,
+          version: file.version ?? null,
+          drifted: file.drifted ?? false,
+        });
       }
-      if (url.endsWith('/configs')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              items: [
-                {
-                  name: opts.fileName,
-                  size: opts.content.length,
-                  sha256: 'abc',
-                  behavior: opts.behavior,
-                  exists: true,
-                },
-              ],
-            }),
-            { status: 200 },
-          ),
-        );
+      if (rest === '' && method === 'PUT') {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return fake.put?.(name, body) ?? json(written(name));
       }
-      if (url.endsWith(`/configs/${opts.fileName}`)) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              name: opts.fileName,
-              content: opts.content,
-              sha256: 'abc',
-              behavior: opts.behavior,
-            }),
-            { status: 200 },
-          ),
-        );
+      if (rest === '/versions') return json({ items: fake.versions ?? [], next_cursor: null });
+      if (rest.startsWith('/versions/')) {
+        return json({
+          ...written(name),
+          version: Number(rest.slice('/versions/'.length)),
+          content: fake.versionContent ?? 'tip content\n',
+        });
+      }
+      if (rest === '/blame') return json(fake.blame ?? { file: name, lines: [] });
+      if (method === 'POST' && (rest === '/restore' || rest === '/reset-default')) {
+        return json(written(name));
       }
       return Promise.resolve(new Response('not found', { status: 404 }));
     }),
   );
   return calls;
+}
+
+function mockFetch(fileName: string, content: string) {
+  installBackend({ files: { [fileName]: { content, sha256: 'abc' } } });
+}
+
+function installFetch(opts: {
+  fileName: string;
+  content: string;
+  permissions?: string[];
+  drift?: DriftItemFixture[];
+  versions?: VersionFixture[];
+  putStatus?: number;
+}): FetchCall[] {
+  const files: Record<string, FakeFile> = {
+    [opts.fileName]: { content: opts.content, sha256: 'abc' },
+  };
+  for (const d of opts.drift ?? []) {
+    files[d.name] = {
+      content: files[d.name]?.content ?? 'disk content\n',
+      sha256: d.disk_sha256,
+      version: d.version,
+      versionSha: d.version_sha256,
+      drifted: d.state === 'drift',
+    };
+  }
+  return installBackend({
+    files,
+    permissions: opts.permissions,
+    versions: opts.versions,
+    put: (name) =>
+      opts.putStatus && opts.putStatus !== 200 && name === opts.fileName
+        ? Promise.resolve(new Response('boom', { status: opts.putStatus }))
+        : undefined,
+  });
 }
 
 beforeEach(() => {
@@ -342,40 +350,20 @@ const BODIES: Record<string, string> = {
 };
 
 function installTwoFiles(): FetchCall[] {
-  const calls: FetchCall[] = [];
-  const json = (payload: unknown) =>
-    Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string, init?: RequestInit) => {
-      const method = (init?.method ?? 'GET').toUpperCase();
-      calls.push({ method, url, body: init?.body as string | undefined });
-      if (url.endsWith('/configs/drift')) return json({ items: [] });
-      if (url.endsWith('/api/v1/me')) return json({ permissions: WRITE_PERMISSIONS });
-      if (url.endsWith('/configs')) {
-        return json({
-          items: Object.entries(BODIES).map(([name, body]) => ({
-            name,
-            size: body.length,
-            sha256: `sha-${name}`,
-            behavior: 'hot_reload',
-            exists: true,
-          })),
-        });
-      }
-      const hit = Object.keys(BODIES).find((name) => url.endsWith(`/configs/${name}`));
-      if (hit) {
-        return json({
-          name: hit,
-          content: BODIES[hit],
-          sha256: `sha-${hit}`,
-          behavior: 'hot_reload',
-        });
-      }
-      return Promise.resolve(new Response('not found', { status: 404 }));
-    }),
-  );
-  return calls;
+  return installBackend({
+    files: Object.fromEntries(
+      Object.entries(BODIES).map(([name, body]) => [
+        name,
+        {
+          content: body,
+          sha256: `sha-${name}`,
+          version: 1,
+          versionSha: `sha-${name}`,
+          drifted: false,
+        },
+      ]),
+    ),
+  });
 }
 
 /** Снять режим только для чтения: правка включается кнопкой «Изменить». */
@@ -417,7 +405,7 @@ describe('ConfigsPage', () => {
 
   // Map rotation is edited only in this editor (#206): old panel markers no longer lock the file.
   it('edits LayerRotation.cfg like any other file, even with the old panel markers', async () => {
-    mockFetch('LayerRotation.cfg', LEGACY_ROTATION_CONTENT, 'rotation');
+    mockFetch('LayerRotation.cfg', LEGACY_ROTATION_CONTENT);
     await renderPage();
     const fileButton = await screen.findByText('LayerRotation.cfg');
     await act(async () => {
@@ -431,7 +419,7 @@ describe('ConfigsPage', () => {
   });
 
   it('opens a plain config file read-only with no banner, and «Изменить» makes it editable', async () => {
-    mockFetch('Server.cfg', PLAIN_CONFIG_CONTENT, 'requires_restart');
+    mockFetch('Server.cfg', PLAIN_CONFIG_CONTENT);
     await renderPage();
     const fileButton = await screen.findByText('Server.cfg');
     await act(async () => {
@@ -451,7 +439,6 @@ describe('ConfigsPage — Admins.cfg managed segment', () => {
     installFetch({
       fileName: 'Admins.cfg',
       content: MANAGED_ADMINS_CONTENT,
-      behavior: 'hot_reload',
       permissions: [...WRITE_PERMISSIONS, 'user:manage_roles'],
     });
     await renderPage();
@@ -472,7 +459,6 @@ describe('ConfigsPage — Admins.cfg managed segment', () => {
     installFetch({
       fileName: 'Admins.cfg',
       content: MANAGED_ADMINS_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Admins.cfg');
@@ -486,7 +472,6 @@ describe('ConfigsPage — Admins.cfg managed segment', () => {
     installFetch({
       fileName: 'Admins.cfg',
       content: MANAGED_ADMINS_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Admins.cfg');
@@ -516,7 +501,6 @@ describe('ConfigsPage — Admins.cfg managed segment', () => {
     installFetch({
       fileName: 'Admins.cfg',
       content: '// just a comment, no managed markers\n',
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Admins.cfg');
@@ -531,7 +515,6 @@ describe('ConfigsPage — restart button', () => {
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       permissions: ['server:restart'],
     });
     await renderPage();
@@ -543,7 +526,6 @@ describe('ConfigsPage — restart button', () => {
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       permissions: [],
     });
     await renderPage();
@@ -552,43 +534,10 @@ describe('ConfigsPage — restart button', () => {
     expect(screen.queryByRole('button', { name: 'Рестарт сервера' })).not.toBeInTheDocument();
   });
 
-  it('hides the restart button for a non-requires_restart file even with the permission', async () => {
-    installFetch({
-      fileName: 'Admins.cfg',
-      content: MANAGED_ADMINS_CONTENT,
-      behavior: 'hot_reload',
-      permissions: ['server:restart'],
-    });
-    await renderPage();
-    await openFile('Admins.cfg');
-    await act(async () => {});
-    expect(screen.queryByRole('button', { name: 'Рестарт сервера' })).not.toBeInTheDocument();
-  });
-
-  it('offers no restart for ServerMessages.cfg, which the game reads at every match start (#264)', async () => {
-    installFetch({
-      fileName: 'ServerMessages.cfg',
-      content: 'Welcome\n',
-      behavior: 'rotation',
-      permissions: [...WRITE_PERMISSIONS, 'server:restart'],
-    });
-    await renderPage();
-    await openFile('ServerMessages.cfg');
-    await startEditing();
-    await act(async () => {
-      editorCapture.onChange?.('Welcome back\n');
-    });
-    await clickButton('Сохранить');
-
-    expect(screen.getByText('Сохранено — применится со следующего матча')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Рестарт сервера' })).not.toBeInTheDocument();
-  });
-
   it('POSTs to /servers/:id/restart after confirmation', async () => {
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       permissions: ['server:restart'],
     });
     await renderPage();
@@ -607,7 +556,6 @@ describe('ConfigsPage — restart button', () => {
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       permissions: ['server:restart'],
     });
     await renderPage();
@@ -631,7 +579,6 @@ describe('ConfigsPage — режим просмотра и правки', () => 
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -639,14 +586,12 @@ describe('ConfigsPage — режим просмотра и правки', () => 
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'true');
     expect(screen.getByRole('button', { name: EDIT })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: SAVE })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Комментарий к изменению')).not.toBeInTheDocument();
   });
 
   it('«Изменить» открывает правку: кнопка уходит, появляется панель сохранения', async () => {
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -655,14 +600,12 @@ describe('ConfigsPage — режим просмотра и правки', () => 
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-readonly', 'false');
     expect(screen.queryByRole('button', { name: EDIT })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: SAVE })).toBeInTheDocument();
-    expect(screen.getByLabelText('Комментарий к изменению')).toBeInTheDocument();
   });
 
   it('после успешного сохранения возвращается в просмотр', async () => {
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -682,7 +625,6 @@ describe('ConfigsPage — режим просмотра и правки', () => 
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -697,7 +639,6 @@ describe('ConfigsPage — режим просмотра и правки', () => 
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -712,7 +653,7 @@ describe('ConfigsPage — режим просмотра и правки', () => 
   });
 
   it('файл под управлением панели не получает кнопку «Изменить» вовсе', async () => {
-    mockFetch('License.cfg', PLAIN_CONFIG_CONTENT, 'requires_restart');
+    mockFetch('License.cfg', PLAIN_CONFIG_CONTENT);
     await renderPage();
     await openFile('License.cfg');
 
@@ -739,7 +680,6 @@ describe('ConfigsPage — CRLF round-trip', () => {
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -755,7 +695,7 @@ describe('ConfigsPage — CRLF round-trip', () => {
     });
 
     const put = calls.find(
-      (c) => c.method === 'PUT' && c.url.endsWith('/api/v1/servers/abc/configs/Server.cfg'),
+      (c) => c.method === 'PUT' && c.url.endsWith('/api/v1/servers/abc/config/Server.cfg'),
     );
     expect(put).toBeDefined();
     const sent = JSON.parse(put?.body ?? '{}') as { content: string };
@@ -776,7 +716,7 @@ describe('ConfigsPage — BOM и переводы строк при сохран
   }
 
   it('отдаёт редактору текст без BOM и выравнивает EOL модели по файлу', async () => {
-    installFetch({ fileName: 'Server.cfg', content: BOM_CRLF_CONTENT, behavior: 'hot_reload' });
+    installFetch({ fileName: 'Server.cfg', content: BOM_CRLF_CONTENT });
     await renderPage();
     await openFile('Server.cfg');
 
@@ -788,7 +728,6 @@ describe('ConfigsPage — BOM и переводы строк при сохран
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: BOM_CRLF_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -805,7 +744,6 @@ describe('ConfigsPage — BOM и переводы строк при сохран
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: BOM_CRLF_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -827,7 +765,6 @@ describe('ConfigsPage — BOM и переводы строк при сохран
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: BOM_CRLF_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -846,7 +783,6 @@ describe('ConfigsPage — BOM и переводы строк при сохран
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: PLAIN_CONFIG_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -868,7 +804,6 @@ describe('ConfigsPage — BOM и переводы строк при сохран
       const calls = installFetch({
         fileName: 'Server.cfg',
         content: MIXED,
-        behavior: 'hot_reload',
       });
       await renderPage();
       await openFile('Server.cfg');
@@ -889,7 +824,6 @@ describe('ConfigsPage — BOM и переводы строк при сохран
       const calls = installFetch({
         fileName: 'Server.cfg',
         content: MIXED,
-        behavior: 'hot_reload',
       });
       await renderPage();
       await openFile('Server.cfg');
@@ -905,7 +839,7 @@ describe('ConfigsPage — BOM и переводы строк при сохран
     });
 
     it('не показывает предупреждение для файла с единым EOL', async () => {
-      installFetch({ fileName: 'Server.cfg', content: BOM_CRLF_CONTENT, behavior: 'hot_reload' });
+      installFetch({ fileName: 'Server.cfg', content: BOM_CRLF_CONTENT });
       await renderPage();
       await openFile('Server.cfg');
       await startEditing();
@@ -921,14 +855,13 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     state: 'drift',
     disk_sha256: 'd15c0000',
     version_sha256: 'aaaa0000',
-    tip_version_id: 'tip-0001',
+    version: 1,
   };
 
   it('renders config-drift-banner when drift reported', async () => {
     installFetch({
       fileName: 'MOTD.cfg',
       content: 'panel text\n',
-      behavior: 'hot_reload',
       drift: [DRIFT_ITEM],
     });
     await renderPage();
@@ -943,7 +876,6 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     installFetch({
       fileName: 'MOTD.cfg',
       content: 'panel text\n',
-      behavior: 'hot_reload',
       drift: [{ ...DRIFT_ITEM, state: 'in_sync', disk_sha256: 'aaaa0000' }],
     });
     await renderPage();
@@ -952,11 +884,10 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     expect(screen.queryByTestId('file-drift-marker')).not.toBeInTheDocument();
   });
 
-  it('accept and revert buttons call their endpoints after confirm', async () => {
+  it('accept stores the disk content as a version, revert restores the latest one', async () => {
     const calls = installFetch({
       fileName: 'MOTD.cfg',
       content: 'panel text\n',
-      behavior: 'hot_reload',
       drift: [DRIFT_ITEM],
     });
     await renderPage();
@@ -967,13 +898,13 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
         .click();
     });
     await confirmDialog('Принять правку с диска');
-    expect(
-      calls.some(
-        (c) =>
-          c.method === 'POST' &&
-          c.url.endsWith('/api/v1/servers/abc/configs/MOTD.cfg/drift/accept'),
-      ),
-    ).toBe(true);
+    // Accepting stores the disk content as a new version: a PUT of that content on its own hash.
+    const accept = calls.find((c) => c.method === 'PUT');
+    expect(accept?.url).toBe('/api/v1/servers/abc/config/MOTD.cfg');
+    expect(JSON.parse(accept?.body ?? '{}')).toEqual({
+      content: 'panel text\n',
+      base_sha256: 'd15c0000',
+    });
 
     await act(async () => {
       within(await screen.findByTestId('config-drift-banner'))
@@ -981,20 +912,16 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
         .click();
     });
     await confirmDialog('Откатить к версии панели');
-    expect(
-      calls.some(
-        (c) =>
-          c.method === 'POST' &&
-          c.url.endsWith('/api/v1/servers/abc/configs/MOTD.cfg/drift/revert'),
-      ),
-    ).toBe(true);
+    // Reverting restores the latest stored version.
+    const revert = calls.find((c) => c.method === 'POST');
+    expect(revert?.url).toBe('/api/v1/servers/abc/config/MOTD.cfg/restore');
+    expect(JSON.parse(revert?.body ?? '{}')).toEqual({ version: 1 });
   });
 
   it('does not call accept/revert when the confirmation is declined', async () => {
     const calls = installFetch({
       fileName: 'MOTD.cfg',
       content: 'panel text\n',
-      behavior: 'hot_reload',
       drift: [DRIFT_ITEM],
     });
     await renderPage();
@@ -1020,7 +947,6 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     const calls = installFetch({
       fileName: 'MOTD.cfg',
       content: 'disk content\n',
-      behavior: 'hot_reload',
       drift: [DRIFT_ITEM],
     });
     await renderPage();
@@ -1032,8 +958,7 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     expect(
       calls.some(
         (c) =>
-          c.method === 'GET' &&
-          c.url.endsWith('/api/v1/servers/abc/configs/MOTD.cfg/versions/tip-0001'),
+          c.method === 'GET' && c.url.endsWith('/api/v1/servers/abc/config/MOTD.cfg/versions/1'),
       ),
     ).toBe(true);
   });
@@ -1042,7 +967,6 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
     });
     await renderPage();
     await openFile('Server.cfg');
@@ -1057,7 +981,7 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
       calls.some(
         (c) =>
           c.method === 'POST' &&
-          c.url.endsWith('/api/v1/servers/abc/configs/Server.cfg/reset-default'),
+          c.url.endsWith('/api/v1/servers/abc/config/Server.cfg/reset-default'),
       ),
     ).toBe(true);
   });
@@ -1066,7 +990,6 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
     installFetch({
       fileName: 'Admins.cfg',
       content: MANAGED_ADMINS_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Admins.cfg');
@@ -1076,14 +999,11 @@ describe('ConfigsPage — config drift (CFG-2 #64)', () => {
 
 describe('ConfigsPage — вкладки и история версий', () => {
   const VERSION: VersionFixture = {
-    id: 'ver-0001',
+    file: 'Server.cfg',
+    version: 1,
     sha256: 'abcdef0123456789',
-    parent_version_id: null,
-    author_player_id: 'player-1',
-    author_canonical_name: 'Ivan_Admin',
-    author_ip: null,
-    message: 'поднял лимит игроков',
-    size: 42,
+    author_player_id: 7,
+    author_service_account_id: null,
     created_at: '2026-07-26T10:00:00.000Z',
   };
 
@@ -1091,7 +1011,6 @@ describe('ConfigsPage — вкладки и история версий', () => 
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       versions: [VERSION],
     });
     await renderPage();
@@ -1105,14 +1024,13 @@ describe('ConfigsPage — вкладки и история версий', () => 
     expect(screen.getByRole('columnheader', { name: 'Автор' })).toBeInTheDocument();
     // Regression: the column read `author_email`, a field the API never sends, so every row
     // showed «—» instead of who made the change.
-    expect(screen.getByText('Ivan_Admin')).toBeInTheDocument();
+    expect(screen.getByText('player:7')).toBeInTheDocument();
   });
 
   it('пустая история объявляется отдельным состоянием, а не пустой таблицей', async () => {
     installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       versions: [],
     });
     await renderPage();
@@ -1130,7 +1048,6 @@ describe('ConfigsPage — вкладки и история версий', () => 
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       versions: [VERSION],
     });
     await renderPage();
@@ -1141,15 +1058,14 @@ describe('ConfigsPage — вкладки и история версий', () => 
 
     await clickButton('Восстановить');
     await cancelDialog();
-    expect(calls.some((c) => c.method === 'POST' && c.url.includes('/restore/'))).toBe(false);
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/restore'))).toBe(false);
 
     await clickButton('Восстановить');
     await confirmDialog('Восстановить как новую версию');
     expect(
       calls.some(
         (c) =>
-          c.method === 'POST' &&
-          c.url.endsWith('/api/v1/servers/abc/configs/Server.cfg/restore/ver-0001'),
+          c.method === 'POST' && c.url.endsWith('/api/v1/servers/abc/config/Server.cfg/restore'),
       ),
     ).toBe(true);
   });
@@ -1172,14 +1088,14 @@ describe('ConfigsPage — несохранённые правки при пер�
     expect(screen.getByRole('heading', { name: 'Открыть другой файл?' })).toBeInTheDocument();
 
     await cancelDialog();
-    expect(calls.some((c) => c.url.endsWith('/configs/MOTD.cfg'))).toBe(false);
+    expect(calls.some((c) => c.url.endsWith('/config/MOTD.cfg'))).toBe(false);
     expect(screen.getByText('изменено')).toBeInTheDocument();
 
     await act(async () => {
       screen.getByText('MOTD.cfg').click();
     });
     await confirmDialog('Открыть без сохранения');
-    expect(calls.some((c) => c.url.endsWith('/api/v1/servers/abc/configs/MOTD.cfg'))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith('/api/v1/servers/abc/config/MOTD.cfg'))).toBe(true);
     expect(screen.queryByText('изменено')).not.toBeInTheDocument();
   });
 
@@ -1193,7 +1109,7 @@ describe('ConfigsPage — несохранённые правки при пер�
     });
 
     expect(screen.queryByRole('heading', { name: 'Открыть другой файл?' })).not.toBeInTheDocument();
-    expect(calls.some((c) => c.url.endsWith('/api/v1/servers/abc/configs/MOTD.cfg'))).toBe(true);
+    expect(calls.some((c) => c.url.endsWith('/api/v1/servers/abc/config/MOTD.cfg'))).toBe(true);
   });
 });
 
@@ -1202,7 +1118,6 @@ describe('ConfigsPage — полоса ошибки', () => {
     const calls = installFetch({
       fileName: 'Server.cfg',
       content: SERVER_CRLF_CONTENT,
-      behavior: 'requires_restart',
       putStatus: 500,
     });
     await renderPage();
@@ -1216,7 +1131,7 @@ describe('ConfigsPage — полоса ошибки', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Запрос к серверу не прошёл');
     const getsBefore = calls.filter(
-      (c) => c.method === 'GET' && c.url.endsWith('/api/v1/servers/abc/configs/Server.cfg'),
+      (c) => c.method === 'GET' && c.url.endsWith('/api/v1/servers/abc/config/Server.cfg'),
     ).length;
 
     await clickButton('Повторить');
@@ -1224,7 +1139,7 @@ describe('ConfigsPage — полоса ошибки', () => {
     // Файл не перечитан, правка на месте: список файлов обновился, редактор — нет.
     expect(
       calls.filter(
-        (c) => c.method === 'GET' && c.url.endsWith('/api/v1/servers/abc/configs/Server.cfg'),
+        (c) => c.method === 'GET' && c.url.endsWith('/api/v1/servers/abc/config/Server.cfg'),
       ).length,
     ).toBe(getsBefore);
     expect(screen.getByText('изменено')).toBeInTheDocument();
@@ -1233,57 +1148,41 @@ describe('ConfigsPage — полоса ошибки', () => {
 });
 
 describe('ConfigsPage — blame', () => {
-  function installBlame(truncated: boolean) {
-    installTwoFiles();
-    const inner = globalThis.fetch as Mock<typeof fetch>;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, init?: RequestInit) => {
-        if (url.endsWith('/configs/Server.cfg/blame')) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                lines: [
-                  {
-                    text: '[SquadName]',
-                    version_id: 'aaaaaaaa-0000',
-                    author_player_id: null,
-                    created_at: '2026-09-01T00:00:00.000Z',
-                  },
-                ],
-                authors: {},
-                truncated,
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        return inner(url, init);
-      }),
-    );
-  }
-
-  it('warns that older history was folded into the oldest shown version (#36)', async () => {
-    installBlame(true);
+  it('shows who wrote each line from GET …/blame', async () => {
+    installBackend({
+      files: { 'Server.cfg': { content: BODIES['Server.cfg'] ?? '', sha256: 'sha', version: 3 } },
+      blame: {
+        file: 'Server.cfg',
+        lines: [
+          {
+            line: 1,
+            text: '[SquadName]',
+            version: 3,
+            author_player_id: 42,
+            author_service_account_id: null,
+            created_at: '2026-09-01T00:00:00.000Z',
+          },
+          {
+            line: 2,
+            text: 'ServerName="A"',
+            version: 1,
+            author_player_id: null,
+            author_service_account_id: null,
+            created_at: '2026-08-01T00:00:00.000Z',
+          },
+        ],
+      },
+    });
     await renderPage();
     await openFile('Server.cfg');
     const tab = await screen.findByRole('tab', { name: 'Blame' });
     await act(async () => {
       tab.click();
     });
-    expect(await screen.findByText('Показаны только последние версии файла')).toBeInTheDocument();
-  });
-
-  it('shows no such note for a complete history', async () => {
-    installBlame(false);
-    await renderPage();
-    await openFile('Server.cfg');
-    const tab = await screen.findByRole('tab', { name: 'Blame' });
-    await act(async () => {
-      tab.click();
-    });
-    expect(await screen.findByText('[SquadName]')).toBeInTheDocument();
-    expect(screen.queryByText('Показаны только последние версии файла')).not.toBeInTheDocument();
+    const table = await screen.findByRole('table', { name: 'Авторство строк файла' });
+    expect(within(table).getByText('player:42')).toBeInTheDocument();
+    expect(within(table).getByText('панель')).toBeInTheDocument();
+    expect(within(table).getByText('[SquadName]')).toBeInTheDocument();
   });
 });
 
@@ -1297,34 +1196,31 @@ describe('ConfigsPage — опрос сервера (#1335)', () => {
     Reflect.deleteProperty(document, 'visibilityState');
   });
 
-  it('не опрашивает список файлов по таймеру и молчит на скрытой вкладке', async () => {
+  it('опрашивает дрейф по списку файлов раз в 8 с и молчит на скрытой вкладке', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const calls = installTwoFiles();
     await renderPage();
     await screen.findByText('MOTD.cfg');
-    const count = (suffix: string) => calls.filter((c) => c.url.endsWith(suffix)).length;
-    const listBefore = count('/configs');
-    const driftBefore = count('/configs/drift');
+    // The backend has no drift route: drift is read from the file list, the only polled request.
+    const count = () => calls.filter((c) => c.url.endsWith('/api/v1/servers/abc/config')).length;
+    const before = count();
 
-    // Каждый ответ успевает разобраться между тиками: опрос дрейфа пропускает
-    // тик, пока предыдущий запрос ещё в полёте, а не наслаивает на него новый.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8000 * 3);
     });
-    expect(count('/configs')).toBe(listBefore);
-    expect(count('/configs/drift')).toBe(driftBefore + 3);
+    expect(count()).toBe(before + 3);
 
     setVisibility('hidden');
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8000 * 3);
     });
-    expect(count('/configs/drift')).toBe(driftBefore + 3);
+    expect(count()).toBe(before + 3);
 
     setVisibility('visible');
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
-    expect(count('/configs')).toBe(listBefore + 1);
+    expect(count()).toBeGreaterThan(before + 3);
   });
 });
 
@@ -1334,50 +1230,16 @@ describe('ConfigsPage — гонка ответов при переключен�
     const serverCfgResponse = new Promise<Response>((resolve) => {
       resolveServerCfg = resolve;
     });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string) => {
-        if (url.endsWith('/configs/drift')) {
-          return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
-        }
-        if (url.endsWith('/api/v1/me')) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ permissions: [] }), { status: 200 }),
-          );
-        }
-        if (url.endsWith('/configs')) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                items: Object.entries(BODIES).map(([name, body]) => ({
-                  name,
-                  size: body.length,
-                  sha256: `sha-${name}`,
-                  behavior: 'hot_reload',
-                  exists: true,
-                })),
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        if (url.endsWith('/configs/Server.cfg')) return serverCfgResponse;
-        if (url.endsWith('/configs/MOTD.cfg')) {
-          return Promise.resolve(
-            new Response(
-              JSON.stringify({
-                name: 'MOTD.cfg',
-                content: BODIES['MOTD.cfg'],
-                sha256: 'sha-MOTD.cfg',
-                behavior: 'hot_reload',
-              }),
-              { status: 200 },
-            ),
-          );
-        }
-        return Promise.resolve(new Response('not found', { status: 404 }));
-      }),
-    );
+    installBackend({
+      files: Object.fromEntries(
+        Object.entries(BODIES).map(([name, body]) => [
+          name,
+          { content: body, sha256: `sha-${name}` },
+        ]),
+      ),
+      permissions: [],
+      route: (url) => (url.endsWith('/config/Server.cfg') ? serverCfgResponse : undefined),
+    });
 
     await renderPage();
 
@@ -1394,10 +1256,11 @@ describe('ConfigsPage — гонка ответов при переключен�
       resolveServerCfg(
         new Response(
           JSON.stringify({
-            name: 'Server.cfg',
+            file: 'Server.cfg',
             content: BODIES['Server.cfg'],
             sha256: 'sha-Server.cfg',
-            behavior: 'hot_reload',
+            version: null,
+            drifted: true,
           }),
           { status: 200 },
         ),
@@ -1406,62 +1269,29 @@ describe('ConfigsPage — гонка ответов при переключен�
     await act(async () => {});
 
     // The editor content must be MOTD's, never Server.cfg's stale payload (which would be PUT back
-    // to /configs/MOTD.cfg on save).
+    // to /config/MOTD.cfg on save).
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', BODIES['MOTD.cfg']);
   });
 });
 
 describe('ConfigsPage — состояние файла и защита правок (#610-#612)', () => {
   const VERSION: VersionFixture = {
-    id: 'ver-0001',
+    file: 'Server.cfg',
+    version: 1,
     sha256: 'abcdef0123456789',
-    parent_version_id: null,
-    author_player_id: 'player-1',
-    author_canonical_name: 'Ivan_Admin',
-    author_ip: null,
-    message: 'правка',
-    size: 42,
+    author_player_id: 7,
+    author_service_account_id: null,
     created_at: '2026-07-26T10:00:00.000Z',
   };
 
   function installFilesWithHistory(names: string[]): FetchCall[] {
-    const calls: FetchCall[] = [];
-    const json = (payload: unknown) =>
-      Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, init?: RequestInit) => {
-        const method = (init?.method ?? 'GET').toUpperCase();
-        calls.push({ method, url, body: init?.body as string | undefined });
-        if (url.endsWith('/configs/drift')) return json({ items: [] });
-        if (url.endsWith('/api/v1/me')) return json({ permissions: WRITE_PERMISSIONS });
-        if (url.includes('/history')) return json({ items: [VERSION] });
-        if (method === 'POST') return json({ ok: true });
-        if (url.includes('/versions/')) return json({ content: 'старое\n' });
-        if (url.endsWith('/configs')) {
-          return json({
-            items: names.map((name) => ({
-              name,
-              size: 5,
-              sha256: `sha-${name}`,
-              behavior: 'hot_reload',
-              exists: true,
-            })),
-          });
-        }
-        const hit = names.find((name) => url.endsWith(`/configs/${name}`));
-        if (hit) {
-          return json({
-            name: hit,
-            content: `${hit}\n`,
-            sha256: `sha-${hit}`,
-            behavior: 'hot_reload',
-          });
-        }
-        return Promise.resolve(new Response('not found', { status: 404 }));
-      }),
-    );
-    return calls;
+    return installBackend({
+      files: Object.fromEntries(
+        names.map((name) => [name, { content: `${name}\n`, sha256: `sha-${name}`, version: 1 }]),
+      ),
+      versions: [VERSION],
+      versionContent: 'старое\n',
+    });
   }
 
   it('сбрасывает открытое сравнение версий при переходе на другой файл', async () => {
@@ -1526,14 +1356,11 @@ interface ScriptedDisk {
 }
 
 const VERSION_FIXTURE: VersionFixture = {
-  id: 'ver-0001',
+  file: 'Server.cfg',
+  version: 1,
   sha256: 'abcdef0123456789',
-  parent_version_id: null,
-  author_player_id: 'player-1',
-  author_canonical_name: 'Ivan_Admin',
-  author_ip: null,
-  message: 'правка',
-  size: 42,
+  author_player_id: 7,
+  author_service_account_id: null,
   created_at: '2026-07-26T10:00:00.000Z',
 };
 
@@ -1545,58 +1372,62 @@ function installScriptedFetch(opts: {
   drift?: DriftItemFixture[];
   meStatus?: number;
 }): FetchCall[] {
-  const calls: FetchCall[] = [];
-  const json = (payload: unknown, status = 200) =>
-    Promise.resolve(new Response(JSON.stringify(payload), { status }));
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string, init?: RequestInit) => {
-      const method = (init?.method ?? 'GET').toUpperCase();
-      calls.push({ method, url, body: init?.body as string | undefined });
-      if (url.endsWith('/configs/drift')) return json({ items: opts.drift ?? [] });
-      if (url.endsWith('/api/v1/me')) {
-        if (opts.meStatus) return json({ error: 'boom' }, opts.meStatus);
-        return json({ permissions: opts.permissions ?? WRITE_PERMISSIONS });
+  const view = (): Record<string, FakeFile> => {
+    const files: Record<string, FakeFile> = {};
+    for (const [name, file] of Object.entries(opts.disk)) {
+      if (file === 'unreadable') {
+        files[name] = { content: '', sha256: 'unread', drifted: true };
+      } else {
+        files[name] = file
+          ? { content: file.content, sha256: file.sha256 }
+          : { content: '', sha256: null, version: 1 };
       }
-      if (url.includes('/history')) return json({ items: [VERSION_FIXTURE] });
-      if (method === 'POST') {
-        return opts.onPost ? opts.onPost(url) : json({ ok: true, unchanged: false });
+    }
+    for (const d of opts.drift ?? []) {
+      const disk = files[d.name];
+      files[d.name] = {
+        content: disk?.content ?? 'disk content\n',
+        sha256: disk?.sha256 ?? d.disk_sha256,
+        version: d.version,
+        versionSha: d.version_sha256,
+        drifted: d.state === 'drift',
+      };
+    }
+    return files;
+  };
+  return installBackend({
+    files: view,
+    permissions: opts.permissions,
+    versions: [VERSION_FIXTURE],
+    put: opts.onPut
+      ? (name, body) => Promise.resolve(opts.onPut?.(name, body) as Response)
+      : undefined,
+    route: (url, method) => {
+      if (url.endsWith('/api/v1/me') && opts.meStatus) return failure(opts.meStatus, 'internal');
+      if (method === 'POST' && opts.onPost && !url.endsWith('/restart')) {
+        return Promise.resolve(opts.onPost(url));
       }
-      if (url.endsWith('/configs')) {
-        return json({
-          items: Object.entries(opts.disk).map(([name, file]) => ({
-            name,
-            size: typeof file === 'object' ? (file?.content.length ?? 0) : 0,
-            sha256: typeof file === 'object' ? (file?.sha256 ?? null) : null,
-            behavior: 'hot_reload',
-            exists: typeof file === 'object' && file !== null,
-            unreadable: file === 'unreadable',
-          })),
-        });
-      }
-      const name = Object.keys(opts.disk).find((candidate) =>
-        url.endsWith(`/configs/${candidate}`),
+      const name = Object.keys(opts.disk).find(
+        (candidate) =>
+          opts.disk[candidate] === 'unreadable' && url.endsWith(`/config/${candidate}`),
       );
-      if (!name) return Promise.resolve(new Response('not found', { status: 404 }));
-      if (method === 'PUT') {
-        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        return opts.onPut ? opts.onPut(name, body) : json({ unchanged: false, sha256: 'saved' });
-      }
-      const file = opts.disk[name];
-      if (file === 'unreadable') return json({ error: 'bridge_read_failed' }, 502);
-      if (!file) return json({ error: 'file_not_found' }, 404);
-      return json({ name, ...file, behavior: 'hot_reload' });
-    }),
-  );
-  return calls;
+      if (name && method === 'GET') return failure(503, 'agent_unavailable');
+      return undefined;
+    },
+  });
 }
 
 function putBodies(calls: FetchCall[]): Array<Record<string, unknown>> {
   return calls.filter((c) => c.method === 'PUT').map((c) => JSON.parse(c.body ?? '{}'));
 }
 
-describe('ConfigsPage — конфликт сохранения (stale_base)', () => {
-  const STALE = { error: 'stale_base', current_sha256: 'disk-sha' };
+describe('ConfigsPage — конфликт сохранения (config_conflict)', () => {
+  const STALE = {
+    code: 'config_conflict',
+    message: 'the file changed since it was read; reload it and retry',
+    details: { current_sha256: 'disk-sha' },
+    request_id: 'req-1',
+  };
 
   async function editAndSave(text: string) {
     await openFile('Server.cfg');
@@ -1790,8 +1621,7 @@ describe('ConfigsPage — файл, который не удалось проч�
     expect(screen.queryByTestId('monaco-stub')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Изменить' })).not.toBeInTheDocument();
     expect(screen.getByText('Не удалось открыть файл')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('Панель не смогла прочитать файл');
-    expect(screen.getByText('не читается')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Агент хоста недоступен');
   });
 });
 
@@ -1825,7 +1655,7 @@ describe('ConfigsPage — файла нет на диске', () => {
     await clickButton('Сохранить');
 
     const [put] = putBodies(calls);
-    expect(put).toEqual({ content: 'Welcome\n' });
+    expect(put).toEqual({ content: 'Welcome\n', base_sha256: null });
     expect(screen.queryByTestId('missing-file-notice')).not.toBeInTheDocument();
   });
 });
@@ -1839,7 +1669,9 @@ describe('ConfigsPage — сообщения об успехе и устарев
     await confirmDialog('Сбросить к дефолту');
     await act(async () => {});
 
-    expect(screen.getByText('Server.cfg: сброшен к депо-дефолту')).toBeInTheDocument();
+    expect(
+      screen.getByText('Server.cfg: сброшен к депо-дефолту — применится после рестарта сервера'),
+    ).toBeInTheDocument();
   });
 
   it('сохраняет сообщение «Восстановлено» после перечитывания файла', async () => {
@@ -1853,7 +1685,9 @@ describe('ConfigsPage — сообщения об успехе и устарев
     await confirmDialog('Восстановить как новую версию');
     await act(async () => {});
 
-    expect(screen.getByText('Восстановлено как новая версия')).toBeInTheDocument();
+    expect(
+      screen.getByText('Восстановлено как новая версия — применится после рестарта сервера'),
+    ).toBeInTheDocument();
   });
 
   it('сохраняет сообщение о принятии дрейфа после перечитывания файла', async () => {
@@ -1865,7 +1699,7 @@ describe('ConfigsPage — сообщения об успехе и устарев
           state: 'drift',
           disk_sha256: 'a',
           version_sha256: 'b',
-          tip_version_id: 'v1',
+          version: 1,
         },
       ],
     });
@@ -1910,7 +1744,7 @@ describe('ConfigsPage — сообщения об успехе и устарев
     });
     await act(async () => {});
     const serverReadsBefore = calls.filter(
-      (c) => c.method === 'GET' && c.url.endsWith('/configs/Server.cfg'),
+      (c) => c.method === 'GET' && c.url.endsWith('/config/Server.cfg'),
     ).length;
 
     await act(async () => {
@@ -1920,7 +1754,7 @@ describe('ConfigsPage — сообщения об успехе и устарев
 
     expect(screen.getByTestId('monaco-stub')).toHaveAttribute('data-value', 'motd text\n');
     expect(
-      calls.filter((c) => c.method === 'GET' && c.url.endsWith('/configs/Server.cfg')).length,
+      calls.filter((c) => c.method === 'GET' && c.url.endsWith('/config/Server.cfg')).length,
     ).toBe(serverReadsBefore);
   });
 });
@@ -2023,7 +1857,7 @@ describe('ConfigsPage — права на запись', () => {
           state: 'drift',
           disk_sha256: 'a',
           version_sha256: 'b',
-          tip_version_id: 'v1',
+          version: 1,
         },
       ],
     });
@@ -2061,7 +1895,6 @@ describe('ConfigsPage — подсветка managed-сегмента после
     installFetch({
       fileName: 'Admins.cfg',
       content: MANAGED_ADMINS_CONTENT,
-      behavior: 'hot_reload',
     });
     await renderPage();
     await openFile('Admins.cfg');
@@ -2081,17 +1914,9 @@ describe('ConfigsPage — подсветка managed-сегмента после
   });
 });
 
-describe('ConfigsPage — итог записи в живой сервер', () => {
-  async function saveWith(reload: unknown, permissions = WRITE_PERMISSIONS) {
-    installScriptedFetch({
-      disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } },
-      permissions,
-      onPut: () =>
-        new Response(
-          JSON.stringify({ behavior: 'hot_reload', unchanged: false, sha256: 'b', reload }),
-          { status: 200 },
-        ),
-    });
+describe('ConfigsPage — итог записи', () => {
+  it('говорит, что правка применится после рестарта: бэкенд не перечитывает конфиги сам', async () => {
+    installScriptedFetch({ disk: { 'Server.cfg': { content: 'base\n', sha256: 'a' } } });
     await renderPage();
     await openFile('Server.cfg');
     await startEditing();
@@ -2099,71 +1924,26 @@ describe('ConfigsPage — итог записи в живой сервер', () 
       editorCapture.onChange?.('base\nMaxPlayers=100\n');
     });
     await clickButton('Сохранить');
-  }
-
-  it('говорит «применено» только когда сервер подтвердил перечитывание', async () => {
-    await saveWith({ applied: true, via: 'worker-rcon', command: 'AdminReloadServerConfig' });
-
-    expect(screen.getByText('Сохранено и применено: сервер перечитал конфиги')).toBeInTheDocument();
-    expect(screen.queryByTestId('write-warning')).not.toBeInTheDocument();
-  });
-
-  it('предупреждает, что правка не дошла до игры, если RCON не ответил, и предлагает рестарт', async () => {
-    // Regression: the page said «Squad перечитает в течение ~60 секунд» whatever the API
-    // reported, so a failed reload looked like a success.
-    await saveWith({ applied: false, reason: 'rcon_failed', detail: 'timeout' }, [
-      ...WRITE_PERMISSIONS,
-      'server:restart',
-    ]);
-
-    const warning = screen.getByTestId('write-warning');
-    expect(warning).toHaveTextContent('сервер не подтвердил перечитывание конфигов (timeout)');
-    expect(within(warning).getByRole('button', { name: 'Рестарт сервера' })).toBeInTheDocument();
-  });
-
-  it('для остановленного сервера говорит, что файл прочитается при запуске', async () => {
-    await saveWith({ applied: false, reason: 'not_running', detail: 'stopped' });
 
     expect(
-      screen.getByText('Сохранено — сервер не запущен, файл прочитается при запуске'),
+      await screen.findByText('Сохранено — применится после рестарта сервера'),
     ).toBeInTheDocument();
   });
 });
 
-describe('ConfigsPage — внешний сервер и нет права на чтение', () => {
-  function installListAnswer(status: number, body: unknown) {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string) => {
-        if (url.endsWith('/api/v1/me')) {
-          return Promise.resolve(
-            new Response(JSON.stringify({ permissions: [] }), { status: 200 }),
-          );
-        }
-        return Promise.resolve(new Response(JSON.stringify(body), { status }));
-      }),
-    );
-  }
-
-  it('объясняет, почему у внешнего сервера нет файлов, без «Повторить» и пустого списка', async () => {
-    installListAnswer(409, { error: 'external_server', message: 'hosted outside the panel' });
-    await renderPage();
-    await act(async () => {});
-
-    expect(await screen.findByText('Файлы этого сервера панели недоступны')).toBeInTheDocument();
-    expect(screen.getByText(/Сервер внешний/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Файл не выбран')).not.toBeInTheDocument();
-    expect(screen.queryByText('Файлы')).not.toBeInTheDocument();
-  });
-
-  it('называет недостающее право config:view вместо ошибки запроса', async () => {
-    installListAnswer(403, { error: 'forbidden' });
+describe('ConfigsPage — нет права на чтение', () => {
+  it('объясняет, что нет доступа, вместо ошибки запроса', async () => {
+    installBackend({
+      files: {},
+      permissions: [],
+      route: (url) => (url.endsWith('/config') ? failure(403, 'forbidden') : undefined),
+    });
     await renderPage();
     await act(async () => {});
 
     expect(await screen.findByText('Нет доступа к конфигам')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument();
   });
 });
 
@@ -2303,59 +2083,33 @@ describe('ConfigsPage — восстановление версии не ост�
   it('после восстановления соседний файл открывается без вопроса о несохранённых правках', async () => {
     const restored = '[SquadName]\nServerName="restored"\n';
     let afterRestore = false;
-    const json = (payload: unknown) =>
-      Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, init?: RequestInit) => {
-        const method = (init?.method ?? 'GET').toUpperCase();
-        if (url.endsWith('/configs/drift')) return json({ items: [] });
-        if (url.endsWith('/api/v1/me')) return json({ permissions: WRITE_PERMISSIONS });
-        if (url.includes('/history')) {
-          return json({
-            items: [
-              {
-                id: 'ver-0001',
-                sha256: 'abcdef0123456789',
-                parent_version_id: null,
-                author_player_id: 'player-1',
-                author_canonical_name: 'Ivan_Admin',
-                author_ip: null,
-                message: 'старая версия',
-                size: restored.length,
-                created_at: '2026-07-26T10:00:00.000Z',
-              },
-            ],
-          });
-        }
-        if (method === 'POST' && url.includes('/restore/')) {
-          afterRestore = true;
-          return json({ ok: true });
-        }
-        if (url.endsWith('/configs')) {
-          return json({
-            items: Object.entries(BODIES).map(([name, body]) => ({
-              name,
-              size: body.length,
-              sha256: `sha-${name}`,
-              behavior: 'hot_reload',
-              exists: true,
-            })),
-          });
-        }
-        const hit = Object.keys(BODIES).find((name) => url.endsWith(`/configs/${name}`));
-        if (hit) {
-          const content = hit === 'Server.cfg' && afterRestore ? restored : BODIES[hit];
-          return json({
-            name: hit,
-            content,
-            sha256: `sha-${hit}-${afterRestore}`,
-            behavior: 'hot_reload',
-          });
-        }
-        return Promise.resolve(new Response('not found', { status: 404 }));
-      }),
-    );
+    installBackend({
+      files: () =>
+        Object.fromEntries(
+          Object.entries(BODIES).map(([name, body]) => [
+            name,
+            {
+              content: name === 'Server.cfg' && afterRestore ? restored : body,
+              sha256: `sha-${name}-${afterRestore}`,
+              version: 1,
+            },
+          ]),
+        ),
+      versions: [
+        {
+          file: 'Server.cfg',
+          version: 1,
+          sha256: 'abcdef0123456789',
+          author_player_id: 7,
+          author_service_account_id: null,
+          created_at: '2026-07-26T10:00:00.000Z',
+        },
+      ],
+      route: (url, method) => {
+        if (method === 'POST' && url.endsWith('/restore')) afterRestore = true;
+        return undefined;
+      },
+    });
     await renderPage();
     await openFile('Server.cfg');
     // @monaco-editor/react applies a new value to a read-only editor with setValue, which fires
