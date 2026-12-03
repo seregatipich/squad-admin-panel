@@ -28,7 +28,6 @@ import { parseWholeNumber } from '../../form-numbers';
 import { ConfigSnapshotSection } from './ConfigSnapshotSection';
 import { ConnectionSection } from './ConnectionSection';
 import { EffectiveAdminsSection } from './EffectiveAdminsSection';
-import { EffectiveBansSection } from './EffectiveBansSection';
 import {
   describeSettingsError,
   fetchValidated,
@@ -485,7 +484,6 @@ export default function SettingsPage({ params }: { params: Promise<{ id: string 
             </SettingsSection>
             <SettingsSection section="admins" title={SECTION_TITLE.admins}>
               <RemoteListsSection serverId={id} />
-              <EffectiveBansSection serverId={id} />
               <EffectiveAdminsSection serverId={id} />
             </SettingsSection>
             <SettingsSection section="tags" title={SECTION_TITLE.tags} titleHidden>
