@@ -2,7 +2,7 @@
 
 import 'flag-icons/css/flag-icons.min.css';
 import type { ServerListResponse } from '@squad/shared-types';
-import { use, useState } from 'react';
+import { use } from 'react';
 import { RoleBadge } from '@/components/RoleBadge';
 import {
   Button,
@@ -19,37 +19,15 @@ import { parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
 import { canBanNick, hasPermission, useMe } from '@/lib/me-context';
 import { useApiResource, useCachedResource } from '@/lib/use-polled-resource';
-import { ActivityCard } from './ActivityCard';
-import { ChatCard } from './ChatCard';
-import { CoplayCard, NotesCard, RolesCard } from './MainCards';
 import { OnlineCard } from './OnlineCard';
+import { ProfileFeed } from './ProfileFeed';
 import { ProfileHeader } from './ProfileHeader';
-import { PROFILE_ANCHOR, type ProfileSection, ProfileSectionNav } from './ProfileSectionNav';
-import s from './profile.module.css';
 import { activeBanLine, fmtHours, fmtShortDate } from './profile-format';
 import { IdentityCard, NowPlayingCard } from './SideCards';
+import { CoplayCard, RolesCard } from './SideLists';
 
-/** Якоря блоков профиля: `#notes` уже ведут сюда из ленты заметок. */
-const ANCHOR = {
-  overview: 'overview',
-  punishments: 'punishments',
-  notes: 'notes',
-  chat: 'chat',
-  online: 'online',
-} as const;
-
-/** Ряд «вкладок» профиля (§2.C); «Чат» — только с правом читать события, как и сам блок. */
-function profileSections(canViewChat: boolean, counts: { notes?: number }): ProfileSection[] {
-  return [
-    { id: ANCHOR.overview, label: 'Обзор' },
-    { id: ANCHOR.punishments, label: 'Наказания' },
-    ...(canViewChat ? [{ id: ANCHOR.chat, label: 'Чат' }] : []),
-    { id: ANCHOR.online, label: 'Онлайн' },
-    { id: ANCHOR.notes, label: 'Заметки', count: counts.notes },
-    // No «Доказательства»: the old section called /players/{id}/media and /media/{id}/stream, which
-    // garnison-backend lacks (TeamLead: hidden until ported to /media?entity_type&entity_id).
-  ];
-}
+/** Якорь ленты: ссылки `/players/:id#notes` из ленты заметок ведут к ней. */
+const NOTES_ANCHOR = 'notes';
 
 const BACK_TO_LIST = { backHref: '/players', backLabel: 'К списку игроков' } as const;
 
@@ -59,7 +37,7 @@ const ACTIONS_LIMIT = 50;
 /**
  * Player profile (`/players/<players.id>`): one `GET /players/{id}/dossier` feeds the header,
  * the in-game strip, roles and identification; the journal, chat, online and notes
- * cards load their own routes. A wide main column and a narrow sticky side column.
+ * cards load their own routes. One feed in the wide main column (decisions, chat and notes together) and a 360px side column.
  */
 export default function PlayerDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id: rawId } = use(params);
@@ -72,7 +50,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const canViewIps = hasPermission(me, 'player:view_ips');
   const ips = useApiResource<PlayerIp[]>(id !== null && canViewIps ? playerIpsPath(id) : null);
   const servers = useCachedResource<ServerListResponse>(id === null ? null : '/api/v1/servers');
-  const [notesTotal, setNotesTotal] = useState<number | undefined>(undefined);
   const actions = useApiResource<Page<ActionView>>(
     id === null ? null : `/api/v1/players/${id}/moderation-actions?limit=${ACTIONS_LIMIT}`,
   );
@@ -135,7 +112,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
   const roleNames = roles?.map((role) => role.role) ?? [];
 
   return (
-    <div className={s.root}>
+    <PageContainer width="wide">
       <ProfileHeader
         back={{ href: BACK_TO_LIST.backHref, label: BACK_TO_LIST.backLabel }}
         playerId={playerId}
@@ -172,61 +149,39 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           ) : null
         }
       />
-      {/* §2.C: «Сейчас в игре» — полосой сразу под шапкой, до вкладок, на любой ширине. */}
-      <div className={s.nowTop}>
-        <NowPlayingCard
-          live={liveEntry}
-          serverName={liveEntry ? serverName(liveEntry.server_id) : null}
-          steamId64={profile.steam_id}
-          name={name}
-        />
-      </div>
-      <ProfileSectionNav
-        sections={profileSections(hasPermission(me, 'events:view'), {
-          notes: notesTotal,
-        })}
+      {/* §2.C: «Сейчас в игре» — одной строкой сразу под шапкой, на любой ширине. */}
+      <NowPlayingCard
+        live={liveEntry}
+        serverName={liveEntry ? serverName(liveEntry.server_id) : null}
+        steamId64={profile.steam_id}
+        name={name}
       />
-      <div id={ANCHOR.overview} className={`${s.mn} ${PROFILE_ANCHOR}`}>
-        <div className={s.center}>
-          <div id={ANCHOR.punishments} className={PROFILE_ANCHOR}>
-            <ActivityCard
-              playerId={playerId}
-              actions={actionRows}
-              actionsError={actions.errorMessage}
-              activeBanIds={activeBanIds}
-              serverNames={serverNames}
-              canViewEvents={hasPermission(me, 'events:view')}
-            />
-          </div>
-          <div className={s.duo}>
-            <RolesCard roles={roles} />
-            <CoplayCard playerId={playerId} />
-          </div>
-          {hasPermission(me, 'events:view') ? (
-            <div id={ANCHOR.chat} className={PROFILE_ANCHOR}>
-              <ChatCard playerId={playerId} />
-            </div>
-          ) : null}
-          <div id={ANCHOR.online} className={PROFILE_ANCHOR}>
-            <OnlineCard playerId={playerId} />
-          </div>
-          <div id={ANCHOR.notes} className={PROFILE_ANCHOR}>
-            <NotesCard playerId={playerId} onTotal={setNotesTotal} />
-          </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        {/* `#notes` из ленты заметок ведёт сюда: заметки теперь часть общей ленты. */}
+        <div id={NOTES_ANCHOR} className="min-w-0 scroll-mt-[calc(var(--chrome-h,48px)+1rem)]">
+          <ProfileFeed
+            playerId={playerId}
+            actions={actionRows}
+            actionsError={actions.errorMessage}
+            activeBanIds={activeBanIds}
+            serverNames={serverNames}
+            canViewEvents={hasPermission(me, 'events:view')}
+          />
         </div>
-        <div className={`${s.center} ${s.side}`}>
-          <div className={s.idSlot}>
-            <IdentityCard
-              steamId64={profile.steam_id}
-              eosId={profile.eos_id}
-              currentName={name}
-              steam={steam}
-              names={profile.names}
-              ips={ips.data ?? null}
-            />
-          </div>
-        </div>
+        <aside className="min-w-0 space-y-4">
+          <IdentityCard
+            steamId64={profile.steam_id}
+            eosId={profile.eos_id}
+            currentName={name}
+            steam={steam}
+            names={profile.names}
+            ips={ips.data ?? null}
+          />
+          <RolesCard roles={roles} />
+          <CoplayCard playerId={playerId} />
+          <OnlineCard playerId={playerId} />
+        </aside>
       </div>
-    </div>
+    </PageContainer>
   );
 }

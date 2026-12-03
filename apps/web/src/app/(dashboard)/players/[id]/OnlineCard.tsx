@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Card, CardHeader, SegmentedControl } from '@/components/ui';
 import { parseDailyPresence, presenceDailyPath, presenceDays } from '@/lib/presence-daily';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
@@ -9,7 +10,6 @@ import {
   parsePrimetime,
   primetimeUrl,
 } from './primetime';
-import s from './profile.module.css';
 import {
   dailyAxisMax,
   dailyHours,
@@ -25,7 +25,7 @@ const X_LABELS = 6;
 /** Axis labels spread over `count` slots, the outer ones pinned to the edges. */
 function AxisLabels({ labels, total }: { labels: Array<[number, string]>; total: number }) {
   return (
-    <div className={s.xl} aria-hidden="true">
+    <div className="relative mt-1 h-4" aria-hidden="true">
       {labels.map(([index, text], position) => {
         const style =
           position === 0
@@ -34,7 +34,11 @@ function AxisLabels({ labels, total }: { labels: Array<[number, string]>; total:
               ? { right: 0 }
               : { left: `${((index + 0.5) / total) * 100}%`, transform: 'translateX(-50%)' };
         return (
-          <span key={index} style={style}>
+          <span
+            key={index}
+            className="absolute top-0 whitespace-nowrap font-mono text-2xs text-ink-4"
+            style={style}
+          >
             {text}
           </span>
         );
@@ -87,45 +91,43 @@ export function OnlineCard({ playerId }: { playerId: string }) {
   }
 
   return (
-    <section aria-label="Онлайн игрока" className={s.card}>
-      <div className={s.chd}>
-        <h2 className={s.ttl}>Онлайн</h2>
-      </div>
-      <div className={s.pres}>
+    <Card as="section" padding="none">
+      <CardHeader title="Онлайн" />
+      <div className="space-y-4 p-4">
         <div>
-          <div className={s.ph}>
-            <h3>Онлайн по дням</h3>
-            <fieldset className={s.seg}>
-              <legend className={s.sr}>Период</legend>
-              {([30, 90] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={range === value}
-                  onClick={() => {
-                    setRange(value);
-                    setSelected(-1);
-                  }}
-                >
-                  {value} дней
-                </button>
-              ))}
-            </fieldset>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[13px] font-medium text-ink">Онлайн по дням</h3>
+            <SegmentedControl
+              size="sm"
+              ariaLabel="Период"
+              value={String(range)}
+              items={[
+                { value: '30', label: '30 дней' },
+                { value: '90', label: '90 дней' },
+              ]}
+              onChange={(value) => {
+                setRange(value === '90' ? 90 : 30);
+                setSelected(-1);
+              }}
+            />
           </div>
-          <div className={s.psum}>
+          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 text-xs text-ink-3">
             <span>
-              Наиграно<b>{daily.data ? fmtHm(totalHours * 3600) : '—'}</b>
+              Наиграно{' '}
+              <b className="font-mono font-medium text-ink">
+                {daily.data ? fmtHm(totalHours * 3600) : '—'}
+              </b>
             </span>
-            <span className={s.nil} aria-hidden="true">
+            <span className="text-ink-4" aria-hidden="true">
               {selectedDayText}
             </span>
           </div>
-          <div className={s.pcw}>
+          <div className="mt-3">
             {daily.errorMessage ? (
-              <div className={s.err}>{daily.errorMessage}</div>
+              <div className="text-xs text-crit-ink">{daily.errorMessage}</div>
             ) : (
               <div
-                className={s.dch}
+                className="rounded-ctl outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
                 tabIndex={0}
                 role="slider"
                 aria-label="Онлайн по дням. Стрелки влево и вправо выбирают день"
@@ -148,31 +150,37 @@ export function OnlineCard({ playerId }: { playerId: string }) {
                   setSelected(next);
                 }}
               >
-                <div className={s.pl}>
-                  <div className={s.yax} aria-hidden="true">
+                <div className="flex gap-2">
+                  <div className="relative h-24 w-7 shrink-0" aria-hidden="true">
                     {ticks.map((tick) => (
-                      <span key={tick} style={{ bottom: `${(tick / axisMax) * 100}%` }}>
+                      <span
+                        key={tick}
+                        className="absolute right-0 translate-y-1/2 font-mono text-2xs leading-none text-ink-4"
+                        style={{ bottom: `${(tick / axisMax) * 100}%` }}
+                      >
                         {tick}ч
                       </span>
                     ))}
                   </div>
-                  <div className={s.plot}>
+                  <div className="relative min-w-0 flex-1">
                     <div
-                      className={s.bars}
+                      className="relative flex h-24 items-end border-b border-line-2"
                       aria-hidden="true"
                       onMouseMove={(event) => pickFromPointer(event.clientX, event.currentTarget)}
                     >
-                      {ticks.map((tick) => (
+                      {ticks.slice(1).map((tick) => (
                         <div
                           key={tick}
-                          className={s.gl}
+                          className="absolute left-0 right-0 h-px bg-line"
                           style={{ bottom: `${(tick / axisMax) * 100}%` }}
                         />
                       ))}
                       {days.map((day, index) => (
                         <i
                           key={day.day}
-                          className={index === selected ? s.on : undefined}
+                          className={`relative block min-w-0 flex-1 rounded-t-[1px] transition-colors ${
+                            index === selected ? 'bg-accent' : 'bg-accent/80'
+                          }`}
                           style={{
                             height: `${(day.hours / axisMax) * 100}%`,
                             margin: `0 ${gap / 2}px`,
@@ -187,28 +195,32 @@ export function OnlineCard({ playerId }: { playerId: string }) {
             )}
           </div>
         </div>
-        <div>
-          <div className={s.ph}>
-            <h3>Праймтайм</h3>
-            <span className={s.nil} title="Часовой пояс">
-              {fmtUtcOffset(PRIMETIME_OFFSET_MINUTES)}
+        <div className="border-t border-line pt-4">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-[13px] font-medium text-ink">Праймтайм</h3>
+            <span className="flex gap-2 text-xs text-ink-3">
+              <span className="font-mono" title="Часовой пояс">
+                {fmtUtcOffset(PRIMETIME_OFFSET_MINUTES)}
+              </span>
+              <span>за {PRIMETIME_WINDOW_DAYS} дней</span>
             </span>
           </div>
-          <div className={s.psum}>
-            <span className={s.nil}>за {PRIMETIME_WINDOW_DAYS} дней</span>
-          </div>
-          <div className={s.pcw}>
+          <div className="mt-3">
             {primetime.errorMessage ? (
-              <div className={s.err}>{primetime.errorMessage}</div>
+              <div className="text-xs text-crit-ink">{primetime.errorMessage}</div>
             ) : (
-              <div className={s.pl}>
-                <div className={`${s.yax} ${s.yaxNone}`} aria-hidden="true" />
-                <div className={s.plot}>
-                  <div className={`${s.bars} ${s.hrs}`} aria-hidden="true">
+              <div className="flex gap-2">
+                <div className="w-7 shrink-0" aria-hidden="true" />
+                <div className="relative min-w-0 flex-1">
+                  <div
+                    className="relative flex h-16 items-end border-b border-line-2"
+                    aria-hidden="true"
+                  >
                     {hist.map((minutes, hour) => (
                       <i
                         // biome-ignore lint/suspicious/noArrayIndexKey: the histogram is a fixed 24-hour axis
                         key={hour}
+                        className="mx-px block min-w-0 flex-1 rounded-t-[1px] bg-accent/80"
                         style={{ height: `${(minutes / histMax) * 100}%` }}
                       />
                     ))}
@@ -229,6 +241,6 @@ export function OnlineCard({ playerId }: { playerId: string }) {
           </div>
         </div>
       </div>
-    </section>
+    </Card>
   );
 }
