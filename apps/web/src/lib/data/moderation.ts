@@ -126,7 +126,11 @@ export function listNotes(
   query: PageQuery = {},
   options?: CallOptions,
 ): Promise<Page<NoteView>> {
-  return getJson<Page<NoteView>>(playerPath(player, 'notes'), { ...query }, options);
+  return getJson<Page<NoteView>>(
+    playerPath(player, 'notes'),
+    { cursor: query.cursor, limit: query.limit },
+    options,
+  );
 }
 
 /**
@@ -208,7 +212,11 @@ export function listModerationActions(
   query: PageQuery = {},
   options?: CallOptions,
 ): Promise<Page<ActionView>> {
-  return getJson<Page<ActionView>>(playerPath(player, 'moderation-actions'), { ...query }, options);
+  return getJson<Page<ActionView>>(
+    playerPath(player, 'moderation-actions'),
+    { cursor: query.cursor, limit: query.limit },
+    options,
+  );
 }
 
 export function revertModerationAction(actionId: number, reason: string): Promise<ActionView> {
