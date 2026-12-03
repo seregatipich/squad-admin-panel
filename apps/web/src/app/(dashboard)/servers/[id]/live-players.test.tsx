@@ -609,10 +609,7 @@ describe('LivePlayers — быстрые действия над игроком'
       await screen.findByText('Leader');
       fireEvent.click(screen.getByRole('button', { name: 'Leader' }));
       const card = await screen.findByRole('dialog');
-      expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
-        'href',
-        '/all-players/019e2000-0000-7000-8000-0000000000aa',
-      );
+      expect(within(card).queryByRole('link', { name: 'Профиль' })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /досье/i })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -729,8 +726,6 @@ describe('LivePlayers — быстрые действия над игроком'
 });
 
 describe('LivePlayers — карточка игрока следует за ростером', () => {
-  const LEADER_ID = '019e2000-0000-7000-8000-0000000000aa';
-
   function movedRoster(leaderPatch: Partial<(typeof ROSTER.players)[number]>) {
     return {
       ...ROSTER,
@@ -798,10 +793,7 @@ describe('LivePlayers — карточка игрока следует за ро
       );
 
       expect(within(card).getByText(/Команда 1 · Отряд 2/)).toBeInTheDocument();
-      expect(within(card).getByRole('link', { name: 'Профиль' })).toHaveAttribute(
-        'href',
-        `/all-players/${LEADER_ID}`,
-      );
+      expect(within(card).queryByRole('link', { name: 'Профиль' })).not.toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
   );

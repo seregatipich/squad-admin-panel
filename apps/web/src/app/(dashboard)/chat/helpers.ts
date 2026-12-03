@@ -1,7 +1,7 @@
 import type { ChatListQuery } from '@/lib/data/chat';
 import type { ChatChannel as ArchiveChannel, ChatDto } from '@/lib/data/dto';
 import { CHAT_CHANNELS } from '@/lib/data/dto';
-import { type PlayerId, parsePlayerId, playerHref as playerPageHref } from '@/lib/ids';
+import { type PlayerId, parsePlayerId } from '@/lib/ids';
 import type { ChatChannel, ChatMessage } from '@/lib/live-bus';
 
 /** Каналы архива — ровно те, что пишет бэкенд (`ChatDto.channel`). */
@@ -256,10 +256,6 @@ export function combineRows(liveRows: ChatRow[], pageRows: ChatRow[]): ChatRow[]
   const liveSignatures = new Set(liveRows.map(rowSignature));
   const deduped = pageRows.filter((row) => !liveSignatures.has(rowSignature(row)));
   return [...liveRows, ...deduped];
-}
-
-export function playerHref(row: ChatRow): string | null {
-  return row.playerId === null ? null : playerPageHref(row.playerId);
 }
 
 /** Подпись автора: ник живого кадра, затем ник из профиля, затем `#id`; без игрока — «Сервер». */

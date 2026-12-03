@@ -46,10 +46,7 @@ describe('PlayerActionCard — шапка и досье', () => {
     expect(screen.getByText(/командир/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Командир отряда' })).toBeInTheDocument();
     expect(screen.getByText(/на сервере/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Профиль' })).toHaveAttribute(
-      'href',
-      `/all-players/${PLAYER_ID}`,
-    );
+    expect(screen.queryByRole('link', { name: 'Профиль' })).not.toBeInTheDocument();
     expect(screen.getByText('Steam ID').nextElementSibling).toHaveTextContent(PROFILE.steam_id64);
     expect(screen.getByText('VAC').nextElementSibling).toHaveTextContent('да ×2');
     expect(screen.getByText('Локация').nextElementSibling).toHaveTextContent('DE');
