@@ -1,260 +1,157 @@
 'use client';
 
-import { isValidCron5 } from '@squad/shared-types';
 import { use, useState } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import { EntitySheet } from '@/components/templates';
 import {
+  AlertDialog,
   Badge,
   Button,
   Card,
   CardHeader,
-  DateField,
+  DateTime,
   EmptyState,
   FieldRow,
   IconButton,
   InlineBanner,
-  PageContainer,
   Select,
   Skeleton,
   Switch,
-  Table,
-  TableBody,
-  TableHead,
-  TableRow,
-  Td,
   TextInput,
-  Th,
   TrashIcon,
 } from '@/components/ui';
-import { apiFetch, apiSend } from '@/lib/api';
-import { formatDateTimeRu } from '@/lib/format';
+import { classifyLoadFailure } from '@/lib/data/access';
+import {
+  createScheduledTask,
+  deleteScheduledTask,
+  listScheduledTasks,
+  patchScheduledTask,
+  type ScheduledTask,
+  type TaskAction,
+  type TaskMode,
+} from '@/lib/data/server-ops';
+import { useHolds } from '@/lib/me-context';
+import { describeMutationError } from '@/lib/mutation-error';
 import { usePolledResource } from '@/lib/use-polled-resource';
-import { describeServerApiError } from '../../server-errors';
+import {
+  ACTION_LABELS,
+  bodyFromForm,
+  describeCron,
+  EMPTY_FORM,
+  MODE_LABELS,
+  SCHEDULE_ERRORS,
+  type TaskForm,
+} from './helpers';
 
-type ScheduleMode = 'one_off' | 'cron';
-type RunStatus = 'executed' | 'skipped_depot_update' | 'failed';
-
-/** Mirrors PAST_SCHEDULE_TOLERANCE_MS in the scheduled-tasks API (`schedule_in_past`). */
-const PAST_SCHEDULE_TOLERANCE_MS = 60_000;
-
-/** A scheduled server restart: the only task type the panel schedules (#253). */
-interface ScheduledTask {
-  id: string;
-  server_id: string;
-  name: string;
-  task_type: 'restart';
-  scheduled_at: string | null;
-  recurrence: string | null;
-  enabled: boolean;
-  last_executed_at: string | null;
-}
-
-interface TaskRun {
-  id: string;
-  task_id: string;
-  task_name: string;
-  task_type: 'restart';
-  executed_at: string;
-  status: RunStatus;
-  detail: Record<string, unknown>;
-}
-
-interface Capabilities {
-  restart: boolean;
-}
-
-const STATUS_LABELS: Record<RunStatus, string> = {
-  executed: 'Выполнено',
-  skipped_depot_update: 'Пропущено (обновление)',
-  failed: 'Ошибка',
-};
-
-/** Тон результата дублируется словом в той же ячейке (§5). */
-const STATUS_TONE: Record<RunStatus, 'good' | 'warn' | 'crit'> = {
-  executed: 'good',
-  skipped_depot_update: 'warn',
-  failed: 'crit',
-};
-
-const EMPTY_CAPS: Capabilities = { restart: false };
+const POLL_MS = 30_000;
 
 /**
- * `YYYY-MM-DD` + `чч:мм` → `YYYY-MM-DDTHH:mm` — то же значение, что отдавал `datetime-local`;
- * неполное или неверное время — пустая строка (кнопка «Создать задачу» неактивна).
- */
-function joinSchedule(date: string, time: string): string {
-  const match = /^(\d{1,2})[:.](\d{2})$/.exec(time.trim());
-  if (!date || !match) return '';
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return '';
-  return `${date}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
-}
-
-function utcMillis(localValue: string): number {
-  return Date.parse(`${localValue}Z`);
-}
-
-/**
- * Manages the scheduled restarts (`scheduled_tasks`) of a server, run on a one-off instant or a
- * recurring 5-field cron, plus a read-only execution history. Backed by
- * `/api/v1/servers/:id/scheduled-tasks`; execution happens out-of-band in `worker-scheduler`.
- * The panel does not schedule in-game broadcasts (#253). Without the `restart` capability the
- * page is read-only.
+ * Scheduled actions of one server on `/servers/{id}/scheduled-tasks`: a five-field UTC cron with the
+ * action restart, stop, start or broadcast. Reading needs `servers:read`, changes `servers:control`.
  */
 export default function SchedulePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-
-  // The whole screen is one resource keyed by server: a response of another
-  // server, or of a refresh that lost the race, never reaches the page.
-  const schedule = usePolledResource(`schedule:${id}`, async (signal) => {
-    const [tasksBody, historyBody] = await Promise.all([
-      apiFetch<{ tasks: ScheduledTask[]; capabilities: Capabilities }>(
-        `/api/v1/servers/${id}/scheduled-tasks`,
-        { signal },
-      ),
-      apiFetch<{ runs: TaskRun[] }>(`/api/v1/servers/${id}/scheduled-tasks/history`, { signal }),
-    ]);
-    return { tasks: tasksBody.tasks, caps: tasksBody.capabilities, runs: historyBody.runs };
-  });
-  const { data, refresh } = schedule;
-  const tasks = data?.tasks ?? [];
-  const runs = data?.runs ?? [];
-  const canEdit = (data?.caps ?? EMPTY_CAPS).restart;
-  const [actionError, setErr] = useState<string | null>(null);
-  const err = actionError ?? schedule.errorMessage;
-  const [msg, setMsg] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('one_off');
-  const [scheduledAt, setScheduledAt] = useState('');
-  const [scheduledDate, setScheduledDate] = useState('');
-  const [scheduledTime, setScheduledTime] = useState('');
-  const [recurrence, setRecurrence] = useState('');
+  const tasksResource = usePolledResource(
+    `schedule:${id}`,
+    (signal) => listScheduledTasks(id, { signal }),
+    { intervalMs: POLL_MS },
+  );
+  const tasks = tasksResource.data;
+  const control = useHolds('servers:control');
+  const [rejected, setRejected] = useState(false);
+  const canEdit = control && !rejected;
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [form, setForm] = useState<TaskForm>(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<ScheduledTask | null>(null);
 
-  const cronInvalid =
-    scheduleMode === 'cron' && recurrence.trim() !== '' && !isValidCron5(recurrence);
+  function fail(thrown: unknown): string {
+    const described = describeMutationError(thrown, SCHEDULE_ERRORS);
+    if (described.rejected) setRejected(true);
+    return described.message;
+  }
 
-  const scheduledInPast =
-    scheduleMode === 'one_off' &&
-    !Number.isNaN(utcMillis(scheduledAt)) &&
-    utcMillis(scheduledAt) < Date.now() - PAST_SCHEDULE_TOLERANCE_MS;
+  const failure = tasksResource.error && !tasks ? classifyLoadFailure(tasksResource.error) : null;
+  if (failure) {
+    return (
+      <LoadFailureState
+        failure={failure}
+        subject="расписание сервера"
+        onRetry={() => void tasksResource.refresh()}
+      />
+    );
+  }
+  if (!tasks) return <Skeleton variant="row" count={4} label="Планировщик загружается" />;
 
-  const scheduleValid =
-    scheduleMode === 'one_off'
-      ? !Number.isNaN(utcMillis(scheduledAt)) && !scheduledInPast
-      : recurrence.trim() !== '' && isValidCron5(recurrence);
-  const canSubmit = canEdit && name.trim() !== '' && scheduleValid && !saving;
+  async function toggle(task: ScheduledTask) {
+    if (busyId !== null) return;
+    setBusyId(task.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await patchScheduledTask(id, task.id, { enabled: !task.enabled });
+      await tasksResource.refresh();
+    } catch (thrown) {
+      setError(fail(thrown));
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function submit() {
+    const checked = bodyFromForm(form);
+    if (!checked.ok) {
+      setSheetError(checked.error);
+      return;
+    }
     setSaving(true);
-    setErr(null);
-    setMsg(null);
+    setSheetError(null);
     try {
-      const body: Record<string, unknown> = { name: name.trim(), task_type: 'restart' };
-      if (scheduleMode === 'one_off') body.scheduled_at = new Date(`${scheduledAt}Z`).toISOString();
-      else body.recurrence = recurrence.trim();
-
-      await apiFetch(`/api/v1/servers/${id}/scheduled-tasks`, { method: 'POST', json: body });
-      setName('');
-      setScheduledAt('');
-      setScheduledDate('');
-      setScheduledTime('');
-      setRecurrence('');
-      setMsg('Задача создана');
+      await createScheduledTask(id, checked.body);
       setCreateOpen(false);
-      await refresh();
-    } catch (e) {
-      setErr(describeServerApiError(e));
+      setForm(EMPTY_FORM);
+      setNotice('Задача создана.');
+      await tasksResource.refresh();
+    } catch (thrown) {
+      setSheetError(fail(thrown));
     } finally {
       setSaving(false);
     }
   }
 
-  async function toggle(task: ScheduledTask) {
-    if (busyTaskId) return;
-    setBusyTaskId(task.id);
-    setErr(null);
-    try {
-      await apiSend(`/api/v1/servers/${id}/scheduled-tasks/${task.id}`, {
-        method: 'PATCH',
-        json: { enabled: !task.enabled },
-      });
-      await refresh();
-    } catch (e) {
-      setErr(describeServerApiError(e));
-    } finally {
-      setBusyTaskId(null);
-    }
-  }
-
   async function remove(task: ScheduledTask) {
-    if (busyTaskId) return;
-    setBusyTaskId(task.id);
-    setErr(null);
+    setBusyId(task.id);
+    setError(null);
     try {
-      await apiSend(`/api/v1/servers/${id}/scheduled-tasks/${task.id}`, { method: 'DELETE' });
-      await refresh();
-    } catch (e) {
-      setErr(describeServerApiError(e));
+      await deleteScheduledTask(id, task.id);
+      setNotice('Задача удалена.');
+      await tasksResource.refresh();
+    } catch (thrown) {
+      setError(fail(thrown));
     } finally {
-      setBusyTaskId(null);
+      setBusyId(null);
+      setRemoving(null);
     }
-  }
-
-  if (schedule.loading) {
-    return (
-      <PageContainer width="wide">
-        <Skeleton variant="row" count={6} label="Планировщик загружается" />
-      </PageContainer>
-    );
-  }
-
-  if (!data) {
-    return (
-      <PageContainer width="wide">
-        <InlineBanner
-          tone="crit"
-          title="Не удалось загрузить расписание"
-          description={err ?? undefined}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      </PageContainer>
-    );
   }
 
   return (
-    <PageContainer width="wide">
-      {/* Заголовок раздела, как у «Журнала событий» сервера (§2.B, ревью П5). */}
+    <div className="space-y-4">
       <h2 className="text-[17px] font-semibold text-ink">Планировщик</h2>
       <p className="-mt-2 text-xs text-ink-3">
-        Рестарты сервера по расписанию: разово или по 5-полевому cron (UTC). Во время обновления
-        депота выполнение откладывается.
+        Рестарт, остановка, запуск и объявление по 5-полевому cron (UTC). Пропущенные, пока панель
+        была недоступна, запуски сливаются в один.
       </p>
 
-      {err && !createOpen ? (
-        <InlineBanner
-          tone="crit"
-          title={err}
-          action={
-            <Button size="sm" onClick={() => void refresh()}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
-      {msg ? <InlineBanner tone="good" title={msg} /> : null}
-
+      {error ? <InlineBanner tone="crit" title={error} /> : null}
+      {notice ? <InlineBanner tone="good" title={notice} /> : null}
       {!canEdit ? (
         <InlineBanner
           tone="info"
-          title="Только просмотр — нужна привилегия на рестарт (server:restart)."
+          title="Только просмотр — для изменений нужно право servers:control."
         />
       ) : null}
 
@@ -268,7 +165,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
                 variant="primary"
                 size="sm"
                 onClick={() => {
-                  setErr(null);
+                  setSheetError(null);
                   setCreateOpen(true);
                 }}
               >
@@ -282,7 +179,7 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
             <li>
               <EmptyState
                 title="Задач нет"
-                description="Создайте задачу кнопкой «Новая задача» — панель выполнит её разово или по расписанию."
+                description="Создайте задачу кнопкой «Новая задача» — панель выполнит её по расписанию."
               />
             </li>
           ) : null}
@@ -293,46 +190,38 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
             >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[13px] font-semibold text-ink">{task.name}</span>
-                  <Badge>Рестарт</Badge>
+                  <span className="text-[13px] font-semibold text-ink">
+                    {ACTION_LABELS[task.action]}
+                  </span>
+                  {task.action !== 'start' ? <Badge>{MODE_LABELS[task.mode]}</Badge> : null}
                   {!task.enabled ? <Badge tone="warn">Выключена</Badge> : null}
                 </div>
-                {/* §2.B: расписание по-человечески, cron — моноширинно рядом. */}
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-2">
-                  {task.recurrence ? (
-                    <>
-                      {describeCron(task.recurrence) ? (
-                        <span>{describeCron(task.recurrence)}</span>
-                      ) : null}
-                      <span className="font-mono text-ink-4">{task.recurrence}</span>
-                    </>
-                  ) : (
-                    <span>
-                      Разово: {task.scheduled_at ? <RunTime iso={task.scheduled_at} /> : '—'}
-                    </span>
-                  )}
-                  {task.last_executed_at ? (
+                  {describeCron(task.cron) ? <span>{describeCron(task.cron)}</span> : null}
+                  <span className="font-mono text-ink-4">{task.cron}</span>
+                  {task.enabled ? (
                     <span className="text-ink-3">
-                      · последний запуск <RunTime iso={task.last_executed_at} />
+                      · следующий запуск <DateTime value={task.next_run_at} />
                     </span>
                   ) : null}
                 </div>
+                {task.message ? <p className="mt-1 text-xs text-ink-2">«{task.message}»</p> : null}
               </div>
               {canEdit ? (
                 <div className="flex shrink-0 items-center gap-2">
                   <Switch
                     checked={task.enabled}
-                    disabled={busyTaskId === task.id}
+                    disabled={busyId === task.id}
                     onChange={() => void toggle(task)}
-                    label={`Задача «${task.name}» включена`}
+                    label={`Задача «${ACTION_LABELS[task.action]} ${task.cron}» включена`}
                   />
                   <IconButton
                     icon={<TrashIcon />}
-                    label={`Удалить задачу «${task.name}»`}
+                    label={`Удалить задачу «${ACTION_LABELS[task.action]} ${task.cron}»`}
                     size="sm"
                     tone="destructive"
-                    disabled={busyTaskId === task.id}
-                    onClick={() => void remove(task)}
+                    disabled={busyId === task.id}
+                    onClick={() => setRemoving(task)}
                   />
                 </div>
               ) : null}
@@ -341,193 +230,79 @@ export default function SchedulePage({ params }: { params: Promise<{ id: string 
         </ul>
       </Card>
 
-      <Card padding="none">
-        <CardHeader title="История выполнений" count={runs.length} />
-        <div data-testid="scheduled-tasks-history">
-          {runs.length === 0 ? (
-            <EmptyState
-              title="Выполнений пока нет"
-              description="Как только планировщик выполнит задачу, запись появится здесь."
-            />
-          ) : (
-            <Table ariaLabel="История выполнения задач планировщика" dense>
-              <TableHead sticky={false}>
-                <TableRow>
-                  <Th>Когда</Th>
-                  <Th>Задача</Th>
-                  <Th>Результат</Th>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {runs.map((run) => (
-                  <TableRow key={run.id}>
-                    <Td className="font-mono text-xs">
-                      {/* Panel-locale time, not the raw ISO string (BUG-7); an unparsable
-                          value is still shown as received. The UTC instant — what cron
-                          schedules in — is in the tooltip, so the header does not say UTC. */}
-                      <RunTime iso={run.executed_at} />
-                    </Td>
-                    <Td>{run.task_name}</Td>
-                    <Td>
-                      <Badge tone={STATUS_TONE[run.status]}>{STATUS_LABELS[run.status]}</Badge>
-                    </Td>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-      </Card>
       {canEdit && createOpen ? (
         <EntitySheet
           open
           onOpenChange={(open) => {
             if (!open) setCreateOpen(false);
           }}
-          title="Новый рестарт"
+          title="Новая задача"
           description="Планировщик"
           submitLabel="Создать задачу"
           cancelLabel="Отмена"
           onSubmit={() => void submit()}
           submitting={saving}
-          submitDisabled={!canSubmit}
+          submitDisabled={form.cron.trim() === ''}
         >
           <div className="space-y-3">
-            {actionError ? <InlineBanner tone="crit" title={actionError} /> : null}
-            <div className="grid grid-cols-1 gap-3">
-              <FieldRow label="Название задачи">
-                <TextInput
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Название задачи"
-                />
-              </FieldRow>
-
-              <FieldRow label="Тип расписания">
-                <Select
-                  value={scheduleMode}
-                  onChange={(e) => setScheduleMode(e.target.value as ScheduleMode)}
-                >
-                  <option value="one_off">Разово</option>
-                  <option value="cron">По расписанию (cron)</option>
-                </Select>
-              </FieldRow>
-
-              {scheduleMode === 'one_off' ? (
-                // Дата — русское поле дд.мм.гггг, время — чч:мм (BUG-12): нативный datetime-local
-                // показывал маску mm/dd/yyyy. В API уходит то же `YYYY-MM-DDTHH:mm` → ISO.
-                <div className="grid grid-cols-2 gap-3">
-                  <FieldRow
-                    label="Дата (UTC)"
-                    error={
-                      scheduledInPast
-                        ? 'Это время уже прошло: выберите момент в будущем.'
-                        : undefined
-                    }
-                  >
-                    <DateField
-                      value={scheduledDate}
-                      onChange={(iso) => {
-                        setScheduledDate(iso);
-                        setScheduledAt(joinSchedule(iso, scheduledTime));
-                      }}
-                    />
-                  </FieldRow>
-                  <FieldRow label="Время (UTC)">
-                    <TextInput
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      placeholder="чч:мм"
-                      value={scheduledTime}
-                      onChange={(e) => {
-                        setScheduledTime(e.target.value);
-                        setScheduledAt(joinSchedule(scheduledDate, e.target.value));
-                      }}
-                    />
-                  </FieldRow>
-                </div>
-              ) : (
-                <FieldRow
-                  label="Расписание (cron, UTC)"
-                  error={cronInvalid ? 'Неверное cron-выражение (5 полей, UTC).' : undefined}
-                >
-                  <TextInput
-                    type="text"
-                    value={recurrence}
-                    onChange={(e) => setRecurrence(e.target.value)}
-                    placeholder="* * * * *"
-                    className="font-mono"
-                  />
-                </FieldRow>
-              )}
-            </div>
+            {sheetError ? <InlineBanner tone="crit" title={sheetError} /> : null}
+            <FieldRow label="Действие">
+              <Select
+                value={form.action}
+                onChange={(event) => setForm({ ...form, action: event.target.value as TaskAction })}
+              >
+                {(Object.keys(ACTION_LABELS) as TaskAction[]).map((action) => (
+                  <option key={action} value={action}>
+                    {ACTION_LABELS[action]}
+                  </option>
+                ))}
+              </Select>
+            </FieldRow>
+            <FieldRow
+              label="Расписание (cron, UTC)"
+              hint="Пять полей: минута час день месяц день-недели."
+            >
+              <TextInput
+                value={form.cron}
+                placeholder="0 4 * * *"
+                onChange={(event) => setForm({ ...form, cron: event.target.value })}
+              />
+            </FieldRow>
+            <FieldRow label="Когда выполнять">
+              <Select
+                value={form.mode}
+                onChange={(event) => setForm({ ...form, mode: event.target.value as TaskMode })}
+              >
+                <option value="now">Сразу</option>
+                <option value="round_end">После конца раунда</option>
+              </Select>
+            </FieldRow>
+            <FieldRow
+              label="Объявление игрокам"
+              hint={form.action === 'broadcast' ? 'Обязательно для объявления.' : 'Необязательно.'}
+            >
+              <TextInput
+                value={form.message}
+                onChange={(event) => setForm({ ...form, message: event.target.value })}
+              />
+            </FieldRow>
           </div>
         </EntitySheet>
       ) : null}
-    </PageContainer>
+
+      {removing ? (
+        <AlertDialog
+          open
+          onClose={() => {
+            if (busyId === null) setRemoving(null);
+          }}
+          title="Удалить задачу"
+          body={`Задача «${ACTION_LABELS[removing.action]} ${removing.cron}» будет удалена.`}
+          confirmLabel="Удалить"
+          busy={busyId === removing.id}
+          onConfirm={() => remove(removing)}
+        />
+      ) : null}
+    </div>
   );
-}
-
-/** «2026-11-21 04:15:00 UTC» для подсказки; нераспознанное значение — как пришло. */
-/**
- * Подпись пояса зрителя рядом со временем запуска (§1.2, ревью П5 W20): расписание задано в UTC,
- * а время запуска показано по-местному — без подписи «07:15» читалось как сдвиг на 3 часа.
- */
-/**
- * Время запуска в общем формате панели («22.11.2026, 07:15», без секунд) с поясом зрителя;
- * момент в UTC — в подсказке (Recheck П5 W20). Неразбираемое значение показывается как пришло.
- */
-function RunTime({ iso }: { iso: string }) {
-  return (
-    <span title={utcTitle(iso)}>
-      <time dateTime={iso} suppressHydrationWarning>
-        {formatDateTimeRu(iso, iso)}
-      </time>{' '}
-      <span className="text-ink-4" suppressHydrationWarning>
-        {localZoneLabel()}
-      </span>
-    </span>
-  );
-}
-
-function localZoneLabel(): string {
-  const part = new Intl.DateTimeFormat('ru-RU', { timeZoneName: 'short' })
-    .formatToParts(new Date())
-    .find((p) => p.type === 'timeZoneName');
-  return part?.value ?? '';
-}
-
-function utcTitle(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return `${date.toISOString().slice(0, 19).replace('T', ' ')} UTC`;
-}
-
-const WEEKDAYS_RU = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-
-/**
- * Человеческое описание частых 5-полевых cron (UTC): «Ежедневно в 04:15 UTC», «Каждый час в :30»,
- * «Каждые 15 мин», «пн, ср в 06:00 UTC», «Ежемесячно, 1-го в 03:00 UTC». Прочее — `null`, тогда
- * остаётся только само выражение.
- */
-function describeCron(expr: string): string | null {
-  const parts = expr.trim().split(/\s+/);
-  if (parts.length !== 5) return null;
-  const [min, hour, dom, mon, dow] = parts as [string, string, string, string, string];
-  const num = (v: string) => /^\d{1,2}$/.test(v);
-  const at = () => `${hour.padStart(2, '0')}:${min.padStart(2, '0')} UTC`;
-  if (/^\*\/\d+$/.test(min) && hour === '*' && dom === '*' && mon === '*' && dow === '*')
-    return `Каждые ${min.slice(2)} мин`;
-  if (num(min) && hour === '*' && dom === '*' && mon === '*' && dow === '*')
-    return `Каждый час в :${min.padStart(2, '0')}`;
-  if (!num(min) || !num(hour) || mon !== '*') return null;
-  if (dom === '*' && dow === '*') return `Ежедневно в ${at()}`;
-  if (dom === '*' && /^[0-7](,[0-7])*$/.test(dow)) {
-    const days = dow.split(',').map((d) => WEEKDAYS_RU[Number(d) % 7]);
-    return `${days.join(', ')} в ${at()}`;
-  }
-  if (num(dom) && dow === '*') return `Ежемесячно, ${dom}-го в ${at()}`;
-  return null;
 }

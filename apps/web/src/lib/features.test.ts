@@ -21,8 +21,9 @@ describe('isRouteHidden', () => {
 
   it('matches server sections of any server id', () => {
     expect(isRouteHidden('/servers/01a2/settings')).toBe(false);
-    expect(isRouteHidden('/servers/01a2/monitoring')).toBe(true);
-    expect(isRouteHidden('/servers/01a2/monitoring/x')).toBe(true);
+    expect(isRouteHidden('/servers/01a2/monitoring')).toBe(false);
+    expect(isRouteHidden('/servers/01a2/schedule')).toBe(false);
+    expect(isRouteHidden('/servers/01a2/settings/x')).toBe(false);
     expect(isRouteHidden('/servers/01a2')).toBe(false);
     expect(isRouteHidden('/servers/01a2/configs')).toBe(false);
     expect(isRouteHidden('/all-players/42')).toBe(false);
