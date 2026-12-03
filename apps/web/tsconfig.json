@@ -27,8 +27,7 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "@local-mocks/*": ["./src/lib/local-mocks-absent/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
