@@ -11,7 +11,11 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PUBLIC_API_MODE === 'mock') {
     try {
       const { server } = await import('@local-mocks/node');
-      server?.listen({ onUnhandledRequest: 'bypass' });
+      if (server) {
+        server.listen({ onUnhandledRequest: 'bypass' });
+        const { rememberMockServer } = await import('@/lib/api-mode');
+        rememberMockServer(server);
+      }
     } catch (error) {
       // A broken mock must not take the dev server down; say why it is off.
       process.emitWarning(

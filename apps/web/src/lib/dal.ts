@@ -11,7 +11,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { API_TIMEOUT_MS, ApiError, ApiResponseError, appOrigin, serverApiUrl } from './api';
-import { mockCookiePairs, mockSessionActive } from './api-mode';
+import { keepMockIntercepting, mockCookiePairs, mockSessionActive } from './api-mode';
 import { type Me, toMe } from './session-model';
 
 export type { Me } from './session-model';
@@ -28,6 +28,7 @@ export function serverApiClient(
   sessionToken: string | undefined,
   extraCookies: string[] = [],
 ): ApiClient {
+  keepMockIntercepting();
   const origin = appOrigin();
   const cookie = [...(sessionToken ? [`${SESSION_COOKIE}=${sessionToken}`] : []), ...extraCookies];
   return createApiClient({
@@ -45,6 +46,7 @@ export function serverApiClient(
  * `apiFetch`: `__Host-sid`, plus the `mock-*` switches in mock mode only.
  */
 export async function forwardedCookieHeader(): Promise<string> {
+  keepMockIntercepting();
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   return [...(token ? [`${SESSION_COOKIE}=${token}`] : []), ...mockCookiePairs(jar.getAll())].join(
