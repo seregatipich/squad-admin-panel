@@ -15,3 +15,4 @@ export {
 } from './errors.js';
 export { collectPages, DEFAULT_PAGE_LIMIT, isPage, type Page, type PageQuery } from './page.js';
 export type { paths } from './schema.js';
+export * from './ws.js';
