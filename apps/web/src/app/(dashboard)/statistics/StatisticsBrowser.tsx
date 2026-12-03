@@ -51,7 +51,6 @@ import {
   stackedTotal,
   weekdayLabel,
 } from './helpers';
-import { MatchAnalytics } from './MatchAnalytics';
 
 const REVOKE_URL_DELAY_MS = 10_000;
 // Statistics aggregate a whole date range, heavier than the panel's usual reads.
@@ -109,12 +108,9 @@ function statisticsHref(params: {
 
 export function StatisticsBrowser({
   canViewEvents = true,
-  canViewAnalytics = false,
 }: {
   /** Daily series from `GET /api/v1/statistics` (`events:view`). */
   canViewEvents?: boolean;
-  /** Match summary from `GET /api/v1/analytics/dashboard` (`server:view`). */
-  canViewAnalytics?: boolean;
 } = {}) {
   const router = useRouter();
   const search = useSearchParams();
@@ -524,10 +520,6 @@ export function StatisticsBrowser({
           </Block>
         </div>
       )}
-
-      {canViewAnalytics && !rangeProblem ? (
-        <MatchAnalytics serverId={serverId} range={range} />
-      ) : null}
     </PageContainer>
   );
 }

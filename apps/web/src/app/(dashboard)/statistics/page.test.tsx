@@ -33,16 +33,6 @@ describe('StatisticsPage', () => {
     expect(redirect).not.toHaveBeenCalled();
   });
 
-  it('renders the match summary for a holder of server:view', async () => {
-    redirect.mockClear();
-    requireSession.mockResolvedValue({ permissions: ['server:view'] });
-
-    const element = await StatisticsPage();
-
-    expect(element).toBeDefined();
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
   it('redirects a session with neither permission to the dashboard', async () => {
     redirect.mockClear();
     requireSession.mockResolvedValue({ permissions: ['player:view'] });
