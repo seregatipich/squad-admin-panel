@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { SteamLoginLink } from '@/components/SteamLoginLink';
-import { Card, InlineBanner } from '@/components/ui';
+import { ButtonLink, Card, InlineBanner } from '@/components/ui';
 import { t } from '@/i18n/translate';
 import { apiSend } from '@/lib/api';
 import { consumeReturnTo, rememberReturnTo } from '@/lib/return-to';
@@ -77,6 +77,19 @@ export default function LoginPage() {
             </p>
           </div>
         </Card>
+
+        {/* Первый запуск: бэкенд не сообщает, назначен ли владелец (claim-token отвечает
+            одинаковым 404), поэтому путь к настройке виден всегда. */}
+        <InlineBanner
+          tone="info"
+          title="Панель ещё не настроена?"
+          description="Владельца назначают один раз — кодом настройки с сервера."
+          action={
+            <ButtonLink href="/setup" size="sm">
+              Назначить владельца
+            </ButtonLink>
+          }
+        />
       </div>
     </main>
   );

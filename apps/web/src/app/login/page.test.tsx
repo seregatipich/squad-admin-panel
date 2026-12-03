@@ -48,6 +48,14 @@ describe('LoginPage', () => {
     expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBeNull();
   });
 
+  it('links to the first-run setup', async () => {
+    render(<LoginPage />);
+    expect(await screen.findByRole('link', { name: 'Назначить владельца' })).toHaveAttribute(
+      'href',
+      '/setup',
+    );
+  });
+
   it('renders the sign-in call to action in Russian', async () => {
     render(<LoginPage />);
     expect(
