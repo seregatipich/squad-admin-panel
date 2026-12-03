@@ -15,14 +15,18 @@ import {
 } from '@/components/ui';
 import { ApiError, apiResult } from '@/lib/api';
 import { describeKnownError } from '@/lib/api-error-text';
+import { type PlayerId, parsePlayerId } from '@/lib/ids';
 import { describeLoadError } from '@/lib/load-error';
+import { usePlayerNames } from '@/lib/use-player-names';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
 import {
   buildCompareWeekGrid,
   cellStyle,
   cellTitle,
+  compareOnlinePath,
   nextWeekEndDay,
+  overlapTotalSeconds,
   parseCompareOnlineResponse,
   prevWeekEndDay,
   summaryLabel,
@@ -42,13 +46,13 @@ const LEGEND = [
 ];
 
 const SELF_COMPARE_TEXT = 'Нельзя сравнивать игрока с самим собой.';
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Russian text for the error codes of `GET /api/v1/players/:id/compare-online`. */
+/** Russian text for the error codes of `GET /api/v1/players/compare-online`. */
 const COMPARE_ERROR_TEXT: Record<string, string> = {
-  same_player: SELF_COMPARE_TEXT,
-  invalid_window: 'Некорректный период сравнения.',
-  window_too_large: 'Период сравнения слишком большой.',
-  player_not_found: 'Игрок не найден.',
+  invalid_args: 'Некорректный запрос сравнения.',
+  date_range_too_long: 'Период сравнения слишком большой.',
+  not_found: 'Игрок не найден.',
 };
 
 /** A failure whose message is already Russian and is shown to the operator as is. */
@@ -70,26 +74,28 @@ export function CompareOnlineView({
   playerId,
   initialOther,
 }: {
-  playerId: string;
-  initialOther?: string;
+  playerId: PlayerId;
+  initialOther?: PlayerId;
 }) {
   const [other, setOther] = useState<PickedPlayer | null>(
     initialOther && initialOther !== playerId
-      ? { id: initialOther, canonical_name: initialOther }
+      ? { id: String(initialOther), canonical_name: `игрок #${initialOther}` }
       : null,
   );
   const [pickError, setPickError] = useState<string | null>(null);
   const [endDay, setEndDay] = useState<string>(() => utcDayKey(Date.now()));
-  const otherId = other?.id ?? null;
-  const from = utcDayKey(weekStartMsForEndDay(endDay));
-  const params = new URLSearchParams({ other: otherId ?? '', from, to: endDay });
-  const comparePath = `/api/v1/players/${encodeURIComponent(playerId)}/compare-online?${params.toString()}`;
+  const otherId = other ? parsePlayerId(other.id) : null;
+  const weekStartMs = weekStartMsForEndDay(endDay);
+  const from = new Date(weekStartMs).toISOString();
+  const to = new Date(weekStartMs + WEEK_MS).toISOString();
+  const comparePath = otherId === null ? null : compareOnlinePath(playerId, otherId, from, to);
   const {
     data,
     loading,
     error: loadError,
     refresh,
-  } = usePolledResource(otherId ? comparePath : null, async (signal) => {
+  } = usePolledResource(comparePath, async (signal) => {
+    if (!comparePath) throw new CompareLoadError('Второй игрок не выбран');
     const res = await apiResult<unknown>(comparePath, { signal });
     if (!res.ok) {
       if (res.error.status === 401 || res.error.status === 403) throw res.error;
@@ -97,7 +103,7 @@ export function CompareOnlineView({
     }
     const body = parseCompareOnlineResponse(res.data);
     if (!body) throw new CompareLoadError('Некорректный ответ сервера');
-    if (body.players[1].id !== otherId) {
+    if (body.players[1]?.player_id !== otherId) {
       throw new CompareLoadError('Ответ относится к другому игроку');
     }
     return body;
@@ -109,27 +115,24 @@ export function CompareOnlineView({
       ? loadError.message
       : loadError && describeLoadError(loadError);
 
-  // Sync the picker label with the real canonical name once it's known — a
-  // deep-linked `initialOther` id has no name until the first response.
+  // The body carries ids only: nicknames come from the shared `GET /players/{id}` cache.
+  const names = usePlayerNames(otherId === null ? [playerId] : [playerId, otherId]);
+  const nameOf = (id: PlayerId) => names.get(id) ?? `игрок #${id}`;
   useEffect(() => {
-    if (!data) return;
-    const [, playerB] = data.players;
+    if (otherId === null) return;
+    const known = names.get(otherId);
+    if (!known) return;
     setOther((prev) =>
-      prev && prev.id === playerB.id && prev.canonical_name !== playerB.canonical_name
-        ? { id: playerB.id, canonical_name: playerB.canonical_name }
+      prev && prev.id === String(otherId) && prev.canonical_name !== known
+        ? { id: prev.id, canonical_name: known }
         : prev,
     );
-  }, [data]);
+  }, [names, otherId]);
 
-  const grid = useMemo(() => {
-    if (!data) return null;
-    return buildCompareWeekGrid(
-      data.sessions.a,
-      data.sessions.b,
-      weekStartMsForEndDay(data.window.to),
-      Date.now(),
-    );
-  }, [data]);
+  const grid = useMemo(
+    () => (data ? buildCompareWeekGrid(data, weekStartMs) : null),
+    [data, weekStartMs],
+  );
 
   if (hidden) return null;
 
@@ -139,15 +142,13 @@ export function CompareOnlineView({
           (§2.C, P3-5): «A и [ найти второго игрока ] · Игрок B: … ✕ · ‹ › неделя». */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3">
         <h2 className="min-w-0 truncate text-[13px] font-medium text-ink">
-          {data
-            ? `${data.players[0].canonical_name} и ${data.players[1].canonical_name}`
-            : 'Второй игрок'}
+          {data && otherId !== null ? `${nameOf(playerId)} и ${nameOf(otherId)}` : 'Второй игрок'}
         </h2>
         <div className="w-full sm:w-64">
           <PlayerSearchSelect
             placeholder="Найти второго игрока…"
             onSelect={(player) => {
-              if (player.id === playerId) {
+              if (player.id === String(playerId)) {
                 setPickError(SELF_COMPARE_TEXT);
                 return;
               }
@@ -213,13 +214,15 @@ export function CompareOnlineView({
                       style={{ backgroundColor: entry.color }}
                     />
                     {index < 2
-                      ? `${entry.label} (${data.players[index]?.canonical_name ?? '—'})`
+                      ? `${entry.label} (${
+                          data.players[index] ? nameOf(data.players[index].player_id) : '—'
+                        })`
                       : entry.label}
                   </span>
                 ))}
               </div>
               <span className="text-xs text-ink-3">
-                Неделя (UTC): {data.window.from} — {data.window.to}
+                Неделя (UTC): {grid.days[0]} — {grid.days.at(-1)}
               </span>
             </div>
 
@@ -264,9 +267,10 @@ export function CompareOnlineView({
             </div>
 
             <p className="rounded-ctl border border-line p-3 text-[13px] text-ink">
-              {summaryLabel(data.overlap.total_seconds, data.overlap.concurrent_count)}
+              {summaryLabel(overlapTotalSeconds(data.overlaps), data.overlaps.length)}
               <span className="ml-2 text-xs text-ink-3">
-                ({fmtDuration(data.overlap.total_seconds)})
+                (A: {fmtDuration((data.players[0]?.minutes ?? 0) * 60)} · B:{' '}
+                {fmtDuration((data.players[1]?.minutes ?? 0) * 60)})
               </span>
             </p>
           </>

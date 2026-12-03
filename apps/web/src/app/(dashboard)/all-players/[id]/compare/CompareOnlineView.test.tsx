@@ -4,21 +4,43 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { json } from '@/test-support';
 import { CompareOnlineView } from './CompareOnlineView';
 
-const PLAYER_A = 'a1e2c3d4-0000-0000-0000-00000000000a';
-const PLAYER_B = 'b1e2c3d4-0000-0000-0000-00000000000b';
-const PLAYER_C = 'c1e2c3d4-0000-0000-0000-00000000000c';
+const PLAYER_A = 1;
+const PLAYER_B = 2;
+const PLAYER_C = 3;
+const NAMES: Record<number, string> = { 1: 'PlayerA', 2: 'PlayerB', 3: 'PlayerC' };
 
-function compareBody(otherId: string, otherName: string) {
+function compareBody(otherId: number) {
   return {
-    window: { from: '2026-06-29', to: '2026-07-05' },
+    from: '2026-06-29T00:00:00Z',
+    to: '2026-07-06T00:00:00Z',
     players: [
-      { id: PLAYER_A, canonical_name: 'PlayerA', steam_id64: null },
-      { id: otherId, canonical_name: otherName, steam_id64: null },
+      { player_id: PLAYER_A, minutes: 0, intervals: [] },
+      { player_id: otherId, minutes: 0, intervals: [] },
     ],
-    sessions: { a: [], b: [] },
-    overlap: { total_seconds: 0, concurrent_count: 0, intervals: [] },
+    overlaps: [],
   };
 }
+
+/**
+ * Fetch stub: nicknames for `GET /players/{id}`, `searchItems` for `GET /players?q=`, and
+ * `compare` for `GET /players/compare-online`.
+ */
+function routes(
+  compare: (url: string) => Promise<Response>,
+  searchItems: Array<{ id: number; last_name: string }> = [],
+) {
+  return vi.fn((url: string) => {
+    const name = /^\/api\/v1\/players\/(\d+)$/.exec(url);
+    if (name)
+      return Promise.resolve(json({ id: Number(name[1]), last_name: NAMES[Number(name[1])] }));
+    if (url.startsWith('/api/v1/players?')) {
+      return Promise.resolve(json({ items: searchItems, next_cursor: null }));
+    }
+    return compare(url);
+  });
+}
+
+const envelope = (code: string) => ({ code, message: code, details: null, request_id: 'r1' });
 
 afterEach(() => {
   cleanup();
@@ -50,19 +72,19 @@ describe('CompareOnlineView', () => {
     let compareCalls = 0;
     vi.stubGlobal(
       'fetch',
-      vi.fn((url: string) => {
-        if (url.startsWith('/api/v1/players/search?q=')) {
-          return Promise.resolve(json({ items: [{ id: PLAYER_C, canonical_name: 'PlayerC' }] }));
-        }
-        compareCalls += 1;
-        if (url.includes(`other=${PLAYER_C}`)) {
-          return Promise.resolve(json(compareBody(PLAYER_C, 'PlayerC')));
-        }
-        if (compareCalls === 1) return Promise.resolve(json({ error: 'boom' }, 500));
-        return new Promise<Response>((resolve) => {
-          releaseRetry = resolve;
-        });
-      }),
+      routes(
+        (url) => {
+          compareCalls += 1;
+          if (url.includes(`players=${PLAYER_A}%2C${PLAYER_C}`)) {
+            return Promise.resolve(json(compareBody(PLAYER_C)));
+          }
+          if (compareCalls === 1) return Promise.resolve(json({ error: 'boom' }, 500));
+          return new Promise<Response>((resolve) => {
+            releaseRetry = resolve;
+          });
+        },
+        [{ id: PLAYER_C, last_name: 'PlayerC' }],
+      ),
     );
 
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
@@ -73,7 +95,7 @@ describe('CompareOnlineView', () => {
     await screen.findByText(/Игрок B \(PlayerC\)/);
 
     await act(async () => {
-      releaseRetry(json(compareBody(PLAYER_B, 'PlayerB')));
+      releaseRetry(json(compareBody(PLAYER_B)));
     });
 
     expect(screen.getByText(/Игрок B \(PlayerC\)/)).toBeInTheDocument();
@@ -83,7 +105,7 @@ describe('CompareOnlineView', () => {
   it('reports a response that is not about the selected player instead of drawing it', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(json(compareBody(PLAYER_C, 'PlayerC')))),
+      routes(() => Promise.resolve(json(compareBody(PLAYER_C)))),
     );
 
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
@@ -95,7 +117,7 @@ describe('CompareOnlineView', () => {
   it('reports a malformed body instead of crashing', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(json({ players: [] }))),
+      routes(() => Promise.resolve(json({ players: [] }))),
     );
 
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
@@ -107,10 +129,10 @@ describe('CompareOnlineView', () => {
     let calls = 0;
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => {
+      routes(() => {
         calls += 1;
         return Promise.resolve(
-          calls === 1 ? json({ error: 'boom' }, 500) : json(compareBody(PLAYER_B, 'PlayerB')),
+          calls === 1 ? json({ error: 'boom' }, 500) : json(compareBody(PLAYER_B)),
         );
       }),
     );
@@ -122,14 +144,13 @@ describe('CompareOnlineView', () => {
   });
 
   it.each([
-    ['same_player', 'Нельзя сравнивать игрока с самим собой.'],
-    ['invalid_window', 'Некорректный период сравнения.'],
-    ['window_too_large', 'Период сравнения слишком большой.'],
-    ['player_not_found', 'Игрок не найден.'],
+    ['invalid_args', 'Некорректный запрос сравнения.'],
+    ['date_range_too_long', 'Период сравнения слишком большой.'],
+    ['not_found', 'Игрок не найден.'],
   ])('shows %s as Russian text, not the raw API code', async (code, text) => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(json({ error: code }, 400))),
+      routes(() => Promise.resolve(json(envelope(code), 400))),
     );
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
 
@@ -140,7 +161,7 @@ describe('CompareOnlineView', () => {
   it('keeps the malformed-body message instead of reporting a connection problem', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(() => Promise.resolve(json({ players: [] }))),
+      routes(() => Promise.resolve(json({ players: [] }))),
     );
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_B} />);
 
@@ -150,12 +171,10 @@ describe('CompareOnlineView', () => {
   // Regression: the picker offered the player being viewed, and the API then
   // answered 400 same_player.
   it('refuses to compare a player with themselves', async () => {
-    const fetchMock = vi.fn((url: string) => {
-      if (url.startsWith('/api/v1/players/search?q=')) {
-        return Promise.resolve(json({ items: [{ id: PLAYER_A, canonical_name: 'PlayerA' }] }));
-      }
-      return Promise.resolve(json(compareBody(PLAYER_B, 'PlayerB')));
-    });
+    const fetchMock = routes(
+      () => Promise.resolve(json(compareBody(PLAYER_B))),
+      [{ id: PLAYER_A, last_name: 'PlayerA' }],
+    );
     vi.stubGlobal('fetch', fetchMock);
     render(<CompareOnlineView playerId={PLAYER_A} />);
 
@@ -170,11 +189,13 @@ describe('CompareOnlineView', () => {
   }, 15_000);
 
   it('ignores a deep-linked second player equal to the viewed one', () => {
-    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    const fetchMock = vi.fn((_url: string) => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
     render(<CompareOnlineView playerId={PLAYER_A} initialOther={PLAYER_A} />);
 
     expect(screen.getByText('Второй игрок не выбран')).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('compare-online'))).toBe(
+      false,
+    );
   });
 });
