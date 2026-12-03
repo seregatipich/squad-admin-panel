@@ -31,7 +31,6 @@ import {
   rotateBridgeToken,
   rotateServerListKey,
   SERVER_NAME_MAX,
-  type ServerView,
   startServer,
   stopServer,
 } from '@/lib/data/server-admin';
@@ -126,7 +125,7 @@ export default function ServerSettingsPage({ params }: { params: Promise<{ id: s
   async function saveParams(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!server || !form) return;
-    const checked = patchFromForm(form, server as ServerView);
+    const checked = patchFromForm(form, server);
     if (!checked.ok) {
       action.setError(checked.error);
       return;
