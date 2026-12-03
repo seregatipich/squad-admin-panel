@@ -62,6 +62,63 @@ export interface PageQuery {
   readonly limit?: number;
 }
 
+// --- bulk
+
+/** `BulkAction` — `moderation/types.rs:249`. */
+export type BulkAction = 'kick' | 'warn' | 'player_message' | 'ban';
+
+/** `BulkItemResult` — one per request item, in request order. */
+export interface BulkItemResult {
+  index: number;
+  ok: boolean;
+  status: number;
+  code: string | null;
+  message: string | null;
+  action_id: number | null;
+  ban_id: number | null;
+}
+
+/** `BulkResponse` — answer of `POST /moderation/bulk`. */
+export interface BulkResponse {
+  succeeded: number;
+  failed: number;
+  items: BulkItemResult[];
+}
+
+export interface BulkTarget {
+  /** Server; a ban without one is global. */
+  readonly serverId: Uuid | null;
+  /** `players.id`, SteamID64 or EOS ID. */
+  readonly player: string;
+}
+
+/**
+ * `POST /moderation/bulk` (`BulkRequest`, `deny_unknown_fields`): one action over 1–50 targets.
+ * `text` is the reason (kick, ban) or the message (warn, message); `durationMinutes` `null` —
+ * a permanent ban.
+ */
+export function bulkModerate(request: {
+  readonly action: BulkAction;
+  readonly text: string;
+  readonly targets: readonly BulkTarget[];
+  readonly durationMinutes?: number | null;
+  readonly ruleCode?: string | null;
+}): Promise<BulkResponse> {
+  return sendJson<BulkResponse>('POST', '/moderation/bulk', {
+    confirm_bulk: true,
+    action: request.action,
+    text: request.text,
+    ...(request.ruleCode ? { rule_code: request.ruleCode } : {}),
+    ...(request.action === 'ban' && request.durationMinutes != null
+      ? { duration_minutes: request.durationMinutes }
+      : {}),
+    items: request.targets.map((target) => ({
+      ...(target.serverId ? { server_id: target.serverId } : {}),
+      player: target.player,
+    })),
+  });
+}
+
 // --- notes
 
 export function listNotes(

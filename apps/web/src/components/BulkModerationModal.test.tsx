@@ -131,16 +131,36 @@ describe('BulkModerationModal', () => {
     const fetchMock = vi.fn((_url: string, _init: RequestInit) =>
       Promise.resolve(
         bulkResponse({
-          bulk_group: '019e2000-0000-7000-8000-00000000bbbb',
-          action_type: 'ban',
-          server_id: 'srv-1',
-          requested: 3,
-          applied: 2,
+          succeeded: 2,
           failed: 1,
-          results: [
-            { player_id: TARGETS[0]!.playerId, status: 'applied' },
-            { player_id: TARGETS[1]!.playerId, status: 'applied' },
-            { player_id: TARGETS[2]!.playerId, status: 'failed', error: 'target_offline' },
+          items: [
+            {
+              index: 0,
+              ok: true,
+              status: 200,
+              code: null,
+              message: null,
+              action_id: null,
+              ban_id: null,
+            },
+            {
+              index: 1,
+              ok: true,
+              status: 200,
+              code: null,
+              message: null,
+              action_id: null,
+              ban_id: null,
+            },
+            {
+              index: 2,
+              ok: false,
+              status: 409,
+              code: 'timeout',
+              message: null,
+              action_id: null,
+              ban_id: null,
+            },
           ],
         }),
       ),
@@ -170,18 +190,17 @@ describe('BulkModerationModal', () => {
 
     await screen.findByText('Применено: 2 · Ошибок: 1');
     expect(screen.getByText(/Charlie/)).toBeInTheDocument();
-    expect(screen.getByText(/Игрок не в сети/)).toBeInTheDocument();
+    expect(screen.getByText(/Сервер не ответил вовремя/)).toBeInTheDocument();
     await waitFor(() => expect(onApplied).toHaveBeenCalledTimes(1));
 
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/v1/moderation-actions/bulk');
+    expect(url).toBe('/api/v1/moderation/bulk');
     expect(JSON.parse(init.body as string)).toEqual({
-      server_id: 'srv-1',
-      action_type: 'ban',
-      player_ids: TARGETS.map((t) => t.playerId),
-      reason: 'Читы',
-      ban_length: '7d',
       confirm_bulk: true,
+      action: 'ban',
+      text: 'Читы',
+      duration_minutes: 7 * 24 * 60,
+      items: TARGETS.map((t) => ({ server_id: 'srv-1', player: t.playerId })),
     });
   });
 
@@ -334,16 +353,36 @@ describe('BulkModerationModal', () => {
       vi.fn(() =>
         Promise.resolve(
           bulkResponse({
-            bulk_group: '019e2000-0000-7000-8000-00000000cccc',
-            action_type: 'kick',
-            server_id: 'srv-1',
-            requested: 3,
-            applied: 2,
+            succeeded: 2,
             failed: 1,
-            results: [
-              { player_id: TARGETS[0]!.playerId, status: 'applied' },
-              { player_id: TARGETS[1]!.playerId, status: 'applied' },
-              { player_id: TARGETS[2]!.playerId, status: 'failed', error: 'rcon_failed' },
+            items: [
+              {
+                index: 0,
+                ok: true,
+                status: 200,
+                code: null,
+                message: null,
+                action_id: null,
+                ban_id: null,
+              },
+              {
+                index: 1,
+                ok: true,
+                status: 200,
+                code: null,
+                message: null,
+                action_id: null,
+                ban_id: null,
+              },
+              {
+                index: 2,
+                ok: false,
+                status: 409,
+                code: 'command_failed',
+                message: null,
+                action_id: null,
+                ban_id: null,
+              },
             ],
           }),
         ),
@@ -461,7 +500,7 @@ describe('BulkModerationModal', () => {
   // On the server page `/api/v1/me` can land after the roster, so the modal mounts with no keys and learns permissions later.
   it('derives the default action and ban length from permissions that arrive after mount', async () => {
     const fetchMock = vi.fn((_url: string, _init: RequestInit) =>
-      Promise.resolve(bulkResponse({ requested: 3, applied: 3, failed: 0, results: [] })),
+      Promise.resolve(bulkResponse({ succeeded: 3, failed: 0, items: [] })),
     );
     vi.stubGlobal('fetch', fetchMock);
     const { rerender } = render(
@@ -490,14 +529,14 @@ describe('BulkModerationModal', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string) as Record<string, unknown>;
-    expect(body.action_type).toBe('ban');
+    expect(body.action).toBe('ban');
     // Первый пресет срока — '1h' (часовые пресеты добавлены в начало BAN_LENGTHS).
-    expect(body.ban_length).toBe('1h');
+    expect(body.duration_minutes).toBe(60);
   });
 
   it('submits the first allowed action when permissions arrive while the modal is open', async () => {
     const fetchMock = vi.fn((_url: string, _init: RequestInit) =>
-      Promise.resolve(bulkResponse({ requested: 3, applied: 3, failed: 0, results: [] })),
+      Promise.resolve(bulkResponse({ succeeded: 3, failed: 0, items: [] })),
     );
     vi.stubGlobal('fetch', fetchMock);
     const { rerender } = render(
@@ -524,6 +563,6 @@ describe('BulkModerationModal', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string) as Record<string, unknown>;
-    expect(body.action_type).toBe('warn');
+    expect(body.action).toBe('warn');
   });
 });

@@ -9,11 +9,17 @@ import {
   Textarea,
   TextInput,
 } from '@/components/ui';
-import { ApiError, apiFetch } from '@/lib/api';
+import { ApiError } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
-import { BAN_LENGTHS, BanLengthField, describeBanLength, isBanLengthValid } from './BanLengthField';
+import { type BulkItemResult, type BulkResponse, bulkModerate } from '@/lib/data/moderation';
+import {
+  BAN_LENGTHS,
+  BanLengthField,
+  banLengthMinutes,
+  describeBanLength,
+  isBanLengthValid,
+} from './BanLengthField';
 
-/** Mirrors the zod body schema on POST /api/v1/moderation-actions/bulk. */
 const REASON_MAX = 300;
 
 export interface BulkModerationTarget {
@@ -23,22 +29,6 @@ export interface BulkModerationTarget {
 
 type BulkActionType = 'warn' | 'kick' | 'ban';
 
-interface BulkResultRow {
-  player_id: string;
-  status: 'applied' | 'failed';
-  moderation_action_id?: string;
-  error?: string;
-  detail?: string;
-}
-
-interface BulkResponse {
-  bulk_group: string;
-  requested: number;
-  applied: number;
-  failed: number;
-  results: BulkResultRow[];
-}
-
 const ACTION_LABEL: Record<BulkActionType, string> = {
   warn: 'Предупреждение',
   kick: 'Кик',
@@ -47,25 +37,28 @@ const ACTION_LABEL: Record<BulkActionType, string> = {
 /** Ban-length choices live in `BanLengthField`; this keeps old imports working. */
 
 /**
- * Human-readable per-target failure reasons returned in `results[].error`,
- * shared with the live-roster quick-moderation dialog.
+ * Russian texts for `BulkItemResult.code` of `POST /moderation/bulk`, shared with the live-roster
+ * quick-moderation dialog. An unknown code falls back to the backend `message`.
  */
 export const TARGET_ERROR_LABEL: Record<string, string> = {
-  player_not_found: 'Игрок не найден',
-  target_identity_missing: 'Нет SteamID64 и EOS ID',
-  eos_missing: 'У игрока нет EOS ID',
-  steam_missing: 'У игрока нет SteamID64',
-  ip_missing: 'У игрока нет записанного IP',
-  target_offline: 'Игрок не в сети',
-  rcon_failed: 'RCON не подтвердил команду',
-  bulk_deadline_exceeded: 'Превышен лимит времени операции',
-  internal_error: 'Внутренняя ошибка панели',
+  not_found: 'Игрок не найден',
+  invalid_player_id: 'Некорректный идентификатор игрока',
+  forbidden: 'Недостаточно прав на этом сервере',
+  command_failed: 'RCON не подтвердил команду',
+  timeout: 'Сервер не ответил вовремя',
+  unknown_rule: 'Неизвестное правило',
+  invalid_args: 'Некорректный запрос',
 };
 
-/** Russian texts for the request-level error codes of `POST /api/v1/moderation-actions/bulk`. */
+/** One failed item, in Russian. */
+export function bulkItemError(item: Pick<BulkItemResult, 'code' | 'message'>): string {
+  return TARGET_ERROR_LABEL[item.code ?? ''] ?? item.message ?? item.code ?? 'Не удалось применить';
+}
+
+/** Russian texts for the request-level error codes of `POST /moderation/bulk`. */
 const REQUEST_ERROR_MESSAGES: Record<string, string> = {
   forbidden: 'Недостаточно прав для этого действия',
-  server_not_found: 'Сервер не найден',
+  not_found: 'Сервер не найден',
 };
 
 type Step = 'form' | 'confirm' | 'result';
@@ -170,7 +163,6 @@ export function BulkModerationModal({
   // extra "type the number back" challenge on top of the confirmation step.
   const challengeSatisfied = actionType !== 'ban' || challenge.trim() === String(targetCount);
   const banLengthInvalid = actionType === 'ban' && !isBanLengthValid(banLength);
-  const nameById = new Map(shown.map((target) => [target.playerId, target.name]));
   // Мягкие жесты закрытия разрешены, только когда терять нечего: на форме без
   // причины и на экране результата, который ничего не хранит.
   const dismissible =
@@ -190,16 +182,11 @@ export function BulkModerationModal({
     setError(null);
     setBatch(submitting);
     try {
-      const response = await apiFetch<BulkResponse>('/api/v1/moderation-actions/bulk', {
-        method: 'POST',
-        json: {
-          server_id: serverId,
-          action_type: actionType,
-          player_ids: submitting.map((target) => target.playerId),
-          reason: trimmedReason,
-          ban_length: banLength,
-          confirm_bulk: true,
-        },
+      const response = await bulkModerate({
+        action: actionType,
+        text: trimmedReason,
+        targets: submitting.map((target) => ({ serverId, player: target.playerId })),
+        durationMinutes: actionType === 'ban' ? banLengthMinutes(banLength) : null,
       });
       setResult(response);
       setStep('result');
@@ -351,17 +338,15 @@ export function BulkModerationModal({
           ) : (
             <>
               <p className="text-[13px] text-ink">
-                Применено: {result?.applied ?? 0} · Ошибок: {result?.failed ?? 0}
+                Применено: {result?.succeeded ?? 0} · Ошибок: {result?.failed ?? 0}
               </p>
               {result && result.failed > 0 ? (
                 <ul className="max-h-48 space-y-1 overflow-y-auto rounded-ctl border border-line bg-raised p-2 text-xs text-ink-2">
-                  {result.results
-                    .filter((row) => row.status === 'failed')
+                  {result.items
+                    .filter((row) => !row.ok)
                     .map((row) => (
-                      <li key={row.player_id}>
-                        {nameById.get(row.player_id) ?? row.player_id} —{' '}
-                        {TARGET_ERROR_LABEL[row.error ?? ''] ?? row.error ?? 'неизвестная ошибка'}
-                        {row.detail ? ` (${row.detail})` : ''}
+                      <li key={row.index}>
+                        {shown[row.index]?.name ?? `#${row.index + 1}`} — {bulkItemError(row)}
                       </li>
                     ))}
                 </ul>

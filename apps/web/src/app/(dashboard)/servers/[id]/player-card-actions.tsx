@@ -1,4 +1,6 @@
 'use client';
+import { useState } from 'react';
+import { BannedNameRuleModal } from '@/components/BannedNameRuleModal';
 import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import {
   BanIcon,
@@ -114,6 +116,9 @@ function ModerationButtons({
   onQuickAction: (request: QuickRequest) => void;
   onMessage: (player: RosterPlayer) => void;
 }) {
+  // Бан ника — правило `POST /banned-names` (точное совпадение), а не бан игрока: в
+  // `POST /moderation/bulk` банов по нику нет.
+  const [nickBanOpen, setNickBanOpen] = useState(false);
   return (
     <>
       {abilities.warn ? (
@@ -158,11 +163,19 @@ function ModerationButtons({
           variant="destructive"
           fullWidth
           className={ACTION_BUTTON}
-          onClick={() => onQuickAction({ action: 'ban', target, banSubject: 'nick' })}
+          onClick={() => setNickBanOpen(true)}
         >
           <BanIcon className="size-4 shrink-0" />
           Забанить по нику
         </Button>
+      ) : null}
+      {canBanNick ? (
+        <BannedNameRuleModal
+          open={nickBanOpen}
+          initial={{ pattern: player.name, match_type: 'exact' }}
+          onClose={() => setNickBanOpen(false)}
+          onSaved={() => setNickBanOpen(false)}
+        />
       ) : null}
     </>
   );
