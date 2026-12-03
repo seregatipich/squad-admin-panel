@@ -264,16 +264,19 @@ function stubFetch(scenario: Scenario = {}) {
         return json({
           minutes: Array.from({ length: 7 }, () => Array.from({ length: 24 }, (_, h) => h)),
         });
-      case '/api/v1/chat/messages':
+      case `/api/v1/players/${PLAYER_ID}/chat`:
         return json({
           items: (scenario.chat ?? []).map((m) => ({
-            ...m,
-            serverId: 'srv-1',
-            source: 'log',
-            isFlagged: false,
-            teamId: null,
-            squadId: null,
-            player: { id: PLAYER_ID, nickname: 'CurrentNick' },
+            at: m.sentAt,
+            server_id: 'srv-1',
+            event_id: m.id,
+            player_id: Number(PLAYER_ID),
+            channel: m.scope,
+            team_id: null,
+            squad_id: null,
+            message: m.message,
+            is_flagged: false,
+            flag_rule_ids: [],
           })),
           next_cursor: null,
         });
@@ -629,7 +632,7 @@ describe('player profile page', () => {
     await renderPage();
     expect(screen.queryByRole('table', { name: 'История чата игрока' })).toBeNull();
     cleanup();
-    stubFetch({
+    const fetchMock = stubFetch({
       permissions: ['events:view'],
       chat: [
         { id: 1, scope: 'all', message: '!cmd 1 отряд танк', sentAt: iso(10, 18, 12, 47) },
@@ -643,6 +646,12 @@ describe('player profile page', () => {
     fireEvent.change(screen.getByLabelText('Поиск по сообщениям'), { target: { value: 'танк' } });
     expect(within(table).getAllByRole('row')).toHaveLength(2);
     expect(table.querySelector('mark')?.textContent).toBe('танк');
+    const chatUrl = fetchMock.mock.calls
+      .map(([input]) => String(input))
+      .find((url) => url.includes('/chat?'));
+    expect(chatUrl).toMatch(
+      new RegExp(`^/api/v1/players/${PLAYER_ID}/chat\\?from=[^&]+&limit=10$`),
+    );
   });
 
   it('lists notes and adds a new one', async () => {
