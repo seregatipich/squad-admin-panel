@@ -4,7 +4,13 @@ import { apiError } from '@/test-support';
 import { classifyLoadFailure } from './access';
 import { listChat } from './chat';
 import { listEvents } from './events';
-import { clearPlayerNames, listPlayers, playerNames, resolvePlayerRef } from './players';
+import {
+  clearPlayerNames,
+  listPlayers,
+  playerNames,
+  resolvePlayerId,
+  resolvePlayerRef,
+} from './players';
 import { encodeQuery } from './transport';
 
 function stubFetch(answer: (url: URL) => unknown) {
@@ -56,7 +62,7 @@ describe('request shapes', () => {
       from: 'F',
       to: 'T',
     });
-    await listEvents({ types: ['PLAYER_DIED', 'CHAT_MESSAGE'], playerRef: '1002', limit: 100 });
+    await listEvents({ types: ['PLAYER_DIED', 'CHAT_MESSAGE'], playerId: 1002, limit: 100 });
     expect(urls).toEqual([
       '/api/v1/players?q=brav&server_id=s1&online=true&cursor=c&limit=50',
       '/api/v1/chat?server_id=s1&player_id=1002&q=%D0%B3%D0%B3&flagged=true&from=F&to=T',
@@ -93,6 +99,43 @@ describe('resolvePlayerRef', () => {
       candidates: [{ id: 1 }, { id: 2 }],
     });
     expect(await resolvePlayerRef('nobody')).toEqual({ kind: 'unknown', input: 'nobody' });
+  });
+});
+
+describe('resolvePlayerId (events take players.id only)', () => {
+  it('turns a SteamID64 into players.id and keeps numeric ids as they are', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = new URL(String(input), 'http://panel.test');
+        urls.push(url.pathname);
+        if (url.pathname === '/api/v1/players/76561198000733103') {
+          return Promise.resolve(new Response(JSON.stringify({ ...summary(1001, 'Krovlin') })));
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              code: 'not_found',
+              message: 'not found',
+              details: null,
+              request_id: null,
+            }),
+            { status: 404 },
+          ),
+        );
+      }),
+    );
+    expect(await resolvePlayerId('1002')).toEqual({ kind: 'ref', ref: '1002' });
+    expect(await resolvePlayerId('76561198000733103')).toEqual({ kind: 'ref', ref: '1001' });
+    expect(await resolvePlayerId('76561198000000001')).toEqual({
+      kind: 'unknown',
+      input: '76561198000000001',
+    });
+    expect(urls).toEqual([
+      '/api/v1/players/76561198000733103',
+      '/api/v1/players/76561198000000001',
+    ]);
   });
 });
 

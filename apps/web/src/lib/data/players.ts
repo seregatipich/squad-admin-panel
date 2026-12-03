@@ -1,6 +1,7 @@
 /** Players domain: `GET /players`, `GET /players/{id}` and nickname resolution. */
 import { collectPages } from '@squad/api-client';
-import { isPlayerRef, type PlayerId } from '@/lib/ids';
+import { ApiError } from '@/lib/api';
+import { isPlayerRef, type PlayerId, parsePlayerId } from '@/lib/ids';
 import type { Page, PlayerProfile, PlayerSummary } from './dto';
 import { type CallOptions, getJson } from './transport';
 
@@ -50,8 +51,9 @@ export function playerLabel(
 }
 
 /**
- * What a free-text «player» filter means for routes whose `player_id` takes
- * an id, `SteamID64` or EOS ID but no nickname (`/chat`, `/events`).
+ * What a free-text «player» filter means for a route's `player_id`: `/chat`
+ * takes an id, `SteamID64` or EOS ID (no nickname), `/events` only `players.id`
+ * (see {@link resolvePlayerId}).
  */
 export type PlayerRefResolution =
   | { readonly kind: 'none' }
@@ -84,6 +86,29 @@ export async function resolvePlayerRef(
   if (only) return { kind: 'ref', ref: String(only.id) };
   if (page.items.length === 0) return { kind: 'unknown', input: text };
   return { kind: 'ambiguous', input: text, candidates: page.items };
+}
+
+/**
+ * {@link resolvePlayerRef} for routes whose `player_id` is `players.id` only
+ * (`GET /events`, `history/service.rs:125`): a SteamID64 or EOS ID is turned
+ * into the id through `GET /players/{ref}` (404 — unknown player). A SteamID64
+ * must not go through as is: it parses as an integer and silently matches nobody.
+ */
+export async function resolvePlayerId(
+  input: string,
+  options?: CallOptions,
+): Promise<PlayerRefResolution> {
+  const resolved = await resolvePlayerRef(input, options);
+  if (resolved.kind !== 'ref' || parsePlayerId(resolved.ref) !== null) return resolved;
+  try {
+    const player = await getPlayer(resolved.ref, options);
+    return { kind: 'ref', ref: String(player.id) };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return { kind: 'unknown', input: input.trim() };
+    }
+    throw error;
+  }
 }
 
 const nameCache = new Map<PlayerId, Promise<string | null>>();
