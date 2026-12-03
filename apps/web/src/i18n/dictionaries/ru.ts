@@ -30,7 +30,6 @@ export const ru = {
   'nav.administration': 'Администрация',
   'nav.playerRoles': 'Роли игроков',
   'nav.playerRoles.staff': 'Роли игроков · персонал',
-  'nav.playerRoles.vip': 'Роли игроков · VIP',
   'nav.teamkills': 'Тимкиллы',
   'nav.audit': 'Журнал действий',
   'nav.logs': 'Логи',
