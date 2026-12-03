@@ -154,6 +154,8 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         href: '/clans',
         labelKey: 'nav.clans',
         hintKey: 'nav.hint.clans',
+        // Every GET /clans* route needs clans:read (clans/routes.rs:26, core/permissions.rs:168).
+        permission: 'clans:read',
       },
       {
         href: '/users',

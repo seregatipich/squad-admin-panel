@@ -1272,17 +1272,17 @@
       "method": "GET",
       "path": "/public/bans",
       "ref": "crates/panel/src/features/bans/routes.rs:68",
-      "query": null,
+      "query": ["cursor", "limit"],
       "deny": false,
-      "queryRef": null
+      "queryRef": "crates/panel/src/core/pagination.rs:67"
     },
     {
       "method": "GET",
       "path": "/public/clans",
       "ref": "crates/panel/src/features/clans/routes.rs:70",
-      "query": null,
-      "deny": false,
-      "queryRef": null
+      "query": ["cursor", "limit"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/clans/types.rs:104"
     },
     {
       "method": "GET",
@@ -1312,9 +1312,9 @@
       "method": "GET",
       "path": "/public/stats",
       "ref": "crates/panel/src/features/stats/routes.rs:52",
-      "query": null,
-      "deny": false,
-      "queryRef": null
+      "query": ["period", "server_id"],
+      "deny": true,
+      "queryRef": "crates/panel/src/features/stats/types.rs:269"
     },
     {
       "method": "GET",
