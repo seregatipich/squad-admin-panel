@@ -18,7 +18,6 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   // Evidence upload page: multipart + timecodes; the backend takes a raw body with an `X-Upload-Token` header.
   '/upload',
   '/users',
-  '/settings/groups',
   '/settings/backup',
   '/settings/chat-flags',
   '/settings/alt-detection',

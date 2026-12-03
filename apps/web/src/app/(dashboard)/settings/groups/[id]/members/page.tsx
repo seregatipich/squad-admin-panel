@@ -1,324 +1,307 @@
 'use client';
 
-import type { RoleOption } from '@squad/shared-types';
 import Link from 'next/link';
-import { use, useState } from 'react';
-import { RoleColorDot } from '@/components/RoleColorDot';
-import { BulkActionsBar } from '@/components/templates';
+import { use, useCallback, useEffect, useState } from 'react';
+import { LoadMoreFooter } from '@/components/ListControls';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import {
   AlertDialog,
+  Badge,
   Button,
+  Card,
+  Checkbox,
+  DateTime,
+  EmptyState,
   InlineBanner,
+  PageContainer,
   PageHeader,
-  Pagination,
-  PlusIcon,
-  SearchField,
-  Toolbar,
+  SkeletonTable,
+  Table,
+  TableBody,
+  TableHead,
+  TableRow,
+  Td,
+  Th,
 } from '@/components/ui';
-import { ApiError, apiSend } from '@/lib/api';
-import { describeHttpStatus } from '@/lib/load-error';
-import { useCan } from '@/lib/me-context';
-import { useApiResource } from '@/lib/use-polled-resource';
-import { AddMemberModal } from './AddMemberModal';
+import { classifyLoadFailure } from '@/lib/data/access';
+import {
+  type AssignmentView,
+  bulkDeleteRoleMembers,
+  exportRoleMembers,
+  getRole,
+  importRoleMembers,
+  listRoleMembers,
+  type MemberRecord,
+  type RoleDetailView,
+} from '@/lib/data/roles';
+import { listServerRefs } from '@/lib/data/servers';
+import { useHolds } from '@/lib/me-context';
+import { describeMutationError } from '@/lib/mutation-error';
+import { useCursorList } from '@/lib/use-cursor-list';
+import { usePolledResource } from '@/lib/use-polled-resource';
+import { ROLE_ERRORS } from '../../helpers';
+import { describeBulk, PAGE_LIMIT } from './helpers';
 import { ImportModal } from './ImportModal';
-import { MembersTable } from './MembersTable';
-import { MoveModal } from './MoveModal';
-import { actionErrorText, type Member, NETWORK_ERROR_TEXT, PAGE_SIZE } from './members-shared';
-import { useRoleMembers } from './useRoleMembers';
 
-const PAGINATION_LABELS = {
-  previous: 'Назад',
-  next: 'Вперёд',
-  page: (page: number, of: number) => `Страница ${page} из ${of}`,
-};
+const memberKey = (member: AssignmentView) => member.id;
 
-const NO_ROLES: RoleOption[] = [];
+/** Downloads `data` as a JSON file; the export stays a plain browser download. */
+function download(name: string, data: unknown) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
+/**
+ * Members of one role: `GET /roles/{id}/members` (cursor), export, import and bulk delete. Reading needs
+ * `roles:read`; import and bulk delete need `roles:manage`.
+ */
 export default function RoleMembersPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { data: roles = NO_ROLES } = useApiResource<RoleOption[]>('/api/v1/roles');
-  const {
-    data,
-    q,
-    setQ,
-    offset,
-    setOffset,
-    err,
-    setErr,
-    selected,
-    load,
-    toggleOne,
-    toggleAll,
-    clearSelection,
-  } = useRoleMembers(id);
-  const [actionErr, setActionErr] = useState<string | null>(null);
-  const [addOpen, setAddOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
-  const [moveOpen, setMoveOpen] = useState(false);
-  const [pendingRemove, setPendingRemove] = useState<Member | null>(null);
-  const [pendingBulkRemove, setPendingBulkRemove] = useState(false);
+  const roleId = Number(id);
+  const valid = Number.isSafeInteger(roleId) && roleId > 0;
+  const held = useHolds('roles:manage');
+  const [rejected, setRejected] = useState(false);
+  const canManage = held && !rejected;
 
-  const canManage = useCan('user:manage_roles');
+  const role = usePolledResource<RoleDetailView | null>(`settings:role:${id}`, (signal) =>
+    valid ? getRole(roleId, { signal }) : Promise.resolve(null),
+  );
+  const servers = usePolledResource('settings:server-refs', () => listServerRefs());
+  const serverNames = new Map((servers.data ?? []).map((server) => [server.id, server.name]));
 
-  /**
-   * Runs a mutating request and reports a failure in the dismissible action
-   * banner, without replacing the page. Resolves to whether the request succeeded.
-   */
-  async function runAction(failure: string, request: () => Promise<void>): Promise<boolean> {
-    setActionErr(null);
-    try {
-      await request();
+  const [failure, setFailure] = useState<unknown>(null);
+  const fetchPage = useCallback(
+    async (cursor: string | null) => {
+      const page = await listRoleMembers(roleId, { cursor, limit: PAGE_LIMIT });
+      return { items: [...page.items], nextCursor: page.next_cursor };
+    },
+    [roleId],
+  );
+  const list = useCursorList<AssignmentView>({
+    fetchPage,
+    getId: memberKey,
+    onFirstPageError: (error) => {
+      setFailure(error);
       return true;
-    } catch (e) {
-      if (e instanceof ApiError) {
-        const body = e.jsonBody<Record<string, unknown>>() ?? {};
-        setActionErr(actionErrorText(failure, body.error, e.status));
-      } else {
-        setActionErr(`${failure}: ${NETWORK_ERROR_TEXT}`);
-      }
-    }
-    return false;
-  }
+    },
+    onRestart: () => setFailure(null),
+  });
+  const { items, loading, nextCursor, loadingMore } = list;
 
-  async function removeMember(playerId: string) {
-    if (!canManage) return;
-    setPendingRemove(null);
-    const ok = await runAction('Ошибка', () =>
-      apiSend(`/api/v1/roles/${id}/members/${playerId}`, { method: 'DELETE' }),
-    );
-    if (ok) await load();
-  }
+  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [importing, setImporting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  async function addMember(playerId: string) {
-    const ok = await runAction('Ошибка', () =>
-      apiSend(`/api/v1/roles/${id}/members`, { method: 'POST', json: { player_id: playerId } }),
-    );
-    if (!ok) return;
-    setAddOpen(false);
-    await load();
-  }
+  // A reload drops selections of rows that are no longer on the list.
+  useEffect(() => {
+    setSelected((current) => {
+      const present = new Set(items.map(memberKey));
+      const kept = [...current].filter((value) => present.has(value));
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [items]);
 
-  async function bulkDelete() {
-    if (!canManage || selected.size === 0) return;
-    setPendingBulkRemove(false);
-    const ok = await runAction('Ошибка', () =>
-      apiSend(`/api/v1/roles/${id}/members/bulk-delete`, {
-        method: 'POST',
-        json: { player_ids: [...selected] },
-      }),
-    );
-    if (ok) await load();
-  }
-
-  async function moveSelected(targetRoleId: string) {
-    const ok = await runAction('Ошибка перемещения', () =>
-      apiSend(`/api/v1/roles/${id}/members/move`, {
-        method: 'POST',
-        json: { player_ids: [...selected], target_role_id: targetRoleId },
-      }),
-    );
-    if (!ok) return;
-    setMoveOpen(false);
-    await load();
-  }
-
-  async function exportCsv() {
-    setActionErr(null);
-    let blob: Blob;
+  /** Runs one mutation; resolves to the error text or `null`. */
+  async function run<T>(
+    action: () => Promise<T>,
+    done: (result: T) => string,
+  ): Promise<string | null> {
     try {
-      const r = await fetch(`/api/v1/roles/${id}/members/export`, { credentials: 'include' });
-      if (!r.ok) {
-        setActionErr(`Ошибка экспорта: ${describeHttpStatus(r.status)}`);
-        return;
-      }
-      blob = await r.blob();
-    } catch {
-      setActionErr(`Ошибка экспорта: ${NETWORK_ERROR_TEXT}`);
-      return;
+      const result = await action();
+      setError(null);
+      setNotice(done(result));
+    } catch (thrown) {
+      const described = describeMutationError(thrown, ROLE_ERRORS);
+      if (described.rejected) setRejected(true);
+      return described.message;
     }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `role-${data?.role.name ?? id}-members.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    list.loadFirstPage();
+    void role.refresh();
+    return null;
   }
 
-  if (err) {
-    return (
-      <>
-        <Link href="/settings/groups" className="text-xs text-accent no-underline">
-          ← Назад к списку ролей
+  async function doImport(members: MemberRecord[]) {
+    const failureText = await run(
+      () => importRoleMembers(roleId, members),
+      (result) => describeBulk(result, 'Назначено'),
+    );
+    if (!failureText) setImporting(false);
+    return failureText;
+  }
+
+  async function doDelete() {
+    setBusy(true);
+    const failureText = await run(
+      () => bulkDeleteRoleMembers(roleId, [...selected]),
+      (result) => describeBulk(result, 'Снято'),
+    );
+    if (failureText) setError(failureText);
+    else setSelected(new Set());
+    setBusy(false);
+    setConfirmDelete(false);
+  }
+
+  async function doExport() {
+    setError(null);
+    try {
+      const data = await exportRoleMembers(roleId);
+      download(`role-${roleId}-members.json`, data);
+    } catch (thrown) {
+      setError(describeMutationError(thrown, ROLE_ERRORS).message);
+    }
+  }
+
+  const name = role.data?.name ?? `Роль #${id}`;
+  const loadFailure = !valid
+    ? classifyLoadFailure(new Error('invalid role id'))
+    : failure !== null
+      ? classifyLoadFailure(failure)
+      : role.error && !role.data
+        ? classifyLoadFailure(role.error)
+        : null;
+
+  function toggle(memberId: number, on: boolean) {
+    const next = new Set(selected);
+    if (on) next.add(memberId);
+    else next.delete(memberId);
+    setSelected(next);
+  }
+
+  return (
+    <PageContainer width="wide">
+      <PageHeader
+        title={name}
+        subtitle={
+          role.data
+            ? `Участников: ${role.data.active_members}. Показаны все назначения, в том числе истёкшие.`
+            : undefined
+        }
+        actions={
+          <div className="flex gap-2">
+            <Button onClick={() => void doExport()}>Экспорт</Button>
+            {canManage ? (
+              <Button variant="primary" onClick={() => setImporting(true)}>
+                Добавить
+              </Button>
+            ) : null}
+          </div>
+        }
+      />
+      <p className="text-sm">
+        <Link
+          href="/settings/groups"
+          className="text-accent-ink underline-offset-2 hover:underline"
+        >
+          ← Все группы
         </Link>
+      </p>
+      {notice ? <InlineBanner tone="good" title={notice} /> : null}
+      {error ? <InlineBanner tone="crit" title={error} /> : null}
+      {canManage && selected.size > 0 ? (
         <InlineBanner
-          tone="crit"
-          title={err}
-          description="Не удалось загрузить список участников."
+          tone="info"
+          title={`Выбрано: ${selected.size}`}
           action={
-            <Button
-              size="sm"
-              onClick={() => {
-                setErr(null);
-                void load();
-              }}
-            >
-              Повторить
+            <Button size="sm" variant="destructive" onClick={() => setConfirmDelete(true)}>
+              Снять роль
             </Button>
           }
         />
-      </>
-    );
-  }
-
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
-  const currentPage = Math.floor(offset / PAGE_SIZE) + 1;
-  return (
-    <>
-      <PageHeader
-        backHref="/settings/groups"
-        backLabel="Назад к списку ролей"
-        title={
-          <span className="inline-flex items-center gap-2">
-            <RoleColorDot color={data?.role.color ?? 'neutral'} />
-            {data?.role.name ?? 'Роль'}
-          </span>
-        }
-        meta={data ? <span>{data.total} участников</span> : null}
-        actions={
-          <>
-            <Button onClick={() => void exportCsv()}>Экспорт CSV</Button>
-            {canManage ? (
-              <>
-                <Button onClick={() => setImportOpen(true)}>Импорт CSV</Button>
-                <Button variant="primary" onClick={() => setAddOpen(true)}>
-                  <PlusIcon />
-                  Добавить игрока
-                </Button>
-              </>
-            ) : null}
-          </>
-        }
-      />
-
-      {actionErr ? (
-        <InlineBanner
-          tone="crit"
-          title={actionErr}
-          onDismiss={() => setActionErr(null)}
-          dismissLabel="Закрыть сообщение об ошибке"
-        />
       ) : null}
 
-      <Toolbar
-        search={
-          <SearchField
-            value={q}
-            onCommit={(next) => {
-              setQ(next);
-              setOffset(0);
-            }}
-            label="Поиск по участникам роли"
-            placeholder="Поиск по нику или SteamID64…"
-            clearLabel="Очистить поиск"
+      {loadFailure ? (
+        <LoadFailureState failure={loadFailure} subject="участников роли" onRetry={list.retry} />
+      ) : (
+        <Card padding="none">
+          {loading && items.length === 0 ? (
+            <SkeletonTable rows={6} cols={5} label="Загрузка участников" />
+          ) : items.length === 0 ? (
+            <EmptyState
+              title="У роли пока нет участников"
+              description={canManage ? 'Добавьте игроков кнопкой «Добавить».' : undefined}
+            />
+          ) : (
+            <Table ariaLabel="Участники роли">
+              <TableHead>
+                <tr>
+                  {canManage ? <Th>{''}</Th> : null}
+                  <Th>Игрок</Th>
+                  <Th>Сервер</Th>
+                  <Th>Истекает</Th>
+                  <Th>Комментарий</Th>
+                  <Th>Состояние</Th>
+                </tr>
+              </TableHead>
+              <TableBody>
+                {items.map((member) => (
+                  <TableRow key={member.id}>
+                    {canManage ? (
+                      <Td>
+                        <Checkbox
+                          label={`Выбрать ${member.player_name ?? member.player_id}`}
+                          checked={selected.has(member.id)}
+                          onChange={(event) => toggle(member.id, event.target.checked)}
+                        />
+                      </Td>
+                    ) : null}
+                    <Td>
+                      <Link
+                        href={`/all-players/${member.player_id}`}
+                        className="underline-offset-2 hover:underline"
+                      >
+                        {member.player_name ?? member.steam_id ?? `#${member.player_id}`}
+                      </Link>
+                    </Td>
+                    <Td className="text-ink-2">
+                      {member.server_id
+                        ? (serverNames.get(member.server_id) ?? member.server_id)
+                        : 'Глобально'}
+                    </Td>
+                    <Td className="whitespace-nowrap">
+                      {member.expires_at ? <DateTime value={member.expires_at} /> : 'Бессрочно'}
+                    </Td>
+                    <Td className="max-w-xs text-ink-2">{member.comment ?? '—'}</Td>
+                    <Td>
+                      <Badge size="sm" tone={member.active ? 'good' : 'neutral'}>
+                        {member.active ? 'Действует' : 'Истекла'}
+                      </Badge>
+                    </Td>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <LoadMoreFooter
+            bordered
+            hasMore={nextCursor !== null}
+            loadingMore={loadingMore}
+            onLoadMore={list.requestMore}
+            endLabel={!loading && items.length > 0 ? 'Больше участников нет' : undefined}
           />
-        }
-        summary={data ? `Найдено: ${data.total}` : undefined}
-      />
+        </Card>
+      )}
 
-      {canManage ? (
-        <BulkActionsBar
-          count={selected.size}
-          countLabel={`Выбрано: ${selected.size}`}
-          onClear={clearSelection}
-          clearLabel="Снять выделение"
-        >
-          {/* Снятие роли обратимо — её выдают заново тем же экраном, — поэтому
-              кнопки вторичные, а не критические (дизайн-система, §5). */}
-          <Button size="sm" onClick={() => setPendingBulkRemove(true)}>
-            Удалить выбранных
-          </Button>
-          <Button size="sm" onClick={() => setMoveOpen(true)}>
-            Переместить в роль
-          </Button>
-        </BulkActionsBar>
+      {canManage && importing ? (
+        <ImportModal roleName={name} onImport={doImport} onClose={() => setImporting(false)} />
       ) : null}
-      <MembersTable
-        data={data}
-        canManage={canManage}
-        query={q}
-        selected={selected}
-        onToggleAll={toggleAll}
-        onToggleOne={toggleOne}
-        onRemove={setPendingRemove}
-        onResetFilter={() => setQ('')}
-      />
-
-      {/* Пустая страница за пределами выдачи — не повод отнимать навигацию:
-          иначе со второй страницы, опустевшей после снятия ролей, некуда
-          вернуться. А вот пока список ещё грузится, показывать нечем. */}
-      {data !== null && data.total > 0 ? (
-        <div className="flex justify-end">
-          <Pagination
-            page={currentPage}
-            pageCount={totalPages}
-            onChange={(page) => setOffset((page - 1) * PAGE_SIZE)}
-            labels={PAGINATION_LABELS}
-            allowJump
-          />
-        </div>
-      ) : null}
-
       <AlertDialog
-        open={pendingRemove !== null}
-        onClose={() => setPendingRemove(null)}
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
         title="Снять роль"
-        body={
-          pendingRemove
-            ? `Игрок «${pendingRemove.canonical_name}» потеряет эту роль. Выдать её заново можно в любой момент.`
-            : ''
-        }
+        body={`Роль «${name}» будет снята у выбранных игроков: ${selected.size}.`}
         confirmLabel="Снять роль"
-        tone="default"
-        onConfirm={() => {
-          if (pendingRemove) void removeMember(pendingRemove.id);
-        }}
+        busy={busy}
+        onConfirm={() => void doDelete()}
       />
-
-      <AlertDialog
-        open={pendingBulkRemove}
-        onClose={() => setPendingBulkRemove(false)}
-        title="Снять роль с выбранных"
-        body={`Роль потеряют ${selected.size} игроков. Выдать её заново можно в любой момент.`}
-        confirmLabel="Снять роль"
-        tone="default"
-        onConfirm={() => void bulkDelete()}
-      />
-
-      {addOpen ? (
-        <AddMemberModal onClose={() => setAddOpen(false)} onAdd={(p) => addMember(p.id)} />
-      ) : null}
-
-      {importOpen ? (
-        <ImportModal
-          roleId={id}
-          onClose={() => setImportOpen(false)}
-          onImported={() => {
-            setImportOpen(false);
-            void load();
-          }}
-        />
-      ) : null}
-
-      {moveOpen ? (
-        <MoveModal
-          count={selected.size}
-          roles={roles.filter((r) => r.id !== id && !(r.is_system_role && r.name === 'Owner'))}
-          onClose={() => setMoveOpen(false)}
-          onMove={moveSelected}
-        />
-      ) : null}
-    </>
+    </PageContainer>
   );
 }
