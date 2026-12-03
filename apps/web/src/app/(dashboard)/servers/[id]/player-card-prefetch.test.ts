@@ -6,6 +6,7 @@ vi.mock('@/lib/read-cache', () => ({ cachedApiGet }));
 import {
   activeBansPath,
   PRESENCE_DEFAULT_RANGE,
+  playerChatPath,
   prefetchPlayerCard,
   presenceDailyPath,
 } from './player-card-prefetch';
@@ -49,14 +50,14 @@ describe('prefetchPlayerCard', () => {
     expect(paths).toContain('/api/v1/players/p-view/dossier');
     expect(paths).toContain(activeBansPath('p-view'));
     expect(paths).toContain(presenceDailyPath('p-view', PRESENCE_DEFAULT_RANGE));
-    expect(paths.some((path) => path.startsWith('/api/v1/chat/messages'))).toBe(false);
+    expect(paths.some((path) => path.endsWith('/chat?limit=50'))).toBe(false);
   });
 
   it('adds the chat history for events:view and nothing else without player:view', () => {
     prefetchPlayerCard('p-events', ['events:view']);
     vi.advanceTimersByTime(150);
 
-    expect(warmedPaths()).toEqual(['/api/v1/chat/messages?playerId=p-events&limit=50']);
+    expect(warmedPaths()).toEqual([playerChatPath('p-events')]);
   });
 
   it('requests nothing for a viewer with neither permission', () => {
@@ -72,7 +73,7 @@ describe('prefetchPlayerCard', () => {
     prefetchPlayerCard('p-second', ['events:view']);
     vi.advanceTimersByTime(150);
 
-    expect(warmedPaths()).toEqual(['/api/v1/chat/messages?playerId=p-second&limit=50']);
+    expect(warmedPaths()).toEqual([playerChatPath('p-second')]);
   });
 
   it('does not hit a failed path again within the retry window, then retries', async () => {

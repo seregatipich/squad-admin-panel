@@ -59,7 +59,7 @@ function stubCardApi(routes: Array<[string, Route]> = []) {
       );
     }
     if (url.includes('/presence')) return Promise.resolve(json({ sessions: [] }));
-    if (url.includes('/chat/messages')) return Promise.resolve(json({ items: [] }));
+    if (url.includes('/chat?')) return Promise.resolve(json({ items: [] }));
     if (url.includes('/combat-events')) return Promise.resolve(json({ rows: [] }));
     return Promise.resolve(json({}));
   });
@@ -723,7 +723,7 @@ describe('prefetchPlayerCard', () => {
     await vi.advanceTimersByTimeAsync(500);
     const urls = prefetchedUrls(fetchMock);
     expect(urls.length).toBeGreaterThan(0);
-    expect(urls.some((url) => url.includes('/chat/messages'))).toBe(false);
+    expect(urls.some((url) => url.includes('/chat?'))).toBe(false);
     expect(urls.some((url) => url.includes('/combat-events'))).toBe(false);
     expect(urls.some((url) => url.includes('range=7'))).toBe(false);
     expect(urls).toContain('/api/v1/players/p-view/presence/daily?range=30');
@@ -733,7 +733,7 @@ describe('prefetchPlayerCard', () => {
     const fetchMock = stubCardApi();
     prefetchPlayerCard('p-chat', ['events:view']);
     await vi.advanceTimersByTimeAsync(500);
-    expect(prefetchedUrls(fetchMock)).toEqual(['/api/v1/chat/messages?playerId=p-chat&limit=50']);
+    expect(prefetchedUrls(fetchMock)).toEqual(['/api/v1/players/p-chat/chat?limit=50']);
   });
 
   it('пролёт курсора по нескольким именам прогревает только последнего игрока', async () => {
@@ -747,9 +747,9 @@ describe('prefetchPlayerCard', () => {
   });
 
   it('упавший путь не повторяется на каждом наведении', async () => {
-    const fetchMock = stubCardApi([['/chat/messages', () => json({ error: 'forbidden' }, 403)]]);
+    const fetchMock = stubCardApi([['/chat?', () => json({ error: 'forbidden' }, 403)]]);
     const chatCalls = () =>
-      urlsOf(fetchMock).filter((url) => url.includes('/chat/messages?playerId=p-denied')).length;
+      urlsOf(fetchMock).filter((url) => url.includes('/players/p-denied/chat?')).length;
 
     prefetchPlayerCard('p-denied', ['events:view']);
     await vi.advanceTimersByTimeAsync(500);

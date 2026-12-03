@@ -9,6 +9,9 @@ import { cachedApiGet } from '@/lib/read-cache';
 export const PRESENCE_DEFAULT_RANGE = '30';
 export const presenceDailyPath = (playerId: string, range: string) =>
   `/api/v1/players/${playerId}/presence/daily?range=${range}`;
+/** `GET /players/{id}/chat` (last 24 h): one path for the card and the prefetch. */
+export const playerChatPath = (playerId: string) =>
+  `/api/v1/players/${encodeURIComponent(playerId)}/chat?limit=50`;
 /** Один путь для карточки и префетча — иначе прогретый ответ не попадёт в кэш. */
 export const activeBansPath = (playerId: string) =>
   `/api/v1/players/${playerId}/moderation-actions?active_bans=true&limit=50`;
@@ -35,7 +38,7 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
     );
   }
   if (permissions.includes('events:view')) {
-    paths.push(`/api/v1/chat/messages?playerId=${playerId}&limit=50`);
+    paths.push(playerChatPath(playerId));
   }
   // Боевые вкладки не прогреваем: это три запроса на каждое наведение, а
   // открываются они реже остальных; карточка грузит их сама при открытии.
