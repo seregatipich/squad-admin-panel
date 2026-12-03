@@ -20,12 +20,7 @@ import { describeLoadError } from '@/lib/load-error';
 import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useMediaQuery } from '@/lib/use-media-query';
-import {
-  describeUnbanError,
-  isLedgerOnlyUnbanRefusal,
-  sendUnban,
-  UNBAN_ACKNOWLEDGE_LABEL,
-} from '../../servers/[id]/player-card-helpers';
+import { describeUnbanError, sendUnban } from '../../servers/[id]/player-card-helpers';
 import {
   QuickModerationDialog,
   type QuickRequest,
@@ -140,7 +135,7 @@ export function ProfileHeader({
   avatarUrl: string | null;
   stats: ProfileHeaderStats;
   /** Active ban summary, or `null` when no ban binds. */
-  banLine: { text: string; actionId: string } | null;
+  banLine: { text: string; banId: number } | null;
   /** Panel keys from `GET /api/v1/me` (`mod:warn`, `mod:kick`, `mod:ban_*`). */
   permissions: readonly string[];
   canBanNick: boolean;
@@ -175,8 +170,6 @@ export function ProfileHeader({
   const [banTerm, setBanTerm] = useState<string>(banTerms[0]?.value ?? '0');
   const [popError, setPopError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [ackNeeded, setAckNeeded] = useState(false);
-  const [acknowledged, setAcknowledged] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
   const reasonId = useId();
   const termId = useId();
@@ -207,8 +200,6 @@ export function ProfileHeader({
   function togglePop(pop: Exclude<OpenPop, null>) {
     setReason('');
     setPopError(null);
-    setAckNeeded(false);
-    setAcknowledged(false);
     setOpenPop(openPop === pop ? null : pop);
   }
 
@@ -329,17 +320,12 @@ export function ProfileHeader({
       setPopError('Укажите причину');
       return;
     }
-    if (ackNeeded && !acknowledged) {
-      setPopError('Отметьте подтверждение');
-      return;
-    }
     void run(async () => {
       try {
-        const notice = await sendUnban(banLine.actionId, text, ackNeeded);
-        return notice ? { done: notice.title } : null;
+        await sendUnban(banLine.banId, text);
+        invalidateReadCache('/api/v1/bans?');
+        return null;
       } catch (err) {
-        setAckNeeded(isLedgerOnlyUnbanRefusal(err));
-        setAcknowledged(false);
         return describeUnbanError(err);
       }
     }, 'Бан снят');
@@ -534,16 +520,6 @@ export function ProfileHeader({
                   onConfirm={confirmUnban}
                 >
                   {reasonField('Причина', false)}
-                  {ackNeeded ? (
-                    <label className={s.nil}>
-                      <input
-                        type="checkbox"
-                        checked={acknowledged}
-                        onChange={(event) => setAcknowledged(event.target.checked)}
-                      />{' '}
-                      {UNBAN_ACKNOWLEDGE_LABEL}
-                    </label>
-                  ) : null}
                 </ConfirmPopover>
               ) : null}
             </div>

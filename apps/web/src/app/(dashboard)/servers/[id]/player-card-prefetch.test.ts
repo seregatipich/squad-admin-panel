@@ -27,9 +27,7 @@ function warmedPaths(): string[] {
 
 describe('player card paths', () => {
   it('shares one active-bans path between the card and the prefetch', () => {
-    expect(activeBansPath('p1')).toBe(
-      '/api/v1/players/p1/moderation-actions?active_bans=true&limit=50',
-    );
+    expect(activeBansPath('p1')).toBe('/api/v1/bans?player_id=p1&active=true&limit=20');
   });
 
   it('builds the presence path from the range', () => {

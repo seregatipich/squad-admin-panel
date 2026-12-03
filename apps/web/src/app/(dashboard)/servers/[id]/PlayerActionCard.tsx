@@ -1,6 +1,8 @@
 'use client';
 import { useState } from 'react';
 import { Modal } from '@/components/ui';
+import type { BanView } from '@/lib/data/bans';
+import type { Page } from '@/lib/data/dto';
 import {
   isActiveMark,
   itemsOf,
@@ -20,7 +22,6 @@ import { BanNotices, UnbanDialog } from './player-card-bans';
 import { PlayerHeader } from './player-card-header';
 import {
   type DossierBody,
-  type ModerationActionRow,
   type PlayerProfileBody,
   type PresenceDay,
   type PresenceRange,
@@ -105,9 +106,7 @@ function PlayerCard({
   const playerPath = playerId ? `/api/v1/players/${playerId}` : null;
   const marksRead = useCachedResource<MarkItems<MarkView>>(playerId && playerMarksPath(playerId));
   const markTypes = useCachedResource<MarkItems<MarkTypeView>>(playerId && MARK_TYPES_PATH).data;
-  const activeBanRead = useCachedResource<{ actions?: ModerationActionRow[] }>(
-    playerId && activeBansPath(playerId),
-  );
+  const activeBanRead = useCachedResource<Page<BanView>>(playerId && activeBansPath(playerId));
   const dossier = useCachedResource<DossierBody>(playerPath && `${playerPath}/dossier`).data;
   const profileBody = useCachedResource<PlayerProfileBody>(playerPath).data;
   // График активности грузится отдельным запросом на каждый диапазон:
@@ -122,7 +121,7 @@ function PlayerCard({
   const profile = toProfilePlayer(profileBody, dossier);
   const presence = presenceRead.data?.series ?? [];
   const liveSince = presenceRead.data?.live?.online ? (presenceRead.data.live.since ?? null) : null;
-  const activeBan = pickActiveBan(activeBanRead.data?.actions, serverId);
+  const activeBan = pickActiveBan(activeBanRead.data?.items, serverId);
   const unban = useUnbanFlow({
     playerId,
     activeBan,
@@ -170,8 +169,7 @@ function PlayerCard({
         <BanNotices
           checkFailed={activeBanRead.error !== null}
           onRetry={() => void activeBanRead.refresh()}
-          notice={unban.notice}
-          onDismissNotice={unban.dismissNotice}
+          serverId={serverId}
           activeBan={activeBan}
         />
 
@@ -211,7 +209,12 @@ function PlayerCard({
           />
         ) : null}
       </div>
-      <UnbanDialog playerName={player.name} activeBan={activeBan} unban={unban} />
+      <UnbanDialog
+        playerName={player.name}
+        activeBan={activeBan}
+        serverId={serverId}
+        unban={unban}
+      />
     </Modal>
   );
 }

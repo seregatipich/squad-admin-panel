@@ -127,7 +127,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
     );
   }
 
-  const { profile, steam, combat, presence, live, roles } = dossier.data;
+  const { profile, steam, combat, presence, live, roles, bans: profileBans } = dossier.data;
   const name = playerLabel(profile);
   const serverName = (serverId: string) =>
     servers.data?.items.find((server) => server.id === serverId)?.display_name ?? null;
@@ -151,7 +151,7 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
           kd: combat.kd,
           winratePercent: null,
         }}
-        banLine={actionRows ? activeBanLine(actionRows) : null}
+        banLine={activeBanLine(profileBans)}
         permissions={me?.permissions ?? []}
         canBanNick={canBanNick(me)}
         canUnban={hasPermission(me, 'mod:unban')}

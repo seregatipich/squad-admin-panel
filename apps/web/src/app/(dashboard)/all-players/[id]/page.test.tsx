@@ -14,7 +14,9 @@ const iso = (month: number, day: number, hour = 12, minute = 0) =>
   new Date(YEAR, month - 1, day, hour, minute).toISOString();
 
 /** `GET /players/42/dossier` (`Dossier`), only the sections the page reads. */
-function dossierBody(scenario: { online?: boolean; roles?: unknown[] | null } = {}) {
+function dossierBody(
+  scenario: { online?: boolean; roles?: unknown[] | null; bans?: unknown[] | null } = {},
+) {
   return {
     profile: {
       id: 42,
@@ -68,7 +70,7 @@ function dossierBody(scenario: { online?: boolean; roles?: unknown[] | null } = 
           },
         ]
       : [],
-    bans: [],
+    bans: scenario.bans === undefined ? [] : scenario.bans,
     marks: [],
     roles: scenario.roles === undefined ? [] : scenario.roles,
     recent_matches: [],
@@ -104,6 +106,8 @@ interface Scenario {
   /** Player online on `srv-1`: `online_servers` and `live` of the dossier. */
   online?: boolean;
   roles?: unknown[] | null;
+  /** `dossier.bans` (active bans). */
+  bans?: unknown[] | null;
   permissions?: string[];
   squadPermissions?: string[];
   combatView?: boolean;
@@ -117,6 +121,7 @@ interface Scenario {
 }
 
 const posts: Array<{ url: string; body: unknown }> = [];
+const deletes: Array<{ url: string; body: unknown }> = [];
 
 function json(body: unknown, status = 200) {
   return Promise.resolve(new Response(JSON.stringify(body), { status }));
@@ -126,6 +131,10 @@ function stubFetch(scenario: Scenario = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
     const path = url.split('?')[0];
+    if (init?.method === 'DELETE') {
+      deletes.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
+      return json({});
+    }
     if (init?.method === 'POST') {
       posts.push({ url, body: init.body ? JSON.parse(String(init.body)) : null });
       if (path === `/api/v1/players/${PLAYER_ID}/notes`) {
@@ -181,7 +190,9 @@ function stubFetch(scenario: Scenario = {}) {
       case `/api/v1/players/${PLAYER_ID}/dossier`:
         return scenario.dossierStatus && scenario.dossierStatus !== 200
           ? json({ error: 'forbidden' }, scenario.dossierStatus)
-          : json(dossierBody({ online: scenario.online, roles: scenario.roles }));
+          : json(
+              dossierBody({ online: scenario.online, roles: scenario.roles, bans: scenario.bans }),
+            );
       case `/api/v1/players/${PLAYER_ID}/coplay`:
         return json({ partners: [] });
       case `/api/v1/players/${PLAYER_ID}/notes`:
@@ -280,6 +291,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   posts.length = 0;
+  deletes.length = 0;
   invalidateReadCache();
 });
 
@@ -292,6 +304,14 @@ const ACTIVE_BAN = {
   reverted_at: null,
   in_force: true,
   author: { kind: 'player', id: 'a1', name: 'Тестикулы' },
+};
+/** `dossier.bans` entry of {@link ACTIVE_BAN}. */
+const DOSSIER_BAN = {
+  id: 77,
+  server_id: null,
+  reason: 'Тимкилл',
+  expires_at: iso(12, 22),
+  created_at: iso(10, 19, 15, 34),
 };
 const UNBAN = {
   id: 'act-unban',
@@ -388,7 +408,11 @@ describe('player profile page', () => {
   });
 
   it('lists moderator decisions with a red pill only for the ban still in force, and the ban line', async () => {
-    stubFetch({ actions: [UNBAN, ACTIVE_BAN], permissions: ['mod:ban_temp', 'mod:unban'] });
+    stubFetch({
+      actions: [UNBAN, ACTIVE_BAN],
+      bans: [DOSSIER_BAN],
+      permissions: ['mod:ban_temp', 'mod:unban'],
+    });
     await renderPage();
     const list = await screen.findByRole('list', { name: 'События игрока' });
     const rows = within(list).getAllByRole('listitem');
@@ -402,8 +426,8 @@ describe('player profile page', () => {
     expect(screen.queryByRole('button', { name: 'Забанить' })).toBeNull();
   });
 
-  it('reverts the active ban with the typed reason', async () => {
-    stubFetch({ actions: [ACTIVE_BAN], permissions: ['mod:unban'] });
+  it('lifts the active ban with DELETE /bans/{id} and the typed reason', async () => {
+    stubFetch({ actions: [ACTIVE_BAN], bans: [DOSSIER_BAN], permissions: ['mod:unban'] });
     await renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Разбанить' }));
     const dialog = screen.getByRole('dialog');
@@ -414,10 +438,7 @@ describe('player profile page', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Разбанить' }));
     });
     await waitFor(() =>
-      expect(posts).toContainEqual({
-        url: '/api/v1/moderation-actions/act-ban/revert',
-        body: { reason: 'ошибка' },
-      }),
+      expect(deletes).toContainEqual({ url: '/api/v1/bans/77', body: { reason: 'ошибка' } }),
     );
   });
 
