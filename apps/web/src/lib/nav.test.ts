@@ -61,7 +61,7 @@ describe('NAV_GROUPS', () => {
     ['/settings/groups', 'roles:read'],
     ['/settings/chat-flags', 'bans:rules_manage'],
     ['/settings/alt-detection', 'alts:read'],
-    ['/settings/remote-lists', 'config:edit'],
+    ['/settings/remote-lists', 'servers:read'],
   ])('gates %s on %s, which its API requires', (href, permission) => {
     const item = flattenNavItems(NAV_ALL).find((entry) => entry.href === href);
     expect(item?.permission).toBe(permission);
