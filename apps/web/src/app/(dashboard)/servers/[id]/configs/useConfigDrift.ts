@@ -1,7 +1,14 @@
 'use client';
 import { type RefObject, useCallback, useMemo, useState } from 'react';
-import { apiFetch, apiSend } from '@/lib/api';
 import { useApiResource } from '@/lib/use-polled-resource';
+import {
+  configPath,
+  type FileStateDto,
+  fetchConfigFile,
+  fetchConfigVersion,
+  resolveConfigDrift,
+  toDriftItems,
+} from './config-api';
 import { describeConfigError, isHardFailure, POLL_MS } from './config-model';
 import type { DriftDiff, DriftItem } from './DriftPanel';
 
@@ -30,12 +37,13 @@ export function useConfigDrift(
   const [driftDiff, setDriftDiff] = useState<DriftDiff | null>(null);
   const [driftBusy, setDriftBusy] = useState<string | null>(null);
 
-  const { data: driftData, refresh: refreshDrift } = useApiResource<{ items: DriftItem[] }>(
-    `/api/v1/servers/${serverId}/configs/drift`,
+  // No drift route: the file list carries `drifted` and the latest version of every file.
+  const { data: driftData, refresh: refreshDrift } = useApiResource<{ items: FileStateDto[] }>(
+    configPath(serverId),
     { intervalMs: POLL_MS, pauseWhenHidden: true, stopPolling: isHardFailure },
   );
   const driftItems = useMemo(
-    () => driftData?.items.filter((i) => i.state === 'drift') ?? [],
+    () => toDriftItems(driftData?.items ?? []).filter((i) => i.state === 'drift'),
     [driftData],
   );
 
@@ -45,15 +53,9 @@ export function useConfigDrift(
       try {
         let tip = '';
         if (item.tip_version_id) {
-          tip = (
-            await apiFetch<{ content: string }>(
-              `/api/v1/servers/${serverId}/configs/${item.name}/versions/${item.tip_version_id}`,
-            )
-          ).content;
+          tip = (await fetchConfigVersion(serverId, item.name, item.tip_version_id)).content;
         }
-        const disk = (
-          await apiFetch<{ content: string }>(`/api/v1/servers/${serverId}/configs/${item.name}`)
-        ).content;
+        const disk = (await fetchConfigFile(serverId, item.name)).content;
         setDriftDiff({ name: item.name, tip, disk });
       } catch (e) {
         onError(describeConfigError(e));
@@ -70,10 +72,9 @@ export function useConfigDrift(
       onError(null);
       onMessage(null);
       try {
-        await apiSend(`/api/v1/servers/${serverId}/configs/${name}/drift/${action}`, {
-          method: 'POST',
-          json: {},
-        });
+        const item = driftItems.find((candidate) => candidate.name === name);
+        if (!item) throw new Error(`${name}: файл уже совпадает с версией панели`);
+        await resolveConfigDrift(serverId, item, action);
         setDriftDiff(null);
         await refreshDrift();
         if (selectedRef.current === name) await reloadFile(name);
@@ -89,7 +90,7 @@ export function useConfigDrift(
         setDriftBusy(null);
       }
     },
-    [serverId, selectedRef, onError, onMessage, refreshDrift, reloadFile],
+    [serverId, driftItems, selectedRef, onError, onMessage, refreshDrift, reloadFile],
   );
 
   return {

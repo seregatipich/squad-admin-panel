@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { fetchConfigBlame, fetchConfigVersion, fetchConfigVersions } from './config-api';
 import {
   type BlameResponse,
   decodeFile,
@@ -56,10 +56,8 @@ export function useConfigHistory(
     const request = latestRequest.current.history;
     setVersionsLoading(true);
     try {
-      const j = await apiFetch<{ items: Version[] }>(
-        `/api/v1/servers/${serverId}/configs/${selected}/history?limit=100`,
-      );
-      if (request === latestRequest.current.history) setVersions(j.items);
+      const items = await fetchConfigVersions(serverId, selected);
+      if (request === latestRequest.current.history) setVersions(items);
     } catch (e) {
       if (request === latestRequest.current.history) onError(describeConfigError(e));
     } finally {
@@ -72,9 +70,7 @@ export function useConfigHistory(
     latestRequest.current.blame += 1;
     const request = latestRequest.current.blame;
     try {
-      const loaded = await apiFetch<BlameResponse>(
-        `/api/v1/servers/${serverId}/configs/${selected}/blame`,
-      );
+      const loaded = await fetchConfigBlame(serverId, selected);
       if (request === latestRequest.current.blame) setBlame(loaded);
     } catch (e) {
       if (request === latestRequest.current.blame) onError(describeConfigError(e));
@@ -91,9 +87,8 @@ export function useConfigHistory(
       latestRequest.current.diff += 1;
       const request = latestRequest.current.diff;
       try {
-        const j = await apiFetch<{ content: string }>(
-          `/api/v1/servers/${serverId}/configs/${selected}/versions/${versionId}`,
-        );
+        if (!selected) return;
+        const j = await fetchConfigVersion(serverId, selected, versionId);
         if (request !== latestRequest.current.diff) return;
         setDiffFromContent(decodeFile(j.content).text);
         setDiffFrom(versionId);
