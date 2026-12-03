@@ -198,7 +198,6 @@ export default function PlayerDetail({ params }: { params: Promise<{ id: string 
               actionsError={actions.errorMessage}
               isStaff={roleNames.length > 0}
               canViewEvents={hasPermission(me, 'events:view')}
-              canViewCombat={me?.combat_view === true}
             />
           </div>
           <div className={s.duo}>
