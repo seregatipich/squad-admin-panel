@@ -35,7 +35,7 @@ export function AuthFailureHandler() {
 
   useEffect(() => {
     const onFailure = (event: Event) => {
-      const failure = event instanceof CustomEvent ? event.detail : null;
+      const failure: unknown = event instanceof CustomEvent ? event.detail : null;
       if (!isAuthFailure(failure)) return;
       switch (failure.kind) {
         case 'unauthenticated':
