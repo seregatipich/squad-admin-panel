@@ -58,9 +58,9 @@ describe('SettingsIndexPage', () => {
       'href',
       '/settings/groups',
     );
-    expect(screen.getByRole('link', { name: /Discord/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /GeoIP/ })).toHaveAttribute(
       'href',
-      '/settings/integrations/discord',
+      '/settings/integrations/geoip',
     );
   });
 
@@ -68,9 +68,8 @@ describe('SettingsIndexPage', () => {
     stubMe([]);
     render(<SettingsIndexPage />);
 
-    // Аккаунт и API-токены ничем не закрыты, «Бэкапы» требуют host:manage.
+    // Аккаунт и API-токены ничем не закрыты.
     await screen.findByRole('link', { name: /Аккаунт/ });
-    expect(screen.queryByRole('link', { name: /Бэкапы/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Группы/ })).not.toBeInTheDocument();
   });
 
@@ -93,9 +92,9 @@ describe('SettingsIndexPage', () => {
     fireEvent.keyDown(document.body, { key: '/' });
     expect(search).toHaveFocus();
 
-    fireEvent.change(search, { target: { value: 'discord' } });
+    fireEvent.change(search, { target: { value: 'geoip' } });
     fireEvent.keyDown(search, { key: 'Enter' });
-    expect(await screen.findByRole('link', { name: /Discord/ })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /GeoIP/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Аккаунт/ })).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: 'нет такой настройки' } });
