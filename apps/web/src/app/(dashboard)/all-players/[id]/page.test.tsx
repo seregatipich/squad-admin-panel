@@ -213,7 +213,7 @@ function stubFetch(scenario: Scenario = {}) {
           next_cursor: null,
         });
       case `/api/v1/players/${PLAYER_ID}/coplay`:
-        return json({ partners: [] });
+        return json([]);
       case `/api/v1/players/${PLAYER_ID}/notes`:
         return json({
           items: scenario.notes ?? [],

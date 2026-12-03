@@ -83,9 +83,9 @@ export function CoplayCard({ playerId }: { playerId: string }) {
             <li key={partner.player_id}>
               <Link
                 className={s.nk}
-                href={`/all-players/${playerId}/compare?other=${encodeURIComponent(partner.player_id)}`}
+                href={`/all-players/${playerId}/compare?other=${partner.player_id}`}
               >
-                {partner.player_name ?? 'Без имени'}
+                {partner.last_name ?? `игрок #${partner.player_id}`}
                 <span className={s.sr}> — сравнить онлайн</span>
               </Link>
             </li>
