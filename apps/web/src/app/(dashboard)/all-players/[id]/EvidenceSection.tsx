@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { VideoWithTimecodes } from '@/components/VideoWithTimecodes';
 import { apiFetch, describeHttpError } from '@/lib/api';
+import { isFeatureEnabled } from '@/lib/features';
 import type { LiveEvent } from '@/lib/live-bus';
 import type { MediaTimecode } from '@/lib/timecodes';
 import { useLiveSubscription } from '@/lib/use-live-bus';
@@ -113,15 +114,27 @@ function EvidenceEntry({ link, media, timecodes }: EvidenceItem) {
  * the clip on click and lets the viewer add, edit and delete them.
  * `refreshKey` lets the page reload the list after a change made elsewhere on the card.
  */
-export function EvidenceSection({
+export function EvidenceSection(props: EvidenceSectionProps) {
+  // garnison-backend has no media routes yet: with the flag off nothing renders and no request
+  // goes out (`lib/features.ts` `playerEvidence`).
+  return isFeatureEnabled('playerEvidence') ? <EvidenceSectionBody {...props} /> : null;
+}
+
+interface EvidenceSectionProps {
+  playerId: string;
+  /** Bump to reload the list; `0` (the default) never triggers a reload. */
+  refreshKey?: number;
+  /** Сообщает число файлов для счётчика вкладки профиля. */
+  onCount?: (count: number) => void;
+}
+
+function EvidenceSectionBody({
   playerId,
   refreshKey = 0,
   onCount,
 }: {
   playerId: string;
-  /** Bump to reload the list; `0` (the default) never triggers a reload. */
   refreshKey?: number;
-  /** Сообщает число файлов для счётчика вкладки профиля. */
   onCount?: (count: number) => void;
 }) {
   const { data, loading, hidden, error, refresh } = useSectionResource<EvidenceListResponse>(

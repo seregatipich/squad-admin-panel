@@ -7,6 +7,12 @@ import type { LiveEvent } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
 import { EvidenceSection } from './EvidenceSection';
 
+// The section is behind `playerEvidence` (off by default); these suites test it switched on.
+vi.mock('@/lib/features', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/features')>()),
+  isFeatureEnabled: () => true,
+}));
+
 vi.mock('@/lib/use-live-bus', () => ({ useLiveSubscription: vi.fn() }));
 
 type MediaUploadedEvent = Extract<LiveEvent, { type: 'media.uploaded' }>;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { TimecodeForm } from '@/components/TimecodeForm';
 import { Button, InlineBanner } from '@/components/ui';
 import { apiFetch, apiSend, describeHttpError } from '@/lib/api';
+import { isFeatureEnabled } from '@/lib/features';
 import {
   formatTimecode,
   type MediaTimecode,
@@ -46,7 +47,18 @@ function timecodesUrl(mediaId: string): string {
  *   card's media list). Without them the component loads them itself.
  * @param compact Smaller player for narrow evidence tiles.
  */
-export function VideoWithTimecodes({
+export function VideoWithTimecodes(props: VideoWithTimecodesProps) {
+  // No media, stream or timecodes routes in garnison-backend yet (`playerEvidence` flag).
+  return isFeatureEnabled('playerEvidence') ? <VideoWithTimecodesBody {...props} /> : null;
+}
+
+interface VideoWithTimecodesProps {
+  mediaId: string;
+  initialTimecodes?: MediaTimecode[];
+  compact?: boolean;
+}
+
+function VideoWithTimecodesBody({
   mediaId,
   initialTimecodes,
   compact = false,
