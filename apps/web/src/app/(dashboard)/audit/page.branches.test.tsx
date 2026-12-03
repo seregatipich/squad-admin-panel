@@ -88,16 +88,9 @@ let listItems: unknown[] = ITEMS;
 function installFetch() {
   vi.stubGlobal(
     'fetch',
-    vi.fn((url: string) => {
-      if (url.startsWith('/api/v1/audit/verify-chain')) {
-        return Promise.resolve(
-          new Response(JSON.stringify({ ok: true, checked: 1, broken_at: null, reason: null }), {
-            status: 200,
-          }),
-        );
-      }
-      return Promise.resolve(new Response(JSON.stringify({ items: listItems }), { status: 200 }));
-    }),
+    vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ items: listItems }), { status: 200 })),
+    ),
   );
 }
 

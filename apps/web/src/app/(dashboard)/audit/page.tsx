@@ -18,7 +18,6 @@ import {
   SkeletonTable,
   Toolbar,
 } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
 import { describeLoadError } from '@/lib/load-error';
 import { useApiResource } from '@/lib/use-polled-resource';
 import {
@@ -27,17 +26,14 @@ import {
   describeActivity,
   matchesActivityFilter,
 } from '../dashboard/activity-copy';
+import { toAuditRows } from '../dashboard/audit-row';
 import { ACTIVITY_FILTERS, type ActivityFilter } from '../dashboard/shared';
 
 interface AuditEntry {
   id: string;
   created_at: string;
-  /**
-   * `GET /api/v1/audit` never returns `actor_user_id` or `actor_kind: 'user'`: the
-   * `audit_log_actor_kind` check constraint allows only `'steam'` or `'system'`
-   * (packages/db/src/schema/audit-log.ts), so the actor and actor search key off that shape.
-   */
-  actor_kind: 'steam' | 'system';
+  /** Игрок (`player` у garnison-backend), сервисный аккаунт или сама панель; см. `toAuditRow`. */
+  actor_kind: 'steam' | 'service' | 'system';
   /** Ник игрока-оператора (`players.canonical_name`); у автоматики — `null`. */
   actor_name?: string | null;
   actor_player_id: string | null;
@@ -51,13 +47,6 @@ interface AuditEntry {
   context: Record<string, unknown>;
   row_hash?: string | null;
   prev_hash?: string | null;
-}
-
-interface VerifyChainResult {
-  ok: boolean;
-  checked: number;
-  broken_at: string | null;
-  reason: 'prev_hash' | 'row_hash' | null;
 }
 
 const POLL_MS = 6000;
@@ -242,29 +231,16 @@ export default function AuditPage() {
     (id: string) => setExpanded((current) => (current === id ? null : id)),
     [],
   );
-  const [verifying, setVerifying] = useState(false);
-  const [verifyResult, setVerifyResult] = useState<VerifyChainResult | null>(null);
-  const [verifyErr, setVerifyErr] = useState<string | null>(null);
-
-  async function verifyChain() {
-    setVerifying(true);
-    setVerifyErr(null);
-    setVerifyResult(null);
-    try {
-      setVerifyResult(await apiFetch<VerifyChainResult>('/api/v1/audit/verify-chain'));
-    } catch (e) {
-      setVerifyErr(describeLoadError(e));
-    } finally {
-      setVerifying(false);
-    }
-  }
-
   // Тик, догнавший незавершённый запрос, пропускает сам хук; скрытая вкладка тики тоже пропускает.
-  const audit = useApiResource<{ items: AuditEntry[] }>('/api/v1/audit?page=1&page_size=200', {
+  // garnison-backend: `GET /audit?limit=` (cursor-страницы, не больше 200), строки `AuditEntryView`.
+  const audit = useApiResource<unknown>('/api/v1/audit?limit=200', {
     intervalMs: POLL_MS,
     pauseWhenHidden: true,
   });
-  const items = audit.data?.items ?? EMPTY_ITEMS;
+  const items = useMemo<AuditEntry[]>(
+    () => (audit.data ? (toAuditRows(audit.data) as AuditEntry[]) : EMPTY_ITEMS),
+    [audit.data],
+  );
   const loaded = !audit.loading;
   // With no data yet the error banner above stands alone: a failed first load
   // must not read as an empty journal.
@@ -317,12 +293,7 @@ export default function AuditPage() {
     <PageContainer>
       <PageHeader
         title="Журнал действий"
-        subtitle="Кто что сделал в панели — последние 200 записей. Записи связаны в цепочку, её целостность можно проверить."
-        actions={
-          <Button onClick={verifyChain} loading={verifying}>
-            Проверить цепочку
-          </Button>
-        }
+        subtitle="Кто что сделал в панели — последние 200 записей."
       />
 
       {err ? (
@@ -336,33 +307,6 @@ export default function AuditPage() {
             </Button>
           }
         />
-      ) : null}
-
-      {verifyErr ? (
-        <InlineBanner
-          tone="crit"
-          title={`Проверка цепочки не удалась: ${verifyErr}`}
-          action={
-            <Button size="sm" onClick={verifyChain} loading={verifying}>
-              Повторить
-            </Button>
-          }
-        />
-      ) : null}
-
-      {verifyResult ? (
-        verifyResult.ok ? (
-          <InlineBanner
-            tone="good"
-            title={`Цепочка цела: проверено записей — ${verifyResult.checked}.`}
-          />
-        ) : (
-          <InlineBanner
-            tone="crit"
-            title={`Обнаружен разрыв цепочки на записи #${verifyResult.broken_at} (${verifyResult.reason}).`}
-            description={`Проверено до разрыва — ${verifyResult.checked}.`}
-          />
-        )
       ) : null}
 
       <Toolbar

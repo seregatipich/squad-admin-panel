@@ -28,7 +28,27 @@ function stubApi(overrides: Routes = {}) {
   const calls: string[] = [];
   const routes: Routes = {
     '/api/v1/servers': { body: { items: [SERVER] } },
-    '/api/v1/audit': { body: { items: [{ id: 'a1' }] } },
+    '/api/v1/audit': {
+      body: {
+        items: [
+          {
+            id: 1,
+            at: '2026-12-03T07:44:42Z',
+            actor: 'system',
+            actor_kind: 'system',
+            actor_player_id: null,
+            actor_service_account_id: null,
+            action: 'server.create',
+            outcome: 'ok',
+            server_id: null,
+            target_type: 'server',
+            target_id: 'srv-1',
+            details: {},
+          },
+        ],
+        next_cursor: null,
+      },
+    },
     ...overrides,
   };
   vi.stubGlobal(
