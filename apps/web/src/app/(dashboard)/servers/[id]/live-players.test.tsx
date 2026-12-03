@@ -2,22 +2,20 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Подписка на шину — основной путь обновления списка, поэтому тест забирает
- * обработчик и вызывает его сам вместо ожидания таймера.
- */
-let rosterEventHandler: ((event: { data: { server_id: string } }) => void) | null = null;
 let busState: 'connecting' | 'open' | 'closed' = 'open';
 vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: vi.fn(
-    (kind: string, handler: (event: { data: { server_id: string } }) => void) => {
-      if (kind === 'rcon.roster') rosterEventHandler = handler;
-    },
-  ),
+  useLiveSubscription: vi.fn(),
   useLiveBusState: vi.fn(() => busState),
 }));
 
-import { LivePlayers } from './live-players';
+import { LivePlayers, ROSTER_POLL_INTERVAL_MS } from './live-players';
+
+/** Lets the roster's poll interval fire once (the suite runs on fake timers that also advance). */
+async function nextPoll() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ROSTER_POLL_INTERVAL_MS);
+  });
+}
 
 const TEST_TIMEOUT_MS = 15_000;
 
@@ -210,7 +208,6 @@ function stubRosterViewport(wide: boolean) {
 }
 
 beforeEach(() => {
-  rosterEventHandler = null;
   busState = 'open';
   stubRosterFetch();
   stubRosterViewport(true);
@@ -484,7 +481,7 @@ describe('LivePlayers — колонки команд и порядок в от�
   );
 
   it(
-    'never polls on a timer — the list is driven by the bus alone',
+    'polls /state once per interval, not faster',
     async () => {
       vi.useFakeTimers();
       try {
@@ -496,9 +493,9 @@ describe('LivePlayers — колонки команд и порядок в от�
           fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/state'));
         await vi.waitFor(() => expect(rosterCalls()).toHaveLength(1));
         await act(async () => {
-          await vi.advanceTimersByTimeAsync(120_000);
+          await vi.advanceTimersByTimeAsync(ROSTER_POLL_INTERVAL_MS * 4);
         });
-        expect(rosterCalls()).toHaveLength(1);
+        expect(rosterCalls()).toHaveLength(5);
       } finally {
         vi.useRealTimers();
       }
@@ -528,22 +525,17 @@ describe('LivePlayers — колонки команд и порядок в от�
   );
 
   it(
-    'reloads the roster the moment a live event arrives, without waiting for the timer',
+    're-reads /state on the poll interval',
     async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       const fetchMock = stubRosterFetch();
       render(<LivePlayers serverId="srv-1" />);
       await screen.findByText('Leader');
       const callsAfterLoad = fetchMock.mock.calls.length;
 
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-other' } });
-      });
-      expect(fetchMock.mock.calls.length).toBe(callsAfterLoad);
-
-      await act(async () => {
-        rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-      });
+      await nextPoll();
       await waitFor(() => expect(fetchMock.mock.calls.length).toBe(callsAfterLoad + 1));
+      vi.useRealTimers();
     },
     TEST_TIMEOUT_MS,
   );
@@ -744,6 +736,13 @@ describe('LivePlayers — быстрые действия над игроком'
 });
 
 describe('LivePlayers — карточка игрока следует за ростером', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   function movedRoster(leaderPatch: Partial<(typeof ROSTER.players)[number]>) {
     return {
       ...ROSTER,
@@ -774,9 +773,7 @@ describe('LivePlayers — карточка игрока следует за ро
   }
 
   async function refreshRoster() {
-    await act(async () => {
-      rosterEventHandler?.({ data: { server_id: 'srv-1' } });
-    });
+    await nextPoll();
   }
 
   it(
@@ -865,8 +862,9 @@ describe('LivePlayers — устойчивость к ответам API', () =>
   );
 
   it(
-    'does not abort a roster request that is still in flight when another roster event arrives',
+    'does not abort a roster request that is still in flight when the next poll comes due',
     async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       // Только ответы ростера откладываем — параллельная сводка меток
       // отвечает сразу и в гонке не участвует.
       const rosterCalls: Array<{ signal: AbortSignal | undefined; reply: (r: Response) => void }> =
@@ -884,8 +882,8 @@ describe('LivePlayers — устойчивость к ответам API', () =>
       );
       render(<LivePlayers serverId="srv-1" />);
       await waitFor(() => expect(rosterCalls).toHaveLength(1));
-      act(() => rosterEventHandler?.({ data: { server_id: 'srv-1' } }));
-      act(() => rosterEventHandler?.({ data: { server_id: 'srv-1' } }));
+      await nextPoll();
+      await nextPoll();
 
       expect(rosterCalls).toHaveLength(1);
       expect(rosterCalls[0]?.signal?.aborted).toBe(false);
