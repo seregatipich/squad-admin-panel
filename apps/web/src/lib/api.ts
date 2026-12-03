@@ -190,10 +190,14 @@ function requestSignal(opts: RequestOptions<unknown>): AbortSignal | undefined {
  * Issues the request and throws {@link ApiError} for a non-2xx answer. Credentials default to `include`
  * (a no-op for the server-side fetch).
  */
-async function request(path: string, opts: RequestOptions<unknown>): Promise<Response> {
+async function request(
+  path: string,
+  opts: RequestOptions<unknown>,
+  accept = 'application/json',
+): Promise<Response> {
   const headers = new Headers(opts.headers ?? {});
   if (opts.cookie) headers.set('cookie', opts.cookie);
-  headers.set('accept', 'application/json');
+  headers.set('accept', accept);
   const body = opts.json === undefined ? opts.body : JSON.stringify(opts.json);
   if (body && !headers.has('content-type')) headers.set('content-type', 'application/json');
 
@@ -330,4 +334,28 @@ export async function apiResult<T>(
  */
 export async function apiSend(path: string, opts: RequestOptions<never> = {}): Promise<void> {
   await apiFetch<void>(path, { ...opts, discardBody: true });
+}
+
+/** Options of {@link apiStream}: {@link RequestOptions} without JSON decoding, plus the media type. */
+export interface StreamOptions extends Omit<RequestOptions<never>, 'parse' | 'discardBody'> {
+  /** `Accept` header; defaults to `application/x-ndjson`. */
+  accept?: string;
+}
+
+/**
+ * Fetches an API endpoint and hands back the raw 2xx {@link Response} unread, for a streamed
+ * body such as the NDJSON export of `GET /api/v1/events` (read it with `res.body` or
+ * `res.text()`). It runs on the same transport as {@link apiFetch}: the `API_URL`/rewrite
+ * target, the forwarded `cookie`, `Origin` on a server-side mutation and the same
+ * {@link ApiError} (with the auth-failure notice in the browser) for a non-2xx answer.
+ *
+ * Unlike {@link apiFetch} a read is not bounded by {@link API_TIMEOUT_MS} by default, because
+ * the timeout would also cut the body mid-stream; pass `signal` or `timeoutMs` to bound it.
+ *
+ * @throws {ApiError} The API answered with a non-2xx status.
+ * @throws {DOMException} `TimeoutError`/`AbortError` when the request was aborted.
+ */
+export async function apiStream(path: string, opts: StreamOptions = {}): Promise<Response> {
+  const { accept = 'application/x-ndjson', ...rest } = opts;
+  return request(path, { ...rest, timeoutMs: rest.timeoutMs ?? null }, accept);
 }
