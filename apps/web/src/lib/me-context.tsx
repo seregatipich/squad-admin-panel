@@ -1,5 +1,6 @@
 'use client';
 
+import type { Permission } from '@squad/api-client';
 import type { PermissionKey } from '@squad/shared-config/permissions';
 import {
   createContext,
@@ -141,4 +142,13 @@ export function canBanNick(me: Pick<Me, 'permissions' | 'squad_permissions'> | n
  */
 export function useCan(permission: PermissionKey): boolean {
   return hasPermission(useMe().me, permission);
+}
+
+/**
+ * Whether the operator holds a real backend permission code (`stats:manage`, `bans:read`, …) on at
+ * least one server or globally. `false` while there is no answer yet. The API stays the judge:
+ * a 403 still hides the controls.
+ */
+export function useHolds(permission: Permission): boolean {
+  return useMe().me?.permissions?.includes(permission) ?? false;
 }

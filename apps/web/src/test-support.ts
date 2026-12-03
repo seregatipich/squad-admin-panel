@@ -3,6 +3,7 @@
  * carry its own copy of them. Test-only: nothing in the app imports this.
  */
 import { ApiError } from '@/lib/api';
+import type { Me } from '@/lib/session-model';
 
 /** A JSON `Response`, the shape a stubbed `fetch` answers with. */
 export function json(body: unknown, status = 200): Response {
@@ -23,4 +24,16 @@ export function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+/** A signed-in operator holding exactly `permissions` (real backend codes), for `MeProvider`. */
+export function meWith(permissions: string[]): Me {
+  return {
+    player_id: '1',
+    steam_id64: null,
+    canonical_name: 'Тест',
+    avatar_url: null,
+    permissions,
+    squad_permissions: [],
+  };
 }
