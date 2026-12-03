@@ -22,10 +22,11 @@ import {
 import { classifyLoadFailure } from '@/lib/data/access';
 import type { EventRecord, PlayerSummary, ServerRef } from '@/lib/data/dto';
 import { exportEvents, listEvents } from '@/lib/data/events';
-import { type PlayerRefResolution, playerLabel, resolvePlayerId } from '@/lib/data/players';
+import { playerLabel } from '@/lib/data/players';
 import { listServerRefs } from '@/lib/data/servers';
 import { mergeById, useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
+import { usePlayerId } from '@/lib/use-player-id';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import { EnvelopeModal } from './EnvelopeModal';
@@ -51,33 +52,6 @@ const MAX_CATCHUP_PAGES = 10;
 const ITEMS_CAP = 1000;
 
 const NO_SERVERS: readonly ServerRef[] = [];
-
-/** Фильтр игрока: `GET /events` принимает только `players.id`, ник и SteamID сводятся к нему. */
-type PlayerFilterState =
-  | PlayerRefResolution
-  | { readonly kind: 'resolving' }
-  | { readonly kind: 'failed'; readonly error: unknown };
-
-function usePlayerId(query: string): PlayerFilterState {
-  const [resolved, setResolved] = useState<{ query: string; state: PlayerFilterState } | null>(
-    null,
-  );
-  useEffect(() => {
-    if (!query) return;
-    const controller = new AbortController();
-    resolvePlayerId(query, { signal: controller.signal }).then(
-      (state) => {
-        if (!controller.signal.aborted) setResolved({ query, state });
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) setResolved({ query, state: { kind: 'failed', error } });
-      },
-    );
-    return () => controller.abort();
-  }, [query]);
-  if (!query) return { kind: 'none' };
-  return resolved?.query === query ? resolved.state : { kind: 'resolving' };
-}
 
 /**
  * Журнал событий: список конвертов с фильтрами и постраничной подгрузкой.
