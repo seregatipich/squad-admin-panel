@@ -1,17 +1,12 @@
-'use client';
+import { redirect } from 'next/navigation';
+import { combatJournalHref } from '../../../events/combat';
 
-import { Suspense, use } from 'react';
-import { Skeleton } from '@/components/ui';
-import { CombatLog } from '../../../combat-log/CombatLog';
-
-export default function ServerCombatLogPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
-  return (
-    // Заглушка повторяет форму будущего содержимого — список событий боя, а не
-    // строку «Загрузка…» (дизайн-система, §8). Объявление для скринридера
-    // ставится один раз на всю область загрузки.
-    <Suspense fallback={<Skeleton variant="row" count={8} label="Загружаем боевой лог" />}>
-      <CombatLog lockedServerId={id} />
-    </Suspense>
-  );
+/** The server's combat log is its events journal narrowed to combat types. */
+export default async function ServerCombatLogPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<never> {
+  const { id } = await params;
+  redirect(combatJournalHref(id));
 }

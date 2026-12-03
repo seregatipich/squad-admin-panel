@@ -1,47 +1,25 @@
-// @vitest-environment happy-dom
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { Suspense } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn(),
-  useRouter: vi.fn(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() })),
-  usePathname: vi.fn(() => '/servers/abc/combat-log'),
-  useSearchParams: vi.fn(() => new URLSearchParams()),
-}));
+const redirect = vi.hoisted(() =>
+  vi.fn((to: string): never => {
+    throw new Error(`NEXT_REDIRECT ${to}`);
+  }),
+);
+vi.mock('next/navigation', () => ({ redirect }));
 
-/**
- * Боевой лог подменён компонентом, который навсегда остаётся в состоянии
- * загрузки: только так тест видит именно заглушку `Suspense`, ради которой
- * страница и существует.
- */
-const NEVER = new Promise<never>(() => {});
-vi.mock('../../../combat-log/CombatLog', () => ({
-  CombatLog: () => {
-    throw NEVER;
-  },
-}));
-
+import CombatLogPage from '../../../combat-log/page';
 import ServerCombatLogPage from './page';
 
-afterEach(cleanup);
+const KINDS = 'kinds=PLAYER_DAMAGED,PLAYER_WOUNDED,PLAYER_DIED,PLAYER_REVIVED';
 
-describe('ServerCombatLogPage', () => {
-  it('is a valid React component', () => {
-    expect(ServerCombatLogPage).toBeDefined();
-    expect(typeof ServerCombatLogPage).toBe('function');
+describe('combat log pages', () => {
+  it('send /combat-log to the events journal narrowed to combat types', () => {
+    expect(() => CombatLogPage()).toThrow(`NEXT_REDIRECT /events?${KINDS}`);
   });
 
-  it('объявляет загрузку заглушкой в форме списка, а не строкой текста', async () => {
-    await act(async () => {
-      render(
-        <Suspense fallback={null}>
-          <ServerCombatLogPage params={Promise.resolve({ id: 'abc' })} />
-        </Suspense>,
-      );
-    });
-
-    expect(screen.getByRole('status')).toHaveTextContent('Загружаем боевой лог');
-    expect(screen.queryByText('Загрузка…')).not.toBeInTheDocument();
+  it('send a server combat log to that server journal', async () => {
+    await expect(ServerCombatLogPage({ params: Promise.resolve({ id: 'abc' }) })).rejects.toThrow(
+      `NEXT_REDIRECT /servers/abc/events?${KINDS}`,
+    );
   });
 });
