@@ -1,4 +1,5 @@
 import type { SquadCrown } from '@squad/shared-types';
+import { nameOrIdentity } from '@/lib/data/players';
 import type { ServerStateResponse } from '@/lib/data/servers';
 
 export interface RosterPlayer {
@@ -19,6 +20,8 @@ export interface RosterPlayer {
   squad_crown?: SquadCrown | null;
   violation_count?: number;
   played_seconds?: number | null;
+  /** The row is the operator themself: kick, warn and ban stay disabled. */
+  is_self?: boolean;
 }
 
 export const NEW_PLAYER_HOURS = 50;
@@ -73,7 +76,10 @@ export interface RosterResponse {
  * connect time, panel role, crown, violation count or played hours, so those stay empty; a player
  * without an EOS ID is keyed by SteamID64 (or position) so rows stay unique.
  */
-export function stateToRoster(state: ServerStateResponse): RosterResponse {
+export function stateToRoster(
+  state: ServerStateResponse,
+  selfPlayerId: string | null = null,
+): RosterResponse {
   return {
     polled_at: null,
     players: state.players.map((row, index) => ({
@@ -81,12 +87,15 @@ export function stateToRoster(state: ServerStateResponse): RosterResponse {
       rcon_id: index,
       eos_id: row.eos_id ?? row.steam_id ?? `row:${index}`,
       steam_id64: row.steam_id,
-      name: row.name ?? '—',
+      name: nameOrIdentity(row.name, row.steam_id, row.eos_id, '—'),
       team_id: row.team_id,
       squad_id: row.squad_id,
       is_leader: row.is_squad_leader,
       role: row.kit,
       first_seen_at: null,
+      ...(selfPlayerId !== null && row.player_id !== null && String(row.player_id) === selfPlayerId
+        ? { is_self: true }
+        : {}),
     })),
     // The snapshot names the faction only (no `ListSquads` unit name): it titles the column.
     teams: state.teams.map((team) => ({ team_id: team.team_id, name: team.faction })),

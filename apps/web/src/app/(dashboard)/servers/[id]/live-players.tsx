@@ -15,6 +15,7 @@ import {
   SkeletonTable,
 } from '@/components/ui';
 import { getServerState } from '@/lib/data/servers';
+import { flashToast } from '@/lib/flash-toast';
 import { invalidateReadCache } from '@/lib/read-cache';
 import { useLiveBusState } from '@/lib/use-live-bus';
 import { useMediaQuery } from '@/lib/use-media-query';
@@ -23,7 +24,7 @@ import { MobilePlayersTab } from './overview/mobile/MobilePlayersTab';
 import type { RosterTeamSummary } from './overview/roster-summary';
 import { prefetchPlayerCard } from './player-card-prefetch';
 import type { QuickRequest } from './QuickModerationDialog';
-import { quickAbilities } from './quick-abilities';
+import { quickAbilities, SELF_ACTION_HINT } from './quick-abilities';
 import { RosterMobile } from './RosterMobile';
 import { type RosterRowsProps, TeamRoster } from './RosterTeams';
 import {
@@ -155,6 +156,7 @@ export const LivePlayers = memo(function LivePlayers({
   modPermissions = [],
   panelPermissions = [],
   canViewCombat = false,
+  selfPlayerId = null,
   layout = 'table',
   onTeamSummary,
 }: {
@@ -176,6 +178,8 @@ export const LivePlayers = memo(function LivePlayers({
    */
   panelPermissions?: readonly string[];
   canViewCombat?: boolean;
+  /** `players.id` of the operator: their own row keeps kick, warn and ban disabled. */
+  selfPlayerId?: string | null;
   /** `lines` — телефонный список; таблица остаётся представлением ПК. */
   layout?: 'table' | 'lines';
   /** Баланс команд для шапки матча. Вызывается, когда состав пересчитан. */
@@ -193,7 +197,7 @@ export const LivePlayers = memo(function LivePlayers({
     async (signal) => {
       const body = await getServerState(serverId, { signal });
       if (!Array.isArray(body?.players)) throw new Error('Некорректный ответ сервера');
-      return stateToRoster(body);
+      return stateToRoster(body, selfPlayerId);
     },
     { intervalMs: ROSTER_POLL_INTERVAL_MS, pauseWhenHidden: true },
   );
@@ -276,6 +280,15 @@ export const LivePlayers = memo(function LivePlayers({
     clickedPlayer &&
     (roster?.players.find((player) => player.eos_id === clickedPlayer.eos_id) ?? clickedPlayer);
   const abilities = quickAbilities(modPermissions);
+  // Kick, warn and ban are disabled on the operator's own row; this also stops a request that
+  // reaches here from the player card, where the backend would answer `403 insufficient_rank`.
+  const requestQuick = (request: QuickRequest) => {
+    if (selfPlayerId !== null && request.target.playerId === selfPlayerId) {
+      flashToast(SELF_ACTION_HINT);
+      return;
+    }
+    setQuick(request);
+  };
   const squadOpened = useOpenedOnce(squadTarget !== null);
   const cardOpened = useOpenedOnce(cardPlayer !== null);
   const bulkOpened = useOpenedOnce(bulkOpen);
@@ -295,7 +308,7 @@ export const LivePlayers = memo(function LivePlayers({
     onToggleSelected: toggleSelected,
     onSelectGroup: setSelected,
     onMessageSquad: setSquadTarget,
-    onQuickAction: setQuick,
+    onQuickAction: requestQuick,
     onOpenPlayer: setClickedPlayer,
     onPrefetchPlayer: (playerId: string) => {
       void loadPlayerActionCard();
@@ -330,7 +343,7 @@ export const LivePlayers = memo(function LivePlayers({
           onClose={() => setClickedPlayer(null)}
           onQuickAction={(request) => {
             setClickedPlayer(null);
-            setQuick(request);
+            requestQuick(request);
           }}
           onMessage={(player) => {
             setClickedPlayer(null);

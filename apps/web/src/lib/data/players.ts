@@ -53,11 +53,28 @@ export function playerIpsPath(id: PlayerId): string {
   return `/api/v1/players/${id}/ips`;
 }
 
-/** Name shown for a player: last nickname, else the platform id, else `#id`. */
+/**
+ * Name shown for a player who may have no nickname yet (`last_name`/`name` is `null` until a
+ * `PLAYER_CONNECTED` event is recorded, `players/projection.rs:392`): the nickname, else the
+ * labelled SteamID64, else the labelled EOS ID, else `fallback`.
+ */
+export function nameOrIdentity(
+  name: string | null | undefined,
+  steamId: string | null | undefined,
+  eosId: string | null | undefined,
+  fallback: string,
+): string {
+  if (name) return name;
+  if (steamId) return `Steam ${steamId}`;
+  if (eosId) return `EOS ${eosId}`;
+  return fallback;
+}
+
+/** Name shown for a player: last nickname, else the labelled platform id, else `#id`. */
 export function playerLabel(
   player: Pick<PlayerSummary, 'id' | 'last_name' | 'steam_id' | 'eos_id'>,
 ): string {
-  return player.last_name ?? player.steam_id ?? player.eos_id ?? `#${player.id}`;
+  return nameOrIdentity(player.last_name, player.steam_id, player.eos_id, `#${player.id}`);
 }
 
 /**

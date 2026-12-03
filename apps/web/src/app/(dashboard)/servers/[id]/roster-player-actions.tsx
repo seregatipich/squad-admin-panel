@@ -6,6 +6,7 @@ import type { BulkModerationTarget } from '@/components/BulkModerationModal';
 import { DirectMessageModal } from '@/components/DirectMessageModal';
 import { BanIcon, ChatIcon, LogoutIcon, Menu, type MenuItem, WarningIcon } from '@/components/ui';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
+import { SELF_ACTION_HINT } from './quick-abilities';
 import type { RosterPlayer } from './roster-format';
 
 export function buildPlayerActionMenuItems({
@@ -29,6 +30,7 @@ export function buildPlayerActionMenuItems({
     items.push({
       kind: 'action',
       label: 'Предупредить',
+      ...(player.is_self ? { disabled: true, hint: SELF_ACTION_HINT } : {}),
       icon: <WarningIcon className="size-4" />,
       onSelect: () => onQuickAction({ action: 'warn', target }),
     });
@@ -37,6 +39,7 @@ export function buildPlayerActionMenuItems({
     items.push({
       kind: 'action',
       label: 'Кикнуть',
+      ...(player.is_self ? { disabled: true, hint: SELF_ACTION_HINT } : {}),
       icon: <LogoutIcon className="size-4" />,
       onSelect: () => onQuickAction({ action: 'kick', target }),
     });
@@ -45,6 +48,7 @@ export function buildPlayerActionMenuItems({
     items.push({
       kind: 'action',
       label: 'Забанить',
+      ...(player.is_self ? { disabled: true, hint: SELF_ACTION_HINT } : {}),
       tone: 'destructive',
       icon: <BanIcon className="size-4" />,
       onSelect: () => onQuickAction({ action: 'ban', target }),

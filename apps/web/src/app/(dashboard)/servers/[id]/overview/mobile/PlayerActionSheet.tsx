@@ -3,6 +3,7 @@
 import { DirectMessageButton } from '@/components/DirectMessageModal';
 import { BottomSheet, Button } from '@/components/ui';
 import type { QuickRequest } from '../../QuickModerationDialog';
+import { SELF_ACTION_HINT } from '../../quick-abilities';
 import type { RosterRowsProps } from '../../RosterTeams';
 import { TimeOnServer } from '../../RosterTeams';
 import type { RosterPlayer } from '../../roster-format';
@@ -76,6 +77,8 @@ export function PlayerActionSheet({
             {target && rowProps.abilities.warn ? (
               <Button
                 className="whitespace-normal!"
+                disabled={player.is_self === true}
+                title={player.is_self ? SELF_ACTION_HINT : undefined}
                 onClick={() => act({ action: 'warn', target })}
               >
                 Предупредить
@@ -84,6 +87,8 @@ export function PlayerActionSheet({
             {target && rowProps.abilities.kick ? (
               <Button
                 className="whitespace-normal!"
+                disabled={player.is_self === true}
+                title={player.is_self ? SELF_ACTION_HINT : undefined}
                 onClick={() => act({ action: 'kick', target })}
               >
                 Кикнуть
@@ -93,6 +98,8 @@ export function PlayerActionSheet({
               <Button
                 variant="destructive"
                 className="whitespace-normal!"
+                disabled={player.is_self === true}
+                title={player.is_self ? SELF_ACTION_HINT : undefined}
                 onClick={() => act({ action: 'ban', target })}
               >
                 Забанить
