@@ -62,6 +62,20 @@ export function isBanLengthValid(value: string): boolean {
   return match !== null && Number(match[1]) > 0;
 }
 
+/**
+ * Минуты срока для `duration_minutes` в `POST /moderation/bulk`; `null` — бессрочно (`'0'`, ноль
+ * в любой единице). Без единицы — дни, как в прежней схеме `ban_length`. Секунды округляются вверх.
+ */
+export function banLengthMinutes(value: string): number | null {
+  const match = LENGTH_RE.exec(value);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (amount === 0) return null;
+  const unitMs =
+    BAN_LENGTH_UNIT_MILLISECONDS[(match[2] ?? 'd') as keyof typeof BAN_LENGTH_UNIT_MILLISECONDS];
+  return Math.ceil((amount * unitMs) / 60_000);
+}
+
 /** Человекочитаемая подпись сериализованного срока — для экрана подтверждения. */
 export function describeBanLength(value: string): string {
   const preset = BAN_LENGTHS.find((entry) => entry.value === value);

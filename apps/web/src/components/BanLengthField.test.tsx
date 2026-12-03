@@ -136,3 +136,20 @@ describe('BanLengthField without mod:ban_perm', () => {
     expect(screen.queryByText(/не больше 365 дней/)).toBeNull();
   });
 });
+
+describe('banLengthMinutes', () => {
+  it('turns presets and custom lengths into duration_minutes', async () => {
+    const { banLengthMinutes } = await import('./BanLengthField');
+    expect(banLengthMinutes('1h')).toBe(60);
+    expect(banLengthMinutes('7d')).toBe(7 * 24 * 60);
+    expect(banLengthMinutes('2w')).toBe(14 * 24 * 60);
+    expect(banLengthMinutes('45m')).toBe(45);
+  });
+
+  it('reads 0 and zero amounts as permanent (null)', async () => {
+    const { banLengthMinutes } = await import('./BanLengthField');
+    expect(banLengthMinutes('0')).toBeNull();
+    expect(banLengthMinutes('0d')).toBeNull();
+    expect(banLengthMinutes('')).toBeNull();
+  });
+});

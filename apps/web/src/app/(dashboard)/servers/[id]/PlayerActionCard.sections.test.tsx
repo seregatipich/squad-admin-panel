@@ -137,16 +137,19 @@ describe('PlayerActionCard — действия', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Предупредить' }));
     fireEvent.click(screen.getByRole('button', { name: 'Кикнуть' }));
     fireEvent.click(screen.getByRole('button', { name: 'Забанить' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Забанить по нику' }));
     fireEvent.click(screen.getByRole('button', { name: 'Сообщение' }));
 
     expect(onQuickAction.mock.calls.map(([request]) => request)).toEqual([
       { action: 'warn', target },
       { action: 'kick', target },
       { action: 'ban', target },
-      { action: 'ban', target, banSubject: 'nick' },
     ]);
     expect(onMessage).toHaveBeenCalledWith(PLAYER);
+
+    // Бан ника — правило `/banned-names`, а не бан игрока: открывает форму правила с ником.
+    fireEvent.click(screen.getByRole('button', { name: 'Забанить по нику' }));
+    expect(await screen.findByDisplayValue('Leader')).toBeInTheDocument();
+    expect(onQuickAction).toHaveBeenCalledTimes(3);
   });
 
   it('без прав на действия объясняет, что делать нечего', async () => {
