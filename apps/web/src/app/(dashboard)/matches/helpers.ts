@@ -1,396 +1,127 @@
-import { COMMON_DATE_PRESETS, type CommonDatePreset } from '@/lib/date-range';
-import {
-  type ParamsLike,
-  type PeriodFilters,
-  parsePeriod,
-  type ServerOption,
-  setDateRangeParams,
-  setPeriodParams,
-  splitCsv,
-} from '@/lib/list-filters';
+import type { MatchDto, MatchesQuery } from '@/lib/data/matches';
+import { type CommonDatePreset, resolveDateRange } from '@/lib/date-range';
+import { GUID_RE, type ParamsLike } from '@/lib/list-filters';
 
 export const PAGE_LIMIT = 50;
 
-export type SortField = 'started_at' | 'duration_seconds' | 'layer';
-type OrderDir = 'asc' | 'desc';
-export type MatchWinner = 'team1' | 'team2' | 'draw' | null;
-export type PillTone = 'winner' | 'loser' | 'neutral';
-
-export interface MatchListItem {
-  id: string;
-  server_id: string;
-  server_name: string | null;
-  server_slug: string | null;
-  layer: string | null;
-  map: string | null;
-  game_mode: string | null;
-  team1_faction: string | null;
-  team2_faction: string | null;
-  team1_tickets: number | null;
-  team2_tickets: number | null;
-  winner: MatchWinner;
-  is_seed: boolean;
-  started_at: string;
-  ended_at: string | null;
-  duration_seconds: number | null;
-  end_reason: string | null;
-}
-
-interface MatchCombatStats {
-  kills: number | null;
-  deaths: number | null;
-  teamkills: number | null;
-  wounds: number | null;
-  revives: number | null;
-}
-
-export interface MatchRosterEntry extends MatchCombatStats {
-  player_id: string;
-  nickname: string;
-  team: number | null;
-  squad_name: string | null;
-  play_seconds: number;
-  left_at: string | null;
-  left_early: boolean;
-}
-
-export type MatchRosterSortField = 'player' | 'squad' | 'time' | 'kd' | 'tk' | 'wounds' | 'revives';
-
-export interface MatchRosterSort {
-  field: MatchRosterSortField;
-  order: OrderDir;
-}
-
-export interface MatchTeamAggregate extends MatchCombatStats {
-  players: number;
-  play_seconds: number;
-}
-
-interface MatchTimelinePlayer {
-  player_id: string;
-  current_name: string | null;
-}
-
-export interface MatchTimelineEvent {
-  id: number;
-  event_type: string;
-  occurred_at: string;
-  weapon: string | null;
-  damage: string | null;
-  attacker_kit: string | null;
-  victim_kit: string | null;
-  victim_vehicle: string | null;
-  attacker_vehicle: string | null;
-  is_teamkill: boolean;
-  attacker: MatchTimelinePlayer | null;
-  victim: MatchTimelinePlayer | null;
-}
-
-interface AdjacentMatch {
-  id: string;
-  layer: string | null;
-  started_at: string;
-}
-
-export interface MatchDetail extends MatchListItem {
-  roster: MatchRosterEntry[];
-  teams: {
-    team1: MatchTeamAggregate;
-    team2: MatchTeamAggregate;
-  };
-  previous_match: AdjacentMatch | null;
-  next_match: AdjacentMatch | null;
-  combat_events: MatchTimelineEvent[] | null;
-}
-
-export interface MatchListResponse {
-  items: MatchListItem[];
-  next_cursor: string | null;
-  limit: number;
-}
-
-export interface MatchListScrollSnapshot {
-  href: string;
-  matchId: string;
-  savedAt: number;
-  scrollY: number;
-}
-
-export interface MatchFilters extends PeriodFilters<CommonDatePreset> {
-  layer: string;
-  servers: string[];
-  hideSeeding: boolean;
-  sort: SortField;
-  order: OrderDir;
-  playerId: string;
-}
+/** Longest player search worth sending (nickname, id, SteamID64 or EOS ID). */
+export const PLAYER_QUERY_MAX_LENGTH = 128;
 
 /**
- * Whether a filter other than the server filter narrows the list. A list limited to servers alone
- * stays those servers' whole match history, so an empty result there still points at their log
- * source.
+ * Periods of the list. Without `from` the backend lists the last 24 hours and refuses windows
+ * over 366 days, so there is no «Всё время»; «24 часа» is the default (no parameters).
  */
-export function hasNonServerFilters(filters: MatchFilters): boolean {
-  return filters.layer.trim() !== '' || filters.playerId !== '' || filters.preset !== 'all';
-}
+export type MatchDatePreset = Exclude<CommonDatePreset, 'all'> | '24h';
 
-export const SORT_COLUMNS: Array<{ value: SortField; label: string }> = [
-  { value: 'started_at', label: 'Начало' },
-  { value: 'duration_seconds', label: 'Длительность' },
-  { value: 'layer', label: 'Слой' },
+export const MATCH_DATE_PRESETS: ReadonlyArray<{ value: MatchDatePreset; label: string }> = [
+  { value: '24h', label: 'Последние 24 часа' },
+  { value: 'today', label: 'Сегодня' },
+  { value: 'yesterday', label: 'Вчера' },
+  { value: 'week', label: 'Неделя' },
+  { value: 'month', label: 'Месяц' },
+  { value: '30days', label: '30 дней' },
+  { value: 'custom', label: 'Произвольно' },
 ];
 
-const SORT_VALUES = new Set<SortField>(['started_at', 'duration_seconds', 'layer']);
-
-function isSortField(value: string | null): value is SortField {
-  return value !== null && SORT_VALUES.has(value as SortField);
+/** Filters of `GET /matches`; each maps to exactly one of its query keys. */
+export interface MatchFilters {
+  preset: MatchDatePreset;
+  /** `YYYY-MM-DD`, only for `custom`. */
+  from: string;
+  to: string;
+  /** `server_id`. */
+  server: string;
+  /** `layer` code. */
+  layer: string;
+  /** `player_id`: `players.id`, SteamID64 or EOS ID (resolved by `usePlayerId`). */
+  playerQuery: string;
 }
 
 export function defaultFilters(): MatchFilters {
-  return {
-    layer: '',
-    servers: [],
-    preset: 'all',
-    from: '',
-    to: '',
-    hideSeeding: true,
-    sort: 'started_at',
-    order: 'desc',
-    playerId: '',
-  };
+  return { preset: '24h', from: '', to: '', server: '', layer: '', playerQuery: '' };
 }
 
+/** Reads the filters from the URL; a server the API would refuse (not a UUID) is dropped. */
 export function parseFilters(params: ParamsLike): MatchFilters {
+  const preset = params.get('preset');
+  const known = MATCH_DATE_PRESETS.find((entry) => entry.value === preset);
+  const custom = known?.value === 'custom';
+  const server = params.get('server')?.trim() ?? '';
   return {
+    preset: known?.value ?? '24h',
+    from: custom ? (params.get('from')?.trim() ?? '') : '',
+    to: custom ? (params.get('to')?.trim() ?? '') : '',
+    server: GUID_RE.test(server) ? server : '',
     layer: params.get('layer')?.trim() ?? '',
-    servers: splitCsv(params.get('servers')),
-    ...parsePeriod(params, COMMON_DATE_PRESETS),
-    hideSeeding: params.get('seeding') !== 'show',
-    sort: isSortField(params.get('sort')) ? (params.get('sort') as SortField) : 'started_at',
-    order: params.get('order') === 'asc' ? 'asc' : 'desc',
-    playerId: params.get('player')?.trim() ?? '',
+    playerQuery: (params.get('q')?.trim() ?? '').slice(0, PLAYER_QUERY_MAX_LENGTH),
   };
 }
 
 export function buildQueryString(filters: MatchFilters): string {
   const params = new URLSearchParams();
+  if (filters.server) params.set('server', filters.server);
   if (filters.layer) params.set('layer', filters.layer);
-  if (filters.servers.length > 0) params.set('servers', filters.servers.join(','));
-  setPeriodParams(params, filters);
-  if (!filters.hideSeeding) params.set('seeding', 'show');
-  if (filters.sort !== 'started_at') params.set('sort', filters.sort);
-  if (filters.order !== 'desc') params.set('order', filters.order);
-  if (filters.playerId) params.set('player', filters.playerId);
+  if (filters.playerQuery) params.set('q', filters.playerQuery);
+  if (filters.preset !== '24h') params.set('preset', filters.preset);
+  if (filters.preset === 'custom') {
+    if (filters.from) params.set('from', filters.from);
+    if (filters.to) params.set('to', filters.to);
+  }
   return params.toString();
 }
 
-function appendFilterParams(params: URLSearchParams, filters: MatchFilters, now: Date): void {
-  if (filters.layer) params.set('layer', filters.layer);
-  for (const id of filters.servers) params.append('serverIds', id);
-  setDateRangeParams(params, filters, now);
-  params.set('hideSeeding', filters.hideSeeding ? 'true' : 'false');
-  if (filters.playerId) params.set('playerId', filters.playerId);
+export function hasActiveFilters(filters: MatchFilters): boolean {
+  return (
+    filters.preset !== '24h' ||
+    filters.server !== '' ||
+    filters.layer !== '' ||
+    filters.playerQuery !== ''
+  );
 }
 
-export function buildListApiQuery(
+export interface MatchesQueryOptions {
+  now?: Date;
+  cursor?: string | null;
+  limit?: number;
+  /** The reference `playerQuery` resolved to. */
+  playerId?: string;
+}
+
+/** `GET /matches` query from the filters; «24 часа» sends no `from`/`to`. */
+export function matchesQuery(
   filters: MatchFilters,
-  options: { now?: Date; cursor?: string | null; limit?: number } = {},
-): string {
-  const now = options.now ?? new Date();
-  const params = new URLSearchParams();
-  appendFilterParams(params, filters, now);
-  params.set('sort', filters.sort);
-  params.set('order', filters.order);
-  if (options.cursor) params.set('cursor', options.cursor);
-  params.set('limit', String(options.limit ?? PAGE_LIMIT));
-  return params.toString();
+  options: MatchesQueryOptions = {},
+): MatchesQuery {
+  const range =
+    filters.preset === '24h' ? {} : resolveDateRange(filters, options.now ?? new Date());
+  return {
+    from: range.dateFrom?.toISOString(),
+    to: range.dateTo?.toISOString(),
+    serverId: filters.server || undefined,
+    layer: filters.layer || undefined,
+    playerId: options.playerId,
+    cursor: options.cursor ?? null,
+    limit: options.limit ?? PAGE_LIMIT,
+  };
 }
 
-export function buildCountApiQuery(filters: MatchFilters, now: Date = new Date()): string {
-  const params = new URLSearchParams();
-  appendFilterParams(params, filters, now);
-  return params.toString();
-}
-
-export function buildExportUrl(filters: MatchFilters, now: Date = new Date()): string {
-  const params = new URLSearchParams();
-  appendFilterParams(params, filters, now);
-  params.set('format', 'csv');
-  return `/api/v1/matches/export?${params.toString()}`;
-}
-
-export function safeMatchBackHref(value: string | string[] | null | undefined): string {
+/** Back-link target of the detail page: only an in-app `/matches` list is accepted. */
+export function safeBackHref(value: string | string[] | null | undefined): string {
   const raw = Array.isArray(value) ? value[0] : value;
-  if (!raw || raw.startsWith('//') || !raw.startsWith('/matches')) return '/matches';
-  if (raw === '/matches' || raw.startsWith('/matches?') || raw.startsWith('/matches/')) return raw;
-  return '/matches';
+  if (!raw || !/^\/matches(\?[^\s#]*)?$/.test(raw)) return '/matches';
+  return raw;
 }
 
-const MATCH_LIST_SCROLL_KEY_PREFIX = 'squad:matches:list-scroll:';
-const MATCH_LIST_SCROLL_TTL_MS = 30 * 60 * 1000;
-const MATCH_LIST_SCROLL_RESTORE_MARGIN_PX = 96;
-
-/** How long after a browser back/forward traversal a list mount still counts as its result. */
-const HISTORY_TRAVERSAL_WINDOW_MS = 10_000;
-
-let lastHistoryTraversalAt = Number.NEGATIVE_INFINITY;
-if (typeof window !== 'undefined') {
-  window.addEventListener('popstate', () => {
-    lastHistoryTraversalAt = Date.now();
-  });
+export function matchHref(id: string, backHref = '/matches'): string {
+  const base = `/matches/${encodeURIComponent(id)}`;
+  return backHref === '/matches' ? base : `${base}?from=${encodeURIComponent(backHref)}`;
 }
 
-/**
- * Whether the list page being mounted was reached by the browser's Back or
- * Forward button. Only then is a saved scroll snapshot wanted: a fresh visit
- * (sidebar link, typed URL) minutes after opening a match must start at the
- * top instead of replaying an old scroll position and loading up to 20 pages.
- */
-export function arrivedByHistoryTraversal(now = Date.now()): boolean {
-  return now - lastHistoryTraversalAt <= HISTORY_TRAVERSAL_WINDOW_MS;
-}
-
-function matchListScrollKey(href: string): string {
-  return `${MATCH_LIST_SCROLL_KEY_PREFIX}${encodeURIComponent(href)}`;
-}
-
-export function saveMatchListScroll(
-  storage: Storage,
-  href: string,
-  scrollY: number,
-  matchId: string,
-  now = Date.now(),
-): boolean {
-  const safeHref = safeMatchBackHref(href);
-  if (safeHref !== href || !matchId || !Number.isFinite(scrollY) || scrollY < 0) return false;
-
-  try {
-    storage.setItem(
-      matchListScrollKey(href),
-      JSON.stringify({
-        href,
-        matchId,
-        savedAt: now,
-        scrollY: Math.round(scrollY),
-      } satisfies MatchListScrollSnapshot),
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function readMatchListScroll(
-  storage: Storage,
-  href: string,
-  now = Date.now(),
-): MatchListScrollSnapshot | null {
-  try {
-    const raw = storage.getItem(matchListScrollKey(href));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<MatchListScrollSnapshot>;
-    const parsedHref = parsed.href;
-    const parsedMatchId = parsed.matchId;
-    const parsedSavedAt = parsed.savedAt;
-    const parsedScrollY = parsed.scrollY;
-    const valid =
-      parsedHref === href &&
-      typeof parsedMatchId === 'string' &&
-      parsedMatchId.length > 0 &&
-      typeof parsedSavedAt === 'number' &&
-      Number.isFinite(parsedSavedAt) &&
-      typeof parsedScrollY === 'number' &&
-      Number.isFinite(parsedScrollY) &&
-      parsedScrollY >= 0;
-    if (!valid || now - parsedSavedAt > MATCH_LIST_SCROLL_TTL_MS) {
-      storage.removeItem(matchListScrollKey(href));
-      return null;
-    }
-    return {
-      href: parsedHref,
-      matchId: parsedMatchId,
-      savedAt: parsedSavedAt,
-      scrollY: parsedScrollY,
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function clearMatchListScroll(storage: Storage, href: string): void {
-  try {
-    storage.removeItem(matchListScrollKey(href));
-  } catch {}
-}
-
-export function shouldDelayMatchScrollRestore(
-  targetScrollY: number,
-  viewportHeight: number,
-  scrollHeight: number,
-  hasNextCursor: boolean,
-): boolean {
-  if (!hasNextCursor) return false;
-  const maxVisibleScrollY = Math.max(0, scrollHeight - viewportHeight);
-  return targetScrollY > maxVisibleScrollY + MATCH_LIST_SCROLL_RESTORE_MARGIN_PX;
-}
-
-export function buildMatchDetailHref(matchId: string, backHref: string = '/matches'): string {
-  const safeBackHref = safeMatchBackHref(backHref);
-  const backQuery = safeBackHref === '/matches' ? '' : `?from=${encodeURIComponent(safeBackHref)}`;
-  return `/matches/${encodeURIComponent(matchId)}${backQuery}`;
-}
-
-/**
- * Formats an ISO timestamp as the viewer's *local* calendar date (`YYYY-MM-DD`), not its UTC
- * date: combat-log's `custom` preset parses `from`/`to` as local dates.
- */
-function toLocalDateString(iso: string): string {
-  const date = new Date(iso);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-export function buildMatchCombatLogHref(
-  match: Pick<MatchListItem, 'server_id' | 'started_at' | 'ended_at'>,
-): string {
-  const params = new URLSearchParams();
-  params.set('server', match.server_id);
-  params.set('preset', 'custom');
-  params.set('from', toLocalDateString(match.started_at));
-  params.set('to', toLocalDateString(match.ended_at ?? match.started_at));
-  return `/combat-log?${params.toString()}`;
-}
-
-export function nextSort(
-  current: MatchFilters,
-  column: SortField,
-): Pick<MatchFilters, 'sort' | 'order'> {
-  if (current.sort === column) {
-    return { sort: column, order: current.order === 'desc' ? 'asc' : 'desc' };
-  }
-  return { sort: column, order: column === 'layer' ? 'asc' : 'desc' };
-}
-
-export function teamPillTone(team: 1 | 2, winner: MatchWinner): PillTone {
-  if (winner === null || winner === 'draw') return 'neutral';
-  const teamKey = team === 1 ? 'team1' : 'team2';
-  return winner === teamKey ? 'winner' : 'loser';
-}
-
-export function isOpenMatch(match: Pick<MatchListItem, 'ended_at'>): boolean {
-  return match.ended_at === null;
-}
-
-export function shortServerName(match: Pick<MatchListItem, 'server_slug' | 'server_name'>): string {
-  if (match.server_slug) return match.server_slug;
-  if (match.server_name) return match.server_name;
-  return '—';
-}
-
-export function matchServer(match: MatchListItem): ServerOption {
-  return { id: match.server_id, display_name: match.server_name, slug: match.server_slug };
+/** Length of a finished match in seconds; `null` while it runs or has no start. */
+export function durationSeconds(match: Pick<MatchDto, 'started_at' | 'ended_at'>): number | null {
+  if (!match.started_at || !match.ended_at) return null;
+  const seconds = (Date.parse(match.ended_at) - Date.parse(match.started_at)) / 1000;
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
 }
 
 export function formatDuration(seconds: number | null): string {
@@ -398,120 +129,50 @@ export function formatDuration(seconds: number | null): string {
   const total = Math.floor(seconds);
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
   if (hours > 0) return `${hours}ч ${minutes}м`;
-  if (minutes > 0) return `${minutes}м ${secs}с`;
-  return `${secs}с`;
+  if (minutes > 0) return `${minutes}м ${total % 60}с`;
+  return `${total}с`;
 }
 
-export function formatMatchStat(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : String(value);
+/** The match is still on: it started and has not ended. */
+export function isRunning(match: Pick<MatchDto, 'started_at' | 'ended_at'>): boolean {
+  return match.started_at !== null && match.ended_at === null;
 }
 
-export function formatKillDeathStat(
-  kills: number | null | undefined,
-  deaths: number | null | undefined,
+/** Winning team: the log-derived one, else the `RNSquadJS` result. */
+export function winnerTeam(match: Pick<MatchDto, 'winner_team' | 'rns'>): number | null {
+  return match.winner_team ?? match.rns?.winner_team ?? null;
+}
+
+export function winnerLabel(
+  match: Pick<MatchDto, 'winner_team' | 'rns' | 'ended_at' | 'ended_normally'>,
 ): string {
-  if (kills == null && deaths == null) return '—';
-  return `${formatMatchStat(kills)}/${formatMatchStat(deaths)}`;
-}
-
-function compareTextValue(
-  left: string | null | undefined,
-  right: string | null | undefined,
-  order: OrderDir,
-): number {
-  const leftValue = left?.trim() ?? '';
-  const rightValue = right?.trim() ?? '';
-  const leftMissing = leftValue.length === 0;
-  const rightMissing = rightValue.length === 0;
-  if (leftMissing && rightMissing) return 0;
-  if (leftMissing) return 1;
-  if (rightMissing) return -1;
-  const result = leftValue.localeCompare(rightValue, 'ru', { numeric: true, sensitivity: 'base' });
-  return order === 'asc' ? result : -result;
-}
-
-function compareNullableNumber(
-  left: number | null | undefined,
-  right: number | null | undefined,
-  order: OrderDir,
-): number {
-  const leftMissing = left === null || left === undefined;
-  const rightMissing = right === null || right === undefined;
-  if (leftMissing && rightMissing) return 0;
-  if (leftMissing) return 1;
-  if (rightMissing) return -1;
-  const result = left - right;
-  return order === 'asc' ? result : -result;
-}
-
-function compareRosterFallback(left: MatchRosterEntry, right: MatchRosterEntry): number {
-  return (
-    compareTextValue(left.nickname, right.nickname, 'asc') ||
-    left.player_id.localeCompare(right.player_id)
-  );
-}
-
-export function sortMatchRosterEntries(
-  entries: readonly MatchRosterEntry[],
-  sort: MatchRosterSort | null,
-): MatchRosterEntry[] {
-  const sorted = [...entries];
-  if (!sort) return sorted;
-
-  return sorted.sort((left, right) => {
-    let result = 0;
-    if (sort.field === 'player')
-      result = compareTextValue(left.nickname, right.nickname, sort.order);
-    if (sort.field === 'squad')
-      result = compareTextValue(left.squad_name, right.squad_name, sort.order);
-    if (sort.field === 'time')
-      result = compareNullableNumber(left.play_seconds, right.play_seconds, sort.order);
-    if (sort.field === 'kd') {
-      result =
-        compareNullableNumber(left.kills, right.kills, sort.order) ||
-        compareNullableNumber(left.deaths, right.deaths, sort.order);
-    }
-    if (sort.field === 'tk')
-      result = compareNullableNumber(left.teamkills, right.teamkills, sort.order);
-    if (sort.field === 'wounds')
-      result = compareNullableNumber(left.wounds, right.wounds, sort.order);
-    if (sort.field === 'revives')
-      result = compareNullableNumber(left.revives, right.revives, sort.order);
-    return result || compareRosterFallback(left, right);
-  });
-}
-
-const ROSTER_ROW_BASE_CLASS = 'border-t border-neutral-900';
-const ROSTER_ROW_DIMMED_CLASS = `${ROSTER_ROW_BASE_CLASS} opacity-50`;
-
-export function isDimmedRosterEntry(entry: Pick<MatchRosterEntry, 'left_early'>): boolean {
-  return entry.left_early;
-}
-
-/** Row class for a roster `<tr>`: dimmed for players who left before the match ended. */
-export function rosterRowClass(entry: Pick<MatchRosterEntry, 'left_early'>): string {
-  return isDimmedRosterEntry(entry) ? ROSTER_ROW_DIMMED_CLASS : ROSTER_ROW_BASE_CLASS;
-}
-
-export function formatMatchTimelineOffset(occurredAt: string, startedAt: string): string {
-  const occurred = new Date(occurredAt).getTime();
-  const started = new Date(startedAt).getTime();
-  if (Number.isNaN(occurred) || Number.isNaN(started) || occurred < started) return '—';
-  return `+${formatDuration(Math.floor((occurred - started) / 1000))}`;
-}
-
-export function liveDurationSeconds(startedAt: string, now: Date = new Date()): number {
-  const start = new Date(startedAt).getTime();
-  if (Number.isNaN(start)) return 0;
-  return Math.max(0, Math.floor((now.getTime() - start) / 1000));
-}
-
-export function winnerLabel(match: Pick<MatchListItem, 'winner' | 'ended_at'>): string {
   if (match.ended_at === null) return '—';
-  if (match.winner === 'team1') return 'Команда 1';
-  if (match.winner === 'team2') return 'Команда 2';
-  if (match.winner === 'draw') return 'Ничья';
-  return '—';
+  const team = winnerTeam(match);
+  if (team !== null) return `Команда ${team}`;
+  return match.ended_normally === false ? '—' : 'Ничья';
+}
+
+const END_REASONS: Readonly<Record<string, string>> = {
+  round_ended: 'Раунд завершён',
+  server_stopped: 'Сервер остановлен',
+  bridge_gap: 'Пропуск в потоке логов',
+  new_game: 'Началась новая игра',
+  timeout: 'Нет событий больше суток',
+};
+
+export function endReasonLabel(reason: string | null): string {
+  if (reason === null) return '—';
+  return END_REASONS[reason] ?? reason;
+}
+
+/** `Tickets: 120 : 0`; `null` when the backend sent none. */
+export function formatTickets(tickets: readonly number[] | null | undefined): string | null {
+  if (!tickets || tickets.length < 2) return null;
+  return `${tickets[0]} : ${tickets[1]}`;
+}
+
+/** Layer code shown by its name when the layer list has it. */
+export function layerLabel(code: string, names: ReadonlyMap<string, string>): string {
+  return names.get(code) ?? code;
 }

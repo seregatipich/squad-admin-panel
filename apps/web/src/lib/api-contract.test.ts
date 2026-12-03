@@ -104,7 +104,8 @@ describe('api contract of visible screens', () => {
   it('scans the visible code and finds its calls', () => {
     expect(visible.size).toBeGreaterThan(300);
     expect(visible.has('app/(dashboard)/servers/page.tsx')).toBe(true);
-    expect(visible.has('app/(dashboard)/matches/page.tsx')).toBe(false);
+    expect(visible.has('app/(dashboard)/matches/page.tsx')).toBe(true);
+    expect(visible.has('app/(dashboard)/leaderboards/page.tsx')).toBe(false);
     expect(calls.length).toBeGreaterThan(50);
   });
 
