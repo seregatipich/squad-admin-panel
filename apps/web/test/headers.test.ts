@@ -89,6 +89,11 @@ describe('next.config.mjs rewrites()', () => {
     const rewrites = await nextConfig.rewrites();
     const sources = (Array.isArray(rewrites) ? rewrites : []).map((rule) => rule.source);
     expect(sources).toContain('/health');
+    const health = (Array.isArray(rewrites) ? rewrites : []).find(
+      (rule) => rule.source === '/health',
+    );
+    // `${API_URL}/health` loops through Caddy back to Next; the backend's route is /api/v1/health.
+    expect(health?.destination).toMatch(/\/api\/v1\/health$/);
     expect(sources).not.toContain('/ready');
     expect(sources).not.toContain('/metrics');
   });

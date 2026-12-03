@@ -114,7 +114,9 @@ export default {
   async rewrites() {
     return [
       { source: '/api/:path*', destination: `${apiUrl}/api/:path*` },
-      { source: '/health', destination: `${apiUrl}/health` },
+      // garnison-backend serves health at `/api/v1/health` only. `${apiUrl}/health` would go
+      // back through Caddy to this server (Caddy sends `/health` to Next): a self-loop.
+      { source: '/health', destination: `${apiUrl}/api/v1/health` },
     ];
   },
   async redirects() {
