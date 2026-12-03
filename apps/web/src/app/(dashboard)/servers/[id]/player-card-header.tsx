@@ -1,6 +1,6 @@
 'use client';
 import { RoleIcon, RoleName } from '@/components/RoleIcon';
-import { buttonClassName, FlagIcon, UserIcon } from '@/components/ui';
+import { FlagIcon, UserIcon } from '@/components/ui';
 import type { PlayerMark } from '@/lib/marks';
 import { markToneClass, type ProfilePlayer } from './player-card-helpers';
 import {
@@ -32,16 +32,6 @@ export function PlayerHeader({
       <PlayerAvatar player={player} avatarUrl={profile?.avatar_url} />
       <PlayerTitle player={player} clanTag={clanTag} />
       <div className="flex shrink-0 flex-col items-end gap-1.5">
-        {player.player_id ? (
-          // Обычная <a>, а не ButtonLink: next/link внутри нативного
-          // <dialog> не даёт переход — ссылка уходит полной навигацией.
-          <a
-            href={`/all-players/${player.player_id}`}
-            className={buttonClassName({ className: 'no-underline' })}
-          >
-            Профиль
-          </a>
-        ) : null}
         {/* Активные метки — значки справа; клик ведёт на вкладку «Метки». */}
         <MarkBadges activeMarks={activeMarks} onOpenMarks={onOpenMarks} />
       </div>

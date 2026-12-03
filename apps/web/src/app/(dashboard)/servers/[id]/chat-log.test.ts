@@ -83,19 +83,13 @@ describe('channelMeta', () => {
 });
 
 describe('playerHref', () => {
-  it('links to the player detail page when a uuid is resolved', () => {
-    expect(playerHref(message({ player_id: 'uuid-1' }))).toBe('/all-players/uuid-1');
+  it('never links to the profile page, which is being migrated', () => {
+    expect(playerHref(message({ player_id: '7', steam_id64: null }))).toBeNull();
   });
 
   it('falls back to a steam-scoped players search when only steam id is known', () => {
     expect(playerHref(message({ player_id: null, steam_id64: '76561198012345678' }))).toBe(
       '/all-players?q=76561198012345678',
-    );
-  });
-
-  it('still links by uuid when the API withheld the Steam and EOS ids', () => {
-    expect(playerHref(message({ player_id: 'uuid-1', steam_id64: null, eos_id: null }))).toBe(
-      '/all-players/uuid-1',
     );
   });
 

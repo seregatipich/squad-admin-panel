@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BannedNameRuleModal } from '@/components/BannedNameRuleModal';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
@@ -62,7 +61,6 @@ import {
   liveRowMatchesFilters,
   mergeHeadRows,
   parseFilters,
-  playerHref,
   prependLiveRow,
   rowAuthor,
   scopeMeta,
@@ -637,7 +635,6 @@ function ChatLine({
   const [banOpen, setBanOpen] = useState(false);
   const scope = scopeMeta(row.scope);
   const team = teamFlagMeta(row.teamId);
-  const href = playerHref(row);
   // Забанить можно только известный ник: `#id` и «Сервер» — не ники.
   const nickKnown =
     row.liveName !== null || (row.playerId !== null && author !== `#${row.playerId}`);
@@ -647,7 +644,6 @@ function ChatLine({
       ? 'shadow-[inset_2px_0_0_var(--color-accent)] bg-accent/5'
       : '';
   const actions: RowAction[] = [
-    ...(href ? [{ label: 'Профиль игрока', href }] : []),
     ...(canBan && nickKnown
       ? [{ label: 'Забанить ник…', destructive: true, onSelect: () => setBanOpen(true) }]
       : []),
@@ -681,16 +677,7 @@ function ChatLine({
         </span>
       </div>
       <p className="min-w-0 flex-1 wrap-anywhere">
-        {href ? (
-          <Link
-            href={href}
-            className="touch-hit font-medium text-accent no-underline hover:brightness-110"
-          >
-            {author}
-          </Link>
-        ) : (
-          <span className="font-medium text-ink-2">{author}</span>
-        )}
+        <span className="font-medium text-ink-2">{author}</span>
         <span className="text-ink-3">: </span>
         <span className="text-ink">{row.message}</span>
         {row.isFlagged ? (
