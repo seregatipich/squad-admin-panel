@@ -61,7 +61,7 @@ echo "==> Syncing ${sha} into ${app_dir}"
 mkdir -p "$app_dir"
 rsync -a --delete \
   --exclude '.git' --exclude 'node_modules' --exclude '.next' \
-  --exclude 'dist' --exclude '.env' --exclude '.env.*' \
+  --exclude 'data' --exclude 'dist' --exclude '.env' --exclude '.env.*' \
   --exclude '.release*' \
   "$src_dir/" "$app_dir/"
 
