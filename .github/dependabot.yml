@@ -13,7 +13,7 @@ updates:
     cooldown:
       default-days: 7
 
-  # pnpm workspace dependencies (Fastify, Next.js, drizzle, ioredis, etc.).
+  # pnpm workspace dependencies (Next.js, React, Vitest, etc.).
   # Dependabot resolves the pnpm-workspace.yaml catalog and every workspace
   # package from the root manifest, so one entry covers the whole monorepo.
   - package-ecosystem: "npm"

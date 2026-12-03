@@ -155,7 +155,7 @@ export function formatWinrate(winrate: number | null): string {
   return `${Math.round(winrate * 100)}%`;
 }
 
-/** Matches `computeKdRatio` in packages/db/src/leaderboard/aggregate.ts. */
+/** Matches the backend's `computeKdRatio`. */
 export function trendKd(kills: number, deaths: number): number {
   if (deaths === 0) return kills;
   return kills / deaths;

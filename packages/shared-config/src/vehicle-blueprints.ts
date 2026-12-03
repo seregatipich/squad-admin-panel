@@ -11,8 +11,8 @@
  *
  * Each entry is `<stored class>: '<catalog id>'`. The comment is the display name of the game for a
  * vehicle blueprint, and `turret of <hull>` for a turret pawn, which has the hull's catalog id. The
- * first 23 catalog ids are the ones seeded by migration 0032; the others are added by the migration
- * `0170_vehicle_catalog_client_vehicles`, which the same script writes.
+ * first 23 catalog ids are the ones the backend seeds; the others are the client vehicles the backend
+ * catalog adds from the SQL this script can also write.
  */
 export const VEHICLE_BLUEPRINT_CATALOG_IDS: Readonly<Record<string, string>> = {
   // BTR82A: BTR-82A

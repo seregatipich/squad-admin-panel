@@ -2,8 +2,7 @@ import { z } from 'zod';
 
 /**
  * Bounds of the optional container resource limits, in lockstep with the
- * bridge's `validate.MinServerMemoryMB` .. `validate.MaxServerPids`
- * (apps/bridge/internal/validate/server.go). The floors keep a limit from
+ * backend's validation of the same limits. The floors keep a limit from
  * killing the game server at boot; the ceilings keep a typo from standing in
  * for "unlimited" (which is `null`).
  */

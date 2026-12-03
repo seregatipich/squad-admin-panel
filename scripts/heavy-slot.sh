@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # heavy-slot.sh — run a heavy command only when one of a few host-wide slots is free.
 #
-#   bash scripts/heavy-slot.sh pnpm --filter @squad/api exec vitest run <file>
-#   bash scripts/heavy-slot.sh pnpm exec tsc --noEmit -p apps/api
+#   bash scripts/heavy-slot.sh pnpm --filter @squad/web exec vitest run <file>
+#   bash scripts/heavy-slot.sh pnpm exec tsc --noEmit -p apps/web
 #
 # The stand host has 4 physical cores and 16 GB of RAM and is shared by the stand, the CI
 # runners and every parallel agent session. Three concurrent `tsc` runs (about 1.4 GB each)

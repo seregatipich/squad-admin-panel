@@ -82,3 +82,31 @@ describe('createApiClient', () => {
     expect(patched).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('authFailureMiddleware', () => {
+  it('stays silent for answers that are not auth failures', async () => {
+    const failures: AuthFailure[] = [];
+    const client = createApiClient({
+      baseUrl: 'http://api.test/api/v1',
+      fetch: async () => json(200, ME),
+      onAuthFailure: (failure) => failures.push(failure),
+    });
+
+    await client.GET('/me');
+
+    expect(failures).toEqual([]);
+  });
+
+  it('still reports a 401 whose body is not JSON', async () => {
+    const failures: AuthFailure[] = [];
+    const client = createApiClient({
+      baseUrl: 'http://api.test/api/v1',
+      fetch: async () => new Response('nope', { status: 401 }),
+      onAuthFailure: (failure) => failures.push(failure),
+    });
+
+    await client.GET('/me');
+
+    expect(failures).toEqual([{ kind: 'unauthenticated' }]);
+  });
+});

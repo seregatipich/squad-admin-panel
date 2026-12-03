@@ -1,4 +1,4 @@
-/** Pure, browser-safe CIDR validation mirroring `apps/api/src/lib/ip-cidr.ts` (host bits under the mask must be zero) without `node:net`. */
+/** Pure, browser-safe CIDR validation mirroring the backend's CIDR validation (host bits under the mask must be zero) without `node:net`. */
 
 const IPV4_OCTET = '(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d|0)';
 const IPV4_PATTERN = new RegExp(`^${IPV4_OCTET}(\\.${IPV4_OCTET}){3}$`);

@@ -4,7 +4,7 @@ import { describeLoadError } from '@/lib/load-error';
 
 /**
  * K/D для плашки. При нуле смертей API отдаёт `kd = kills`
- * (`packages/db/src/leaderboard/aggregate.ts`), и «12.00» выглядело бы как
+ * (бэкенд), и «12.00» выглядело бы как
  * настоящее отношение, поэтому без смертей показываем «—».
  *
  * @param kd Значение из досье; `null`, когда его нет.
