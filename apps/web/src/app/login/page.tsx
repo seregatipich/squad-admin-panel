@@ -6,6 +6,7 @@ import { SteamLoginLink } from '@/components/SteamLoginLink';
 import { Card, InlineBanner } from '@/components/ui';
 import { t } from '@/i18n/translate';
 import { apiSend } from '@/lib/api';
+import { consumeReturnTo, rememberReturnTo } from '@/lib/return-to';
 
 export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
@@ -16,12 +17,16 @@ export default function LoginPage() {
     const errorCode = params.get('error');
     setError(errorCode);
     setSteamId(params.get('steam_id64'));
+    // `next` comes from the proxy redirect or the 401 handler; only a validated same-origin
+    // path is kept (sessionStorage), since the Steam callback always lands on `/`.
+    const next = params.get('next');
+    if (next) rememberReturnTo(next);
     // A failed logout leaves the session alive; bouncing to the dashboard would hide that.
     if (errorCode === 'logout_failed') return;
     void (async () => {
       try {
         await apiSend('/api/v1/me');
-        window.location.href = '/dashboard';
+        window.location.href = consumeReturnTo() ?? '/dashboard';
       } catch {
         // Сбой проверки сессии не мешает войти: страница входа остаётся доступной.
       }

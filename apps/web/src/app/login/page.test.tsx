@@ -2,6 +2,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { RETURN_TO_KEY } from '@/lib/return-to';
 import LoginPage from './page';
 
 beforeEach(() => {
@@ -16,6 +17,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.sessionStorage.clear();
 });
 
 describe('LoginPage', () => {
@@ -29,6 +31,21 @@ describe('LoginPage', () => {
       expect.objectContaining({ credentials: 'include', cache: 'no-store' }),
     );
     expect(screen.getByRole('link', { name: 'Войти через Steam' })).toBeInTheDocument();
+  });
+
+  it('remembers a same-origin next path for after the Steam login', async () => {
+    window.history.replaceState({}, '', '/login?next=%2Fservers%2Fabc%3Ftab%3Devents');
+    render(<LoginPage />);
+    await waitFor(() =>
+      expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/servers/abc?tab=events'),
+    );
+  });
+
+  it('drops an off-site next', async () => {
+    window.history.replaceState({}, '', '/login?next=%2F%2Fevil.example');
+    render(<LoginPage />);
+    await screen.findByRole('link', { name: 'Войти через Steam' });
+    expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBeNull();
   });
 
   it('renders the sign-in call to action in Russian', async () => {
