@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
           ref: ${{ steps.release.outputs.sha }}
 
-      # infrastructure/docker/docker-bake.hcl is the image graph; the four release images build
+      # infrastructure/docker/docker-bake.hcl is the image graph; the release images (web, caddy) build
       # in parallel on the bounded stand-build builder (ensure-builder.sh caps its CPU and
       # memory so a deploy cannot starve the host) and are loaded straight into the Docker
       # that runs the stand.
@@ -83,28 +83,19 @@ jobs:
           RELEASE_SHA: ${{ steps.release.outputs.sha }}
         run: bash infrastructure/operations/deploy-release.sh
 
-      # deploy-stand.sh already probed /health through Caddy on 127.0.0.1; this
-      # proves the public name, DNS and certificate answer with the version it
-      # recorded for this release (a release that keeps the api image keeps its
-      # version, so that is not always the release SHA).
+      # deploy-stand.sh already probed /health through Caddy on 127.0.0.1; this proves the
+      # public name, DNS and certificate answer. /health is garnison-backend's, proxied by the
+      # web app, so it carries no version of this release.
       - name: Public health check
         env:
           STAND_URL: ${{ vars.STAND_URL }}
         run: |
-          release_file="${PANEL_APP_DIR:-${HOME}/apps/squad-admin-panel}/.release.env"
-          expected_version="$(sed -n 's/^APP_VERSION=//p' "${release_file}" 2>/dev/null | tail -n 1)"
-          if [[ -z "${expected_version}" ]]; then
-            echo "::error::${release_file} records no APP_VERSION for this release."
-            exit 1
-          fi
-          body="${RUNNER_TEMP}/stand-health.json"
           for _ in $(seq 1 30); do
-            if curl --silent --fail --output "${body}" --max-time 5 "${STAND_URL}/health" &&
-               jq -e --arg version "${expected_version}" '.status == "ok" and .version == $version' "${body}" >/dev/null; then
-              echo "${STAND_URL}/health -> $(jq -c '{status, version}' "${body}")"
+            if curl --silent --fail --output /dev/null --max-time 5 "${STAND_URL}/health"; then
+              echo "${STAND_URL}/health -> 200"
               exit 0
             fi
             sleep 2
           done
-          echo "::error::${STAND_URL}/health did not report status ok and version ${expected_version} within ~60 s."
+          echo "::error::${STAND_URL}/health did not answer 200 within ~60 s."
           exit 1

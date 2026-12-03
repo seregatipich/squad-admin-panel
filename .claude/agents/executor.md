@@ -36,7 +36,6 @@ At most 2 fix attempts for the same failure. If it still fails, stop and return 
 - Work only in your own worktree created from `origin/dev`: `git fetch origin && git worktree add ~/wt/<task-id> -b <branch> origin/dev`. Never touch `/home/seregatipich/squad-admin-panel` or another worktree.
 - Node 26 is already first on PATH in Claude Code shells (`node -v` shows v26); never `export PATH` in a command, the worktree-isolation guard refuses that form. Use pnpm only.
 - Run tsc, vitest, biome and builds through `bash scripts/heavy-slot.sh <command>`.
-- DB-backed tests: `eval "$(bash scripts/new-test-db.sh <slug>)"` first; remove those containers before you report.
 - Never `git stash`. Commit with `<type>(<scope>): <subject>`.
 - Push only your feature branch, then run `bash scripts/verify-done.sh --feature`. Never push `dev` or `master`.
 - Never touch production hosts or game servers.

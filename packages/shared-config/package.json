@@ -14,90 +14,50 @@
       "development": "./src/admins-config.ts",
       "default": "./dist/admins-config.js"
     },
-    "./discord-template": {
-      "types": "./dist/discord-template.d.ts",
-      "development": "./src/discord-template.ts",
-      "default": "./dist/discord-template.js"
-    },
-    "./mark-types": {
-      "types": "./dist/mark-types.d.ts",
-      "development": "./src/mark-types.ts",
-      "default": "./dist/mark-types.js"
-    },
-    "./bridge-methods": {
-      "types": "./dist/bridge-methods.d.ts",
-      "development": "./src/bridge-methods.ts",
-      "default": "./dist/bridge-methods.js"
-    },
     "./ban-length": {
       "types": "./dist/ban-length.d.ts",
       "development": "./src/ban-length.ts",
       "default": "./dist/ban-length.js"
-    },
-    "./bans-cfg": {
-      "types": "./dist/bans-cfg.d.ts",
-      "development": "./src/bans-cfg.ts",
-      "default": "./dist/bans-cfg.js"
     },
     "./banned-names": {
       "types": "./dist/banned-names.d.ts",
       "development": "./src/banned-names.ts",
       "default": "./dist/banned-names.js"
     },
-    "./bounded-regex": {
-      "types": "./dist/bounded-regex.d.ts",
-      "development": "./src/bounded-regex.ts",
-      "default": "./dist/bounded-regex.js"
-    },
-    "./banned-ips": {
-      "types": "./dist/banned-ips.d.ts",
-      "development": "./src/banned-ips.ts",
-      "default": "./dist/banned-ips.js"
-    },
-    "./message-tokens": {
-      "types": "./dist/message-tokens.d.ts",
-      "development": "./src/message-tokens.ts",
-      "default": "./dist/message-tokens.js"
-    },
-    "./metrics-pack": {
-      "types": "./dist/metrics-pack.d.ts",
-      "development": "./src/metrics-pack.ts",
-      "default": "./dist/metrics-pack.js"
-    },
-    "./role-colors": {
-      "types": "./dist/role-colors.d.ts",
-      "development": "./src/role-colors.ts",
-      "default": "./dist/role-colors.js"
+    "./config-files": {
+      "types": "./dist/config-files.d.ts",
+      "development": "./src/config-files.ts",
+      "default": "./dist/config-files.js"
     },
     "./permissions": {
       "types": "./dist/permissions.d.ts",
       "development": "./src/permissions.ts",
       "default": "./dist/permissions.js"
     },
-    "./squad-permissions": {
-      "types": "./dist/squad-permissions.d.ts",
-      "development": "./src/squad-permissions.ts",
-      "default": "./dist/squad-permissions.js"
-    },
-    "./log-stream": {
-      "types": "./dist/log-stream.d.ts",
-      "development": "./src/log-stream.ts",
-      "default": "./dist/log-stream.js"
+    "./role-colors": {
+      "types": "./dist/role-colors.d.ts",
+      "development": "./src/role-colors.ts",
+      "default": "./dist/role-colors.js"
     },
     "./soldier-kit": {
       "types": "./dist/soldier-kit.d.ts",
       "development": "./src/soldier-kit.ts",
       "default": "./dist/soldier-kit.js"
     },
+    "./soldier-roles": {
+      "types": "./dist/soldier-roles.d.ts",
+      "development": "./src/soldier-roles.ts",
+      "default": "./dist/soldier-roles.js"
+    },
+    "./vehicle-blueprints": {
+      "types": "./dist/vehicle-blueprints.d.ts",
+      "development": "./src/vehicle-blueprints.ts",
+      "default": "./dist/vehicle-blueprints.js"
+    },
     "./vehicle-catalog": {
       "types": "./dist/vehicle-catalog.d.ts",
       "development": "./src/vehicle-catalog.ts",
       "default": "./dist/vehicle-catalog.js"
-    },
-    "./heartbeat": {
-      "types": "./dist/heartbeat.d.ts",
-      "development": "./src/heartbeat.ts",
-      "default": "./dist/heartbeat.js"
     }
   },
   "scripts": {

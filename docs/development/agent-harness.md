@@ -81,7 +81,7 @@ The estimate stays under 16,000 tokens, but the tool definitions and snapshot co
    - "Writing issues": the length limits, required sections and skill loading are enforced by `scripts/issue-skill-hook.sh`, and the full text is loaded by the `github-issues` skill.
    - "Never merge red": the pre-push checklist blocks a red `dev` push.
    - Node 26 in "Commands": `.npmrc` `engine-strict` and the pre-push checklist.
-   - Architecture rules backed by tests: `audit-coverage.test.ts` in `apps/api` (audit on mutating routes), `apps/workers/test/worker-boundaries.test.ts` (no cross-worker imports), `apps/web/src/raw-fetch-ratchet.test.ts` (no raw `fetch`).
+   - Architecture rules backed by tests: `apps/web/src/raw-fetch-ratchet.test.ts` (no raw `fetch`), `scripts/infra.test.ts` and `scripts/toolchain.test.ts` (the stack is web + Caddy, the workspace has no backend).
 3. **Rules in `~/.claude/CLAUDE.md` (user file, outside the repository) already enforced:** production safety (`guard-production.sh`), the no-offer final reply (`no-offer-stop.sh`), and the Git branching section (the git guard above). The file is the owner's; this is a note, not a change request for the repository.
 
 ## Diagnosing a clone

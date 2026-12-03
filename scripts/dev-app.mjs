@@ -1,16 +1,13 @@
 #!/usr/bin/env node
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: dotenv-style references, expanded by expandReferences
 /**
- * `pnpm dev:app` — the API and the web dev server, configured from the repository
- * `.env`, running against the compose Postgres and Redis through their published
- * host ports.
+ * `pnpm dev:app` — the web dev server, configured from the repository `.env` and
+ * pointed at garnison-backend through `API_URL` (the panel has no backend of its own).
  *
  * Environment resolution, lowest to highest precedence:
  *
- *   1. `.env`
- *   2. the host-reachable defaults below (`.env` carries the compose-internal
- *      hosts `postgres`/`redis` and the production `PANEL_PUBLIC_URL`, none of
- *      which work from a process on the host)
+ *   1. `.env` (optional)
+ *   2. the defaults below (`PANEL_PUBLIC_URL` follows the dev server's port)
  *   3. `.env.local` (optional, gitignored)
  *   4. variables already set in the shell
  *
@@ -32,18 +29,13 @@ import { parseEnv } from 'node:util';
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * Settings the host-side processes need. Raw strings, so they are expanded
- * together with the files' values and a `.env.local` that overrides `WEB_PORT`
- * moves `PANEL_PUBLIC_URL` with it.
+ * Settings the dev server needs. Raw strings, so they are expanded together with the files'
+ * values and a `.env.local` that overrides `WEB_PORT` moves `APP_ORIGIN` with it. `API_URL`
+ * has no default: it names the garnison-backend the developer works against.
  */
 const HOST_DEFAULTS = {
-  API_HOST: '127.0.0.1',
-  API_PORT: '3001',
   WEB_PORT: '3000',
-  API_URL: 'http://localhost:${API_PORT}',
-  PANEL_PUBLIC_URL: 'http://localhost:${WEB_PORT}',
-  DATABASE_URL: 'postgres://admin:${POSTGRES_PASSWORD}@127.0.0.1:${POSTGRES_HOST_PORT:-5432}/admin',
-  REDIS_URL: 'redis://:${REDIS_PASSWORD}@127.0.0.1:${REDIS_HOST_PORT:-6379}',
+  APP_ORIGIN: 'http://localhost:${WEB_PORT}',
 };
 
 const REFERENCE = /\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g;
@@ -95,7 +87,7 @@ export function expandReferences(raw, shell = {}) {
  * @param options.rootDir - Repository root holding `.env` and `.env.local`.
  * @param options.shell - The calling shell's environment; its non-empty values win over both files.
  * @returns `files` (the dotenv files that were read), `overrides` (the variables
- *   to add on top of `shell`), `apiPort` and `webPort`.
+ *   to add on top of `shell`) and `webPort`.
  */
 export function resolveDevEnvironment({ rootDir = ROOT_DIR, shell = process.env } = {}) {
   const dotenv = readEnvFile(path.join(rootDir, '.env'));
@@ -104,74 +96,55 @@ export function resolveDevEnvironment({ rootDir = ROOT_DIR, shell = process.env 
   return {
     files: [dotenv && '.env', local && '.env.local'].filter(Boolean),
     overrides,
-    apiPort: overrides.API_PORT,
     webPort: overrides.WEB_PORT,
   };
 }
 
 /**
- * Names the settings the API cannot start without that are still blank.
+ * Names the settings the dev server cannot work without that are still blank.
  *
  * @param overrides - The resolved variables.
- * @returns The names to fill in `.env`; empty when nothing is missing.
+ * @returns The names to fill in `.env` or `.env.local`; empty when nothing is missing.
  */
-export function missingSecrets(overrides) {
-  const missing = ['APP_ENCRYPTION_KEY', 'SESSION_SECRET'].filter((name) => !overrides[name]);
-  if (/\/\/[^:@/]*:@/.test(overrides.DATABASE_URL ?? '')) missing.push('POSTGRES_PASSWORD');
-  if (/\/\/[^:@/]*:@/.test(overrides.REDIS_URL ?? '') && !overrides.REDIS_PASSWORD) {
-    missing.push('REDIS_PASSWORD');
-  }
-  return missing;
+export function missingSettings(overrides) {
+  return ['API_URL'].filter((name) => !overrides[name]);
 }
 
-const maskPassword = (url) => url.replace(/(\/\/[^:@/]*:)[^@]*@/, '$1***@');
-
 /**
- * Summarises what the processes will use, without secrets.
+ * Summarises what the process will use.
  *
  * @param resolved - The result of {@link resolveDevEnvironment}.
  * @returns A JSON-serialisable object.
  */
-export function describeResolved({ files, overrides, apiPort, webPort }) {
+export function describeResolved({ files, overrides, webPort }) {
   return {
     files,
-    api: `http://${overrides.API_HOST}:${apiPort}`,
     web: `http://localhost:${webPort}`,
     API_URL: overrides.API_URL,
-    PANEL_PUBLIC_URL: overrides.PANEL_PUBLIC_URL,
-    DATABASE_URL: maskPassword(overrides.DATABASE_URL),
-    REDIS_URL: maskPassword(overrides.REDIS_URL),
+    APP_ORIGIN: overrides.APP_ORIGIN,
   };
 }
 
 function main(argv) {
   const resolved = resolveDevEnvironment();
-  const missing = missingSecrets(resolved.overrides);
-  if (!resolved.files.includes('.env')) {
-    console.error('dev:app: .env not found — run `cp .env.example .env` and fill in the secrets.');
-    return 1;
-  }
+  const missing = missingSettings(resolved.overrides);
   if (missing.length > 0) {
-    console.error(`dev:app: fill in ${missing.join(', ')} in .env (see .env.example).`);
+    console.error(
+      `dev:app: set ${missing.join(', ')} in .env or .env.local (see .env.example): the URL of garnison-backend.`,
+    );
     return 1;
   }
   console.log(JSON.stringify(describeResolved(resolved), null, 2));
   if (argv.includes('--print')) return 0;
 
-  // --parallel: the two dev scripts are independent watchers, and pnpm prefixes
-  // each line with the package that printed it.
   const pnpmBin = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
-  const child = spawn(
-    pnpmBin,
-    ['--parallel', '--filter', '@squad/api', '--filter', '@squad/web', 'dev'],
-    {
-      cwd: ROOT_DIR,
-      env: { ...process.env, ...resolved.overrides, PORT: resolved.webPort },
-      stdio: 'inherit',
-      // Windows needs a shell to spawn .cmd batch files (otherwise spawn EINVAL).
-      shell: process.platform === 'win32',
-    },
-  );
+  const child = spawn(pnpmBin, ['--filter', '@squad/web', 'dev'], {
+    cwd: ROOT_DIR,
+    env: { ...process.env, ...resolved.overrides, PORT: resolved.webPort },
+    stdio: 'inherit',
+    // Windows needs a shell to spawn .cmd batch files (otherwise spawn EINVAL).
+    shell: process.platform === 'win32',
+  });
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
   child.on('exit', (code) => process.exit(code ?? 1));
   return null;

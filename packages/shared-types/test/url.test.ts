@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { mediaLinkInput } from '../src/media.js';
 import { httpUrlSchema, isSafeHttpUrl } from '../src/url.js';
 
 describe('httpUrlSchema', () => {
@@ -27,18 +26,6 @@ describe('httpUrlSchema', () => {
     const withSteam = httpUrlSchema(512, ['http:', 'https:', 'steam:']);
     expect(withSteam.safeParse('steam://connect/10.0.0.1:27015').success).toBe(true);
     expect(withSteam.safeParse('javascript:alert(1)').success).toBe(false);
-  });
-});
-
-describe('mediaLinkInput', () => {
-  it('rejects a javascript: external_url instead of accepting any WHATWG URL', () => {
-    const result = mediaLinkInput.safeParse({ external_url: 'javascript:alert(document.cookie)' });
-    expect(result.success).toBe(false);
-  });
-
-  it('still accepts a legitimate https external_url', () => {
-    const result = mediaLinkInput.safeParse({ external_url: 'https://clips.example.com/1' });
-    expect(result.success).toBe(true);
   });
 });
 

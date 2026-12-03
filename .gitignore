@@ -21,12 +21,6 @@ coverage/
 *.swp
 *.swo
 
-apps/bridge/bin/
-apps/bridge/panel-host-bridge
-apps/bridge/dist/
-
-infrastructure/docker/squad-mock-depot/content/
-
 # Experiment artifacts outside repo path should never appear here, but guard.
 /squad-experiment/
 *.tsbuildinfo

@@ -1,4 +1,4 @@
-import { GAME_WRITTEN_FILES } from '@squad/shared-config/bridge-methods';
+import { GAME_WRITTEN_FILES } from '@squad/shared-config/config-files';
 import type { AlertDialogTone } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 

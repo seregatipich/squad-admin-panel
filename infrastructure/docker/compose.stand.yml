@@ -1,67 +1,21 @@
-# The dev stand: the services of infrastructure/docker/compose.base.yml, plus what only the
-# stand has. Nothing is built here: the panel services run the release images
-# the deploy workflow built on this host (API_IMAGE, WEB_IMAGE, WORKERS_IMAGE,
-# CADDY_IMAGE). infrastructure/operations/deploy-stand.sh records the running release in
-# .release.env, so every compose command on the host reads both env files
+# The dev stand: the services of infrastructure/docker/compose.base.yml running the release images the
+# deploy workflow built on this host (WEB_IMAGE, CADDY_IMAGE). infrastructure/operations/deploy-stand.sh records
+# the running release in .release.env, so every compose command on the host reads both env files
 # (Compose 2.17+ merges them; .release.env wins):
 #
 #   docker compose --env-file .env.stand --env-file .release.env -f infrastructure/docker/compose.stand.yml ps
 #
-# The host-built images at the bottom are different: their short names would
-# resolve to somebody else's Docker Hub image, so they are never pulled — the
-# bridge starts them with `--pull never`, and compose has `pull_policy: never`.
-# Paths below resolve from this directory, so the project name is pinned to
-# the one the stand has always run under (its volumes and containers). The
-# stand does not read the checkout-isolation *_PORT variables of an install.
+# The project name is pinned to the one the stand has always run under (its volumes and containers).
 name: squad-admin-panel
 
-# Docker secrets: the services of infrastructure/docker/compose.base.yml read them from
-# files under /run/secrets, bind mounts of ${PANEL_SECRETS_DIR}/<name>, which
-# infrastructure/operations/deploy-stand.sh writes from .env.stand through
-# infrastructure/operations/write-secrets.sh (the same mechanism an install uses).
-# The files are declared at the bottom.
-
 services:
-  # Not part of `up`: deploy-stand.sh runs it explicitly (`run --rm migrator`)
-  # after a database backup, and only when packages/db/drizzle changed, so a
-  # failed migration stops the deploy before any app container is replaced.
-  # No other service waits for it.
-  migrator:
-    extends: { file: compose.base.yml, service: migrator }
-    image: ${API_IMAGE:?API_IMAGE_is_required}
-    profiles: ['migrate']
-
-  # The stand must name its public host: an install's admin.localhost and
-  # squad-panel.lan defaults would silently publish wrong links.
-  api:
-    extends: { file: compose.base.yml, service: api }
-    image: ${API_IMAGE:?API_IMAGE_is_required}
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN_is_required}
-      PANEL_PUBLIC_URL: ${PANEL_PUBLIC_URL:?PANEL_PUBLIC_URL_is_required}
-    # While the container starts, `start_interval` probes every second, so the
-    # deploy sees a recreated api healthy as soon as it listens; after
-    # `start_period` (or the first success) the probe drops to the steady-state
-    # `interval`. start_interval needs Docker Engine 25+, which
-    # infrastructure/operations/deploy-stand.sh checks before it touches anything.
-    healthcheck:
-      start_interval: 1s
-
   web:
     extends: { file: compose.base.yml, service: web }
     image: ${WEB_IMAGE:?WEB_IMAGE_is_required}
-    # Every probe starts a Node VM, so the steady state is slow; `start_interval`
-    # keeps the wait after a deploy short (see the api).
+    # Every probe starts a Node VM, so the steady state is slow; `start_interval` keeps the wait
+    # after a deploy short (Docker Engine 25+, which deploy-stand.sh checks).
     healthcheck:
       start_interval: 1s
-
-  media-permissions:
-    extends: { file: compose.base.yml, service: media-permissions }
-    image: ${API_IMAGE:?API_IMAGE_is_required}
-
-  rnsquadjs-permissions:
-    extends: { file: compose.base.yml, service: rnsquadjs-permissions }
-    image: ${API_IMAGE:?API_IMAGE_is_required}
 
   caddy:
     extends: { file: compose.base.yml, service: caddy }
@@ -69,195 +23,28 @@ services:
     ports:
       - '443:443'
     environment:
-      # infrastructure/caddy/Caddyfile serves its `stand` sites: DNS-01 certificates through
-      # DuckDNS, which only the stand's Caddy image can answer.
+      # infrastructure/caddy/Caddyfile serves its `stand` sites: DNS-01 certificates through DuckDNS,
+      # which only the stand's Caddy image can answer.
       CADDY_PROFILE: stand
-      # Let's Encrypt rejects contact addresses on the reserved example.com
-      # domain, so a missing value must fail fast rather than silently break
-      # certificate issuance/renewal.
       ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL_is_required}
-      # The site the stand serves; it lives in the host's .env.stand.
       APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN_is_required}
       DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:?DUCKDNS_TOKEN_is_required}
-      # Hash of infrastructure/caddy/Caddyfile, from .release.env. Compose cannot see a
-      # bind-mounted file change, and a single-file mount keeps showing the
-      # replaced inode after rsync, so a Caddyfile edit must recreate caddy.
+      # Hash of infrastructure/caddy/Caddyfile, from .release.env. Compose cannot see a bind-mounted
+      # file change, so a Caddyfile edit must recreate caddy.
       CADDYFILE_SHA: ${CADDYFILE_SHA:-}
-      # Where `calc.${APP_DOMAIN}` is proxied to: the SquadCalc service on the host.
       SQUADCALC_UPSTREAM: ${SQUADCALC_UPSTREAM:-host.docker.internal:9910}
-      # Where `purepath.${APP_DOMAIN}` is proxied to: the Purepath staging stack on the host.
       PUREPATH_UPSTREAM: ${PUREPATH_UPSTREAM:-host.docker.internal:3010}
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - 'host.docker.internal:host-gateway'
     healthcheck:
       start_interval: 1s
-    depends_on:
-      web:
-        condition: service_healthy
 
-  # The shared workers image starts the worker named by WORKER (compose.base.yml).
-  worker-log-ingest:
-    extends: { file: compose.base.yml, service: worker-log-ingest }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-config-sync:
-    extends: { file: compose.base.yml, service: worker-config-sync }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-rcon:
-    extends: { file: compose.base.yml, service: worker-rcon }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-audit-archiver:
-    extends: { file: compose.base.yml, service: worker-audit-archiver }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-event-partition:
-    extends: { file: compose.base.yml, service: worker-event-partition }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-presence-daily:
-    extends: { file: compose.base.yml, service: worker-presence-daily }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-role-expirer:
-    extends: { file: compose.base.yml, service: worker-role-expirer }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-steam-refresh:
-    extends: { file: compose.base.yml, service: worker-steam-refresh }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-leaderboard-aggregator:
-    extends: { file: compose.base.yml, service: worker-leaderboard-aggregator }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-diag-flush:
-    extends: { file: compose.base.yml, service: worker-diag-flush }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-metrics-sampler:
-    extends: { file: compose.base.yml, service: worker-metrics-sampler }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-automation:
-    extends: { file: compose.base.yml, service: worker-automation }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-scheduler:
-    extends: { file: compose.base.yml, service: worker-scheduler }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-ban-sync:
-    extends: { file: compose.base.yml, service: worker-ban-sync }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-clan-priority-expirer:
-    extends: { file: compose.base.yml, service: worker-clan-priority-expirer }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  worker-discord:
-    extends: { file: compose.base.yml, service: worker-discord }
-    image: ${WORKERS_IMAGE:?WORKERS_IMAGE_is_required}
-
-  # worker-rcon runs with network_mode: host and reaches Postgres and Redis on
-  # the host loopback, so both are published there.
-  postgres:
-    extends: { file: compose.base.yml, service: postgres }
-    ports:
-      - '127.0.0.1:5432:5432'
-    volumes:
-      - pgdata18:/var/lib/postgresql
-
-  # Redis starts as an install's does (compose.base.yml): AOF, no eviction, the sidecar ACL.
-  redis:
-    extends: { file: compose.base.yml, service: redis }
-    ports:
-      - '127.0.0.1:6379:6379'
-    volumes:
-      - redisdata:/data
-    healthcheck:
-      retries: 5
-
-  squad-server-image:
-    extends: { file: compose.base.yml, service: squad-server-image }
-    pull_policy: never
-
-  depot-init-image:
-    extends: { file: compose.base.yml, service: depot-init-image }
-    pull_policy: never
-
-  rnsquadjs-image:
-    extends: { file: compose.base.yml, service: rnsquadjs-image }
-    pull_policy: never
-
-  # The host bridge's backup RPCs run it through this file
-  # (PANEL_COMPOSE_FILE=infrastructure/docker/compose.stand.yml, see
-  # infrastructure/operations/install-host-bridge.sh). The image is host-built like the ones
-  # above, so it is never pulled.
-  backup:
-    extends: { file: compose.base.yml, service: backup }
-    pull_policy: never
-    environment:
-      # No well-known default. Unlike infrastructure/docker/compose.yml this is not `:?`:
-      # every stand deploy interpolates this file, and a stand without backups
-      # configured must still deploy. restic itself refuses an empty password,
-      # so an unset one fails the backup, never encrypts with a public secret.
-      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
-
-# Written by infrastructure/operations/deploy-stand.sh from .env.stand into PANEL_SECRETS_DIR (a
-# directory outside the synced tree, mode 0700); the path comes from
-# .release.env. A missing file fails `up` before any container is created.
-secrets:
-  database_url:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_url
-  database_url_host:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_url_host
-  database_owner_url:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/database_owner_url
-  redis_url:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_url
-  redis_url_host:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_url_host
-  sidecar_redis_url:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/sidecar_redis_url
-  app_encryption_key:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/app_encryption_key
-  session_secret:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/session_secret
-  panel_db_password:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/panel_db_password
-  postgres_password:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/postgres_password
-  redis_password:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_password
-  redis_sidecar_password:
-    file: ${PANEL_SECRETS_DIR:?PANEL_SECRETS_DIR_is_required}/redis_sidecar_password
-
-# The five networks of infrastructure/docker/compose.base.yml: only the services listed there
-# are attached to each. `app` and `data` are internal (no route out).
 networks:
-  edge: {}
+  edge:
+    driver: bridge
   app:
     internal: true
-  data:
-    internal: true
-  egress: {}
-  loopback: {}
 
 volumes:
-  geoip_data:
-  media_data:
-  pgdata18:
-  redisdata:
   caddy_data:
   caddy_config:
-  # Bound under DATA_DIR like an install: the host bridge archives expiring
-  # server logs into ${DATA_DIR}/backup-dump (PANEL_BACKUP_DUMP_ROOT) and
-  # infrastructure/operations/restore.sh reads the restored dump.rdb from there.
-  backup_repo:
-    driver: local
-    driver_opts: { type: none, o: bind, device: '${DATA_DIR}/backup-repo' }
-  backup_dump:
-    driver: local
-    driver_opts: { type: none, o: bind, device: '${DATA_DIR}/backup-dump' }

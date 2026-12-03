@@ -4,9 +4,9 @@ Structure, language choices, commit style and invariants every contributor follo
 
 ## Monorepo
 
-`apps/` holds runnable services (`api`, `web`, `bridge`, `workers/*`), `packages/` shared libraries with no process of their own, `infrastructure/` everything that runs or installs the stack on a host (`docker/` Dockerfiles and compose files, `caddy/` the Caddyfile, `operations/` install, deploy, restore and host scripts), `scripts/` development, CI and repository tooling, `docs/` the documentation. Never import one `apps/` package from another: cross-service communication goes through Redis Streams, the REST API or the bridge socket.
+`apps/` holds the one runnable application (`web`), `packages/` shared libraries with no process of their own, `infrastructure/` everything that runs or installs the stack on a host (`docker/` Dockerfiles and compose files, `caddy/` the Caddyfile, `operations/` install, deploy and runner scripts), `scripts/` development, CI and repository tooling, `docs/` the documentation. There is no backend in this repository: the web app talks to [garnison-backend](https://github.com/deadline-squad/garnison-backend) over its REST API and live-bus WebSocket.
 
-API, workers, packages and web are TypeScript (Node 26, strict) with React/Next.js 16 for the web; the Go bridge (version in `go.mod`, `CGO_ENABLED=0`) is the only non-TS code. Flags and `exactOptionalPropertyTypes` status: [code-style.md](code-style.md#typescript). Do not use `// @ts-ignore` or `as unknown as T` outside generated code and test scaffolding. JSON crossing a process boundary (external API response, Redis value, queue field) is validated with a zod schema through `parseJson` / `parseResponseJson` from `@squad/shared-types`, not cast with `as T` ([API reference](../components/shared-types/README.md)).
+The web app and the packages are TypeScript (Node 26, strict) with React/Next.js 16 for the web. Flags and `exactOptionalPropertyTypes` status: [code-style.md](code-style.md#typescript). Do not use `// @ts-ignore` or `as unknown as T` outside generated code and test scaffolding. JSON crossing a process boundary (a backend response, a live-bus frame) is validated with a zod schema through `parseJson` / `parseResponseJson` from `@squad/shared-types`, not cast with `as T` ([API reference](../components/shared-types/README.md)).
 
 ### Config files
 
@@ -52,20 +52,9 @@ Defaults: `credentials: 'include'`, `cache: 'no-store'`, 10 s timeout for reads 
 
 **Raw-fetch ratchet.** `apps/web/src/raw-fetch-ratchet.test.ts` counts `fetch(` in non-test source outside `src/lib/api.ts` per file against `apps/web/raw-fetch-baseline.tsv` and fails when a count rises or the baseline is higher than reality. After migrating calls, run `pnpm --filter @squad/web fetch-baseline:update` and commit; the script refuses to raise a count. Binary downloads (`blob()`) and `FormData` uploads are the legitimate leftovers.
 
-## API conventions
-
-- Fastify 5 with `fastify-type-provider-zod` 7 and Zod 4; every route schema is a Zod object. Routes live in `apps/api/src/routes/` (one file per resource group), plugin decorators in `apps/api/src/plugins/`. Permission checks use `config.permissions` or `app.requirePermission(req, 'permission:key')`, never inline RBAC logic ([rbac.md](../architecture/rbac.md)).
-- Every mutating route needs `config: { audit: { action, resource } }` (`audit-coverage.test.ts` fails otherwise).
-- An audit row written inside a transaction (`auditRequestInTransaction`, `writeAuditEntry(tx, ...)`, a worker's `tx.insert(auditLog)`) is that transaction's last statement, because the `audit_log` trigger holds a global advisory lock until commit (`audit-insert-last.regression.test.ts`).
-- Zod 4 forms in use: `z.guid()` for ids (`z.uuid()` also enforces version bits), `z.url()`, `z.iso.datetime()`, `z.union([z.ipv4(), z.ipv6()])`, `z.strictObject`/`z.looseObject`, `z.record(z.string(), ...)`, the issue code `'custom'`. A default for an object schema whose fields have defaults or transforms is `.prefault({})` (`.default(x)` returns `x` unparsed). A required `z.unknown()` key must be present; use `z.unknown().optional()` where absence was legal.
-
-## Bridge-method allowlist invariant
-
-Adding, renaming or removing a bridge RPC method touches five places: `packages/shared-config/src/bridge-methods.ts` (including the `roles` allowed to call it), `packages/bridge-client/src/client.ts`, `apps/bridge/internal/handlers/handlers.go`, the `methodClasses` table in `apps/bridge/internal/handlers/audit.go` (a state-changing method is classified `mutating` or `destructive` so the bridge [audit log](../components/bridge/README.md#request-audit-log) records it; `audit_test.go` fails when a method is unclassified) and the role table in `apps/bridge/internal/handlers/roles.go` (`bridge-roles-parity.test.ts` fails when it differs from `roles`; grant only the roles whose code calls the method, see [Sockets and roles](../components/bridge/README.md#sockets-and-roles)). `packages/shared-config/test/bridge-go-parity.test.ts` reads the Go source and fails when the method list, config-file allowlist, data roots, image names, container-name pattern or frame limit differ. Keep the Go `validate.*` allowlist tight, and add a success and a forbidden case to `apps/api/test/e2e/bridge-rpc.e2e.test.ts` ([testing.md](testing.md#adding-tests)).
-
 ## Commit style
 
-`<type>(<scope>): <subject>`: lowercase, imperative, no trailing period. Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`. Scope is the package or area (`api`, `web`, `bridge`, `workers`, `db`, `rbac`, `api/auth`). Example: `fix(web/servers/new): cyrillic to latin slug auto-gen and readable validation errors`. Commit after every logical chunk. Hooks and checks: [local-development.md](local-development.md#git-hooks); never bypass with `--no-verify` unless told to.
+`<type>(<scope>): <subject>`: lowercase, imperative, no trailing period. Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`. Scope is the package or area (`web`, `shared-config`, `shared-types`, `api-client`, `infra`, `ci`, `web/players`). Example: `fix(web/servers/new): cyrillic to latin slug auto-gen and readable validation errors`. Commit after every logical chunk. Hooks and checks: [local-development.md](local-development.md#git-hooks); never bypass with `--no-verify` unless told to.
 
 ## Documentation
 

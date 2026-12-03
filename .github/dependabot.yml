@@ -29,23 +29,7 @@ updates:
       npm-minor-patch:
         update-types: ["minor", "patch"]
 
-  # apps/bridge is the sole privileged, root-run component (see CLAUDE.md
-  # "Architecture"), so its Go module dependencies get the same coverage.
-  - package-ecosystem: "gomod"
-    directory: "/apps/bridge"
-    target-branch: "dev"
-    schedule:
-      interval: "weekly"
-    # Let a release age before it is proposed: most malicious or broken publishes are yanked within days.
-    cooldown:
-      default-days: 7
-      semver-major-days: 7
-    groups:
-      gomod-minor-patch:
-        update-types: ["minor", "patch"]
-
-  # Base images referenced by infrastructure/docker/*.Dockerfile (node, caddy, postgres,
-  # redis, restic, debian).
+  # Base images referenced by infrastructure/docker/*.Dockerfile (node, caddy).
   - package-ecosystem: "docker"
     directory: "/docker"
     target-branch: "dev"

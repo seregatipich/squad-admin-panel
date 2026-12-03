@@ -13,7 +13,7 @@ data
 **/playwright-report
 **/*.tsbuildinfo
 *.log
-# Dockerfiles COPY whole directories (packages, apps/web, apps/workers) into
+# Dockerfiles COPY whole directories (packages, apps/web) into
 # the build context; a local .env would otherwise land in an image layer and
 # in the release artifact.
 **/.env

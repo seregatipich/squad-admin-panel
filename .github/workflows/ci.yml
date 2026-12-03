@@ -2,8 +2,8 @@ name: ci
 
 # The authoritative gate: runs on every push to master (a fast-forward from dev,
 # CLAUDE.md) and by hand. Every job runs on the self-hosted `squad-ci` runners on
-# the stand host (infrastructure/operations/install-ci-runner.sh): the pnpm store, the Turbo cache,
-# the Go caches and Docker's layer cache stay on the machine between runs, so a
+# the stand host (infrastructure/operations/install-ci-runner.sh): the pnpm store, the Turbo cache
+# and Docker's layer cache stay on the machine between runs, so a
 # run only pays for what changed. Containers a job starts get explicit CPU and
 # memory limits so CI cannot starve the stand. docs/development/ci.md.
 on:
@@ -23,10 +23,9 @@ env:
   # checkout, so it survives between runs.
   TURBO_CACHE_DIR: /var/lib/gha-ci/.cache/turbo
   TURBO_TELEMETRY_DISABLED: '1'
-  GOFLAGS: -buildvcs=false
 
 jobs:
-  # Repository policy, static analysis, the Go bridge and the release images.
+  # Repository policy, static analysis and the release images.
   checks:
     runs-on: [self-hosted, squad-ci]
     timeout-minutes: 30
@@ -86,22 +85,6 @@ jobs:
             exit 1
           }
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: apps/bridge/go.mod
-          cache: false
-      - name: Go bridge (vet, race tests, govulncheck, static build)
-        working-directory: apps/bridge
-        run: |
-          go vet ./...
-          go test -race -count=1 ./...
-          go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
-          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o bin/panel-host-bridge ./cmd/panel-host-bridge
-          if ldd bin/panel-host-bridge >/dev/null 2>&1; then
-            echo "::error::panel-host-bridge is dynamically linked"
-            exit 1
-          fi
-
       # Shares the stand-build builder (and its layer cache) with the stand deploy, which
       # already built this commit on dev: the release images are normally a cache hit. They
       # are tagged under squad-ci/ so the deploy's image pruning never sees them.
@@ -113,18 +96,12 @@ jobs:
           REPO: squad-ci
           TAG: ${{ github.sha }}
         run: docker buildx bake --file infrastructure/docker/docker-bake.hcl --load default
-      - name: Smoke-test the images
-        env:
-          TAG: ${{ github.sha }}
-        run: bash scripts/smoke-test-images.sh "squad-ci" "${TAG}"
-      - name: Backup/restore round trip
-        run: bash scripts/test-backup-restore.sh
       - name: Remove the CI images
         if: always()
         env:
           TAG: ${{ github.sha }}
         run: |
-          for image in api web workers caddy rnsquadjs; do
+          for image in web caddy; do
             docker image rm "squad-ci/${image}:${TAG}" >/dev/null 2>&1 || true
           done
 
@@ -188,8 +165,8 @@ jobs:
       - name: Run the mocked browser specs
         run: pnpm --filter @squad/web test:e2e:mocked
 
-  # Every JS test suite with its coverage thresholds against one throwaway Postgres
-  # and Redis. The longest job, so it starts at once and carries nothing that can run
+  # Every JS test suite with its coverage thresholds (the web app and the shared packages
+  # need no database). The longest job, so it starts at once and carries nothing that can run
   # beside it: the operations-script contracts are the `test-scripts` job. On the
   # loaded stand host `pnpm test:cov` alone took 1300 to 2330+ s after a code change
   # (the 40-minute budget cancelled it in 4 of 8 master runs on 2026-11-08/09), so the
@@ -197,32 +174,7 @@ jobs:
   test:
     runs-on: [self-hosted, squad-ci]
     timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: admin
-          POSTGRES_PASSWORD: test_password
-          POSTGRES_DB: admin
-        ports:
-          - 127.0.0.1::5432
-        # Throwaway data: no fsync, on tmpfs.
-        options: >-
-          --cpus 2 --memory 3g
-          --tmpfs /var/lib/postgresql:rw,size=2g
-          --health-cmd "pg_isready -U admin -d admin"
-          --health-interval 2s --health-timeout 5s --health-retries 30
-      redis:
-        image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
-        ports:
-          - 127.0.0.1::6379
-        options: >-
-          --cpus 1 --memory 512m
-          --tmpfs /data:rw,size=256m
-          --health-cmd "redis-cli ping"
-          --health-interval 2s --health-timeout 5s --health-retries 30
     env:
-      POSTGRES_PASSWORD: test_password
       # Both CI runners share the slice's CPU quota and memory
       # (infrastructure/operations/install-ci-runner.sh), and `checks` usually runs next to this
       # job. One package suite at a time: two at once held the slice at its
@@ -232,33 +184,13 @@ jobs:
       VITEST_MAX_FORKS: '3'
       PNPM_WORKSPACE_CONCURRENCY: '1'
     steps:
-      - name: Point the suites at the job's Postgres and Redis
-        env:
-          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
-          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          {
-            echo "DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
-            echo "TEST_DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
-            echo "REDIS_URL=redis://127.0.0.1:${REDIS_PORT}"
-            echo "TEST_REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/15"
-          } >> "${GITHUB_ENV}"
-          docker exec "${PG_CONTAINER}" psql -U admin -d admin -v ON_ERROR_STOP=1 \
-            -c 'ALTER SYSTEM SET fsync = off' \
-            -c 'ALTER SYSTEM SET synchronous_commit = off' \
-            -c 'ALTER SYSTEM SET full_page_writes = off' \
-            -c 'SELECT pg_reload_conf()'
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
 
-      - name: Apply the migrations
-        run: pnpm --filter @squad/db migrate
       # Turbo runs each package's suite with coverage and caches the result by
-      # its inputs (sources, dependencies, migrations), so a package nothing
+      # its inputs (sources, dependencies), so a package nothing
       # touched since an earlier green run is replayed instead of re-run.
       # The pressure snapshots around it are diagnostics for test stalls
       # (#211): the runner slice's memory.high breaches, CPU throttling and
@@ -273,8 +205,8 @@ jobs:
           bash scripts/ci-pressure-snapshot.sh snapshot "${RUNNER_TEMP}/pressure-after" || true
           bash scripts/ci-pressure-snapshot.sh report "${RUNNER_TEMP}/pressure-before" "${RUNNER_TEMP}/pressure-after" || true
 
-  # The operations-script contracts (`pnpm test:scripts`: 280 to 330 s) against their own
-  # throwaway Postgres and Redis. Once part of `test`, where they added their time to the
+  # The operations-script contracts (`pnpm test:scripts`) on the runner
+  # `checks` freed. Once part of `test`, where they added their time to the
   # longest job; as a job of their own they run on the runner `checks` freed, beside `test`,
   # and `test` stays the pure suite run. They wait for `checks` for the same reason as
   # `mutation` and `web-e2e-mocked`: `test` must never queue behind a shorter job. They
@@ -283,70 +215,11 @@ jobs:
     needs: checks
     runs-on: [self-hosted, squad-ci]
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: admin
-          POSTGRES_PASSWORD: test_password
-          POSTGRES_DB: admin
-        ports:
-          - 127.0.0.1::5432
-        # Throwaway data: no fsync, on tmpfs.
-        options: >-
-          --cpus 2 --memory 3g
-          --tmpfs /var/lib/postgresql:rw,size=2g
-          --health-cmd "pg_isready -U admin -d admin"
-          --health-interval 2s --health-timeout 5s --health-retries 30
-      redis:
-        image: redis:8-alpine@sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0
-        ports:
-          - 127.0.0.1::6379
-        options: >-
-          --cpus 1 --memory 512m
-          --tmpfs /data:rw,size=256m
-          --health-cmd "redis-cli ping"
-          --health-interval 2s --health-timeout 5s --health-retries 30
-    env:
-      POSTGRES_PASSWORD: test_password
     steps:
-      - name: Point the suites at the job's Postgres and Redis
-        env:
-          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
-          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
-          PG_CONTAINER: ${{ job.services.postgres.id }}
-        run: |
-          {
-            echo "DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
-            echo "TEST_DATABASE_URL=postgres://admin:test_password@127.0.0.1:${PG_PORT}/admin"
-            echo "REDIS_URL=redis://127.0.0.1:${REDIS_PORT}"
-            echo "TEST_REDIS_URL=redis://127.0.0.1:${REDIS_PORT}/15"
-          } >> "${GITHUB_ENV}"
-          docker exec "${PG_CONTAINER}" psql -U admin -d admin -v ON_ERROR_STOP=1 \
-            -c 'ALTER SYSTEM SET fsync = off' \
-            -c 'ALTER SYSTEM SET synchronous_commit = off' \
-            -c 'ALTER SYSTEM SET full_page_writes = off' \
-            -c 'SELECT pg_reload_conf()'
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm
 
-      - name: Apply the migrations
-        run: pnpm --filter @squad/db migrate
-      # Several contracts import `@squad/*` through its built `dist` (the weapon icon
-      # report, the bans drift report), which `test` gets from the `^build` of its suites.
-      # The libraries are normally a Turbo cache hit: `checks` built them for `typecheck`.
-      - name: Build the workspace libraries
-        run: pnpm turbo run build --filter='./packages/*'
       - name: Run the operations-script tests
         run: pnpm test:scripts
-      - name: Report the weapon icon coverage
-        run: |
-          {
-            echo '### Weapon icon coverage (frozen snapshot)'
-            echo '```'
-            pnpm --silent weapon-icon-coverage --csv scripts/fixtures/weapon-icon-coverage.csv --top 20
-            echo '```'
-          } >> "${GITHUB_STEP_SUMMARY}"

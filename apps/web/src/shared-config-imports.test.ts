@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
  * `@squad/shared-config` re-exports Node-only modules (`node:crypto`, `node:stream`, `node:vm`)
  * from its root, so a browser bundle that imports the root fails the webpack build
  * (`UnhandledSchemeError: Reading from "node:crypto"`). Web code imports a subpath such as
- * `@squad/shared-config/bridge-methods` instead; the stand deploy builds the web image and is the
+ * `@squad/shared-config/config-files` instead; the stand deploy builds the web image and is the
  * only other place this shows up.
  */
 const SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)));

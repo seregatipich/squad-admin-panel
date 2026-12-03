@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 /**
  * Regression #1315: the web `LiveEvent` union declared `match.started` and `match.ended`, and two
  * widgets subscribed to them, but the API never published such frames — the subscriptions were
- * silently dead. The API and the web client now import one union
- * (`packages/shared-types/src/live-events.ts`), so a frame type known to only one side cannot
- * exist; these tests pin the content of that union.
+ * silently dead. The union now lives in one declaration
+ * (`packages/shared-types/src/live-events.ts`) that the web client imports instead of redeclaring,
+ * so these tests pin its content against the frames garnison-backend publishes.
  */
 const UNION_FILE = path.resolve(__dirname, '../../../packages/shared-types/src/live-events.ts');
 
@@ -20,23 +20,18 @@ function liveEventTypes(): Set<string> {
 }
 
 describe('live event union', () => {
-  it('is read from the one shared declaration the API and the web client import', () => {
+  it('is read from the one shared declaration the web client imports', () => {
     const web = readFileSync(path.resolve(__dirname, '../src/lib/live-bus.ts'), 'utf8');
-    const api = readFileSync(path.resolve(__dirname, '../../api/src/plugins/live-bus.ts'), 'utf8');
 
     expect(liveEventTypes().size).toBeGreaterThan(10);
-    for (const source of [web, api]) {
-      expect(source).not.toContain('export type LiveEvent =');
-      expect(source).toContain("'@squad/shared-types'");
-    }
+    expect(web).not.toContain('export type LiveEvent =');
+    expect(web).toContain("'@squad/shared-types'");
   });
 
   /**
-   * Worker-published frames the API deliberately does not model: `banname.matched` is sent to the
-   * live-bus channel by log-ingest but has no consumer, and the Redis bridge drops it
-   * (`apps/api/test/live-bus-redis-frames.test.ts`); `bansync.*` is kept off the channel
-   * (`apps/workers/src/ban-sync/events.ts`). Modelling one of them means choosing its audience,
-   * so it must be a deliberate change that edits this list.
+   * Backend-internal frames the live bus deliberately does not carry: `banname.matched` has no
+   * consumer and the backend's bridge drops it; `bansync.*` is kept off the channel. Modelling one
+   * of them means choosing its audience, so it must be a deliberate change that edits this list.
    */
   it('keeps worker-only frame types out of the union', () => {
     const workerOnly = ['banname.matched', 'bansync.completed', 'bansync.failed'];

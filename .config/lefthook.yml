@@ -9,9 +9,6 @@ pre-commit:
       # run: to sh -c as one argument, and a {staged_files} expansion can exceed
       # the command-line limit; both break on Windows (#151).
       run: bash scripts/hooks/biome-staged.sh
-    go-fmt:
-      glob: "apps/bridge/**/*.go"
-      run: bash scripts/hooks/go-fmt.sh
     gitleaks:
       run: bash scripts/hooks/gitleaks-staged.sh
 

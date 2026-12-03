@@ -11,7 +11,6 @@
     "lint:types": "eslint --max-warnings 0 src",
     "test": "vitest run --passWithNoTests",
     "fetch-baseline:update": "UPDATE_FETCH_BASELINE=1 vitest run src/raw-fetch-ratchet.test.ts",
-    "test:e2e": "playwright test",
     "test:e2e:mocked": "playwright test -c playwright.mocked.config.ts",
     "clean": "rm -rf .next .turbo public/monaco"
   },

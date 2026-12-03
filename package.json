@@ -15,29 +15,15 @@
     "lint": "biome check . --error-on-warnings",
     "lint:fix": "biome check --write .",
     "lint:types": "turbo run lint:types --concurrency=${PNPM_WORKSPACE_CONCURRENCY:-4}",
-    "mint:owner-session": "pnpm --filter @squad/api mint:owner-session",
     "format": "biome format --write .",
     "typecheck": "turbo run typecheck",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json",
     "test": "turbo run test",
-    "test:cov": "turbo run test --filter=!@squad/bridge --concurrency=${PNPM_WORKSPACE_CONCURRENCY:-4} -- --coverage",
+    "test:cov": "turbo run test --concurrency=${PNPM_WORKSPACE_CONCURRENCY:-4} -- --coverage",
     "test:unit": "turbo run test:unit",
     "test:integration": "turbo run test:integration",
     "test:e2e": "turbo run test:e2e",
-    "db:generate": "pnpm --filter @squad/db generate",
-    "db:migrate": "pnpm --filter @squad/db migrate",
-    "db:dossier-reconcile": "pnpm --filter @squad/db dossier:reconcile",
-    "db:combat-bleed-out-weapons": "pnpm --filter @squad/db combat:bleed-out-weapons",
-    "db:combat-non-vehicle-pawns": "pnpm --filter @squad/db combat:non-vehicle-pawns",
-    "db:server-daily-teamkills": "pnpm --filter @squad/db server-daily:teamkills",
-    "db:seed-demo": "pnpm --filter @squad/db seed:demo",
-    "db:studio": "pnpm --filter @squad/db studio",
-    "bridge:build": "pnpm --filter @squad/bridge build",
-    "bridge:test": "pnpm --filter @squad/bridge test",
     "clean": "turbo run clean && rm -rf node_modules .turbo",
-    "verify:audit-chain": "tsx scripts/verify-audit-chain.ts",
-    "bans:drift-report": "tsx scripts/bans-drift-report.ts",
-    "weapon-icon-coverage": "tsx scripts/weapon-icon-coverage.ts",
     "quality": "tsx scripts/quality/ratchet.ts",
     "solve:issues": "tsx scripts/solve-issues-parallel.ts",
     "solve:issues:test": "tsx --test scripts/solve-issues-parallel.test.ts",
@@ -54,7 +40,6 @@
     "jscpd": "5.4.2",
     "knip": "6.43.0",
     "lefthook": "^2.1.16",
-    "postgres": "^3.4.5",
     "tsx": "^4.23.15",
     "turbo": "2.11.7",
     "typescript": "^5.7.2",
@@ -75,9 +60,6 @@
     "onlyBuiltDependencies": [
       "@biomejs/biome",
       "esbuild"
-    ],
-    "patchedDependencies": {
-      "postgres@3.4.9": "patches/postgres@3.4.9.patch"
-    }
+    ]
   }
 }

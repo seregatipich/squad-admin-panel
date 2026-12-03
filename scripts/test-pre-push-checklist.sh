@@ -8,7 +8,7 @@
 #        branch pushes) but still catches a new one within the pushed range.
 #   C.   The real checklist measures changes from the merge base with
 #        origin/dev: work that landed on dev after the branch forked selects
-#        no tests, the branch's own api test file does.
+#        no tests, the branch's own package does.
 #   D.   lefthook's pre-commit gitleaks command blocks a staged secret and
 #        passes a clean change.
 #
@@ -126,11 +126,11 @@ else
 fi
 
 # --- Test C: changes are measured from the merge base with origin/dev -----
-# dev moves on after feature/branch-work forks: it edits a script and an api
+# dev moves on after feature/branch-work forks: it edits a script and a web
 # test file that both exist at the fork point. Measured from the origin/dev tip
 # those edits would count as the branch's changes; measured from the merge
-# base only the branch's own api test file is selected, and test:scripts does
-# not run. pnpm is a logging shim that lists @squad/api as the changed package;
+# base only the branch's own package is selected, and test:scripts does
+# not run. pnpm is a logging shim that lists @squad/web as the changed package;
 # git, node and gitleaks are real.
 MB_REPO="$TMP/merge-base"
 MB_ORIGIN="$TMP/merge-base-origin.git"
@@ -141,7 +141,7 @@ cat >"$SHIMS/pnpm" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$PNPM_LOG"
 case "$*" in
-  "-s turbo ls "*) printf '%s\n' '{"packages":{"count":1,"items":[{"name":"@squad/api","path":"apps/api"}]}}' ;;
+  "turbo ls "*) printf '%s\n' '{"packages":{"count":1,"items":[{"name":"@squad/web","path":"apps/web"}]}}' ;;
 esac
 exit 0
 SH
@@ -152,53 +152,38 @@ git init -q -b dev "$MB_REPO"
 cd "$MB_REPO" || exit 1
 git config user.email guard-test@example.com
 git config user.name "guard test"
-mkdir -p scripts apps/api/test
+mkdir -p scripts apps/web/test
 cp "$CHECKLIST" scripts/pre-push-checklist.sh
 mkdir -p .github && cp "$REPO_ROOT/.github/gitleaks.toml" .github/gitleaks.toml
 echo "echo shared" >scripts/shared.sh
-echo "it('is shared', () => {});" >apps/api/test/shared.test.ts
+echo "it('is shared', () => {});" >apps/web/test/shared.test.ts
 git add -A && git_q commit -m "base"
 git remote add origin "$MB_ORIGIN"
 git_q push origin dev
 merge_base=$(git rev-parse HEAD)
 
 git_q switch -c feature/branch-work
-echo "it('works', () => {});" >apps/api/test/branch.test.ts
+echo "it('works', () => {});" >apps/web/test/branch.test.ts
 git add -A && git_q commit -m "branch work"
 
 git_q switch dev
 echo "echo changed on dev" >scripts/shared.sh
-echo "it('changed on dev', () => {});" >apps/api/test/shared.test.ts
+echo "it('changed on dev', () => {});" >apps/web/test/shared.test.ts
 git add -A && git_q commit -m "dev moves on"
 git_q push origin dev
 git_q switch feature/branch-work
-
-# The checklist probes an exported DATABASE_URL before trusting it, so the URL
-# must name a port that accepts connections.
-PORT_FILE="$TMP/database-port"
-node -e '
-  const server = require("node:net").createServer((socket) => socket.destroy());
-  server.listen(0, "127.0.0.1", () => {
-    require("node:fs").writeFileSync(process.argv[1], String(server.address().port));
-  });
-' "$PORT_FILE" &
-DB_LISTENER=$!
-for _ in $(seq 1 50); do [ -s "$PORT_FILE" ] && break; sleep 0.1; done
-DB_URL="postgres://admin@127.0.0.1:$(cat "$PORT_FILE")/merge-base-test"
 
 # A lock of its own: the host-wide default is held by the checklist of the push
 # that runs this test (a deadlock until its 30-min wait gives up), and in CI it
 # can be a file another user created.
 out=$(PATH="$SHIMS:$PATH" PNPM_LOG="$PNPM_LOG" FULL='' \
   PREPUSH_LOCK="$TMP/prepush.lock" PREPUSH_LOCK_HELD='' \
-  DATABASE_URL="$DB_URL" TEST_DATABASE_URL="$DB_URL" \
   bash scripts/pre-push-checklist.sh 2>&1)
 rc=$?
-kill "$DB_LISTENER" 2>/dev/null
 if [ "$rc" -eq 0 ] &&
-  grep -qxF -- "-s turbo ls --filter=[$merge_base] --output=json" "$PNPM_LOG" &&
+  grep -qxF -- "turbo ls --filter=[$merge_base] --output=json" "$PNPM_LOG" &&
   grep -qxF -- "turbo run typecheck --filter=...[$merge_base]" "$PNPM_LOG" &&
-  grep -qxF -- "--filter @squad/api exec vitest run --passWithNoTests test/branch.test.ts" "$PNPM_LOG" &&
+  grep -qxF -- "turbo run test --concurrency=2 --filter=@squad/web" "$PNPM_LOG" &&
   ! grep -qx "test:scripts" "$PNPM_LOG"; then
   PASS=$((PASS + 1))
 else
