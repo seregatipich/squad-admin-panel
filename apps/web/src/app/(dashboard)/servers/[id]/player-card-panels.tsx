@@ -13,13 +13,13 @@ import { describeLoadError } from '@/lib/load-error';
 import {
   type ActionTone,
   actionAuthor,
-  actionAuthorText,
   actionResultNote,
   moderationActionLabel,
   moderationActionTone,
 } from '@/lib/moderation-actions';
 import { usePlayerNames } from '@/lib/use-player-names';
 import { useCachedResource } from '@/lib/use-polled-resource';
+import { AuthorLink } from './author-link';
 import { playerChatPath, sessionsPath } from './player-card-prefetch';
 
 /**
@@ -376,11 +376,7 @@ export function HistoryPanel({
                     </span>
                     {entry.text ? <span className="text-ink-2"> — {entry.text}</span> : null}
                     <span className="block text-2xs text-ink-4">
-                      {fmt(entry.created_at)} ·{' '}
-                      {actionAuthorText(
-                        author,
-                        author.kind === 'player' ? authorNames.get(author.id) : null,
-                      )}
+                      {fmt(entry.created_at)} · <AuthorLink author={author} names={authorNames} />
                       {entry.server_id === null ? ' · все серверы' : ''}
                       {failed ? ` · ${failed}` : ''}
                       {entry.reverted_at
