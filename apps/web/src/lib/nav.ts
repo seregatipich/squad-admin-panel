@@ -294,7 +294,8 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         href: '/settings/remote-lists',
         labelKey: 'nav.remoteLists',
         hintKey: 'nav.hint.remoteLists',
-        permission: 'config:edit',
+        // GET /servers/{id}/admins-cfg needs servers:read; rotating the key needs servers:manage (servers/routes.rs:104), checked by the page.
+        permission: 'servers:read',
       },
     ],
   },

@@ -40,6 +40,7 @@ describe('isRouteHidden', () => {
     expect(isRouteHidden('/settings/groups')).toBe(false);
     expect(isRouteHidden('/settings/chat-flags')).toBe(false);
     expect(isRouteHidden('/settings/alt-detection')).toBe(false);
+    expect(isRouteHidden('/settings/remote-lists')).toBe(false);
     expect(isRouteHidden('/matches/9?x=1')).toBe(false);
   });
 
