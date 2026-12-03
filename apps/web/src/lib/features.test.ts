@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 let isRouteHidden: typeof import('./features').isRouteHidden;
+let isFeatureEnabled: typeof import('./features').isFeatureEnabled;
+let FEATURES: typeof import('./features').FEATURES;
 let nav: typeof import('./nav');
 
 beforeAll(async () => {
   vi.stubEnv('SAP_SHOW_ALL_SECTIONS', '');
   vi.resetModules();
-  ({ isRouteHidden } = await import('./features'));
+  ({ isRouteHidden, isFeatureEnabled, FEATURES } = await import('./features'));
   nav = await import('./nav');
 });
 
@@ -35,5 +37,12 @@ describe('isRouteHidden', () => {
     ].flatMap((item) => (item.href ? [item.href] : []));
     expect(hrefs.length).toBeGreaterThan(0);
     expect(hrefs.filter(isRouteHidden)).toEqual([]);
+  });
+});
+
+describe('isFeatureEnabled', () => {
+  it('keeps playerEvidence off until media and timecodes exist on the backend', () => {
+    expect(FEATURES.playerEvidence).toBe(false);
+    expect(isFeatureEnabled('playerEvidence')).toBe(false);
   });
 });
