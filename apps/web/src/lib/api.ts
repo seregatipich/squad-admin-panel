@@ -1,5 +1,6 @@
 import { classifyAuthFailure, type ErrorBody, parseErrorBody } from '@squad/api-client';
 import { notifyAuthFailure } from './auth-failure';
+import { aliasServerBody } from './server-model';
 
 /**
  * Base URL of the backend for server-side requests (runtime env, read by the
@@ -246,6 +247,7 @@ async function decodeBody<T>(res: Response, path: string, opts: RequestOptions<T
       throw new ApiResponseError(path, 'body is not valid JSON');
     }
   }
+  body = aliasServerBody(path, body);
   if (!opts.parse) return body as T;
   try {
     return opts.parse(body);

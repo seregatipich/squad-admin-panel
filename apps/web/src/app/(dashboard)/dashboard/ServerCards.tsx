@@ -26,6 +26,7 @@ import {
   writeServerCardsLayoutPreference,
 } from './server-cards-layout';
 import { partitionFleetForDashboard } from './server-fleet-priority';
+import { seedingOf } from './server-rows';
 import type { ServerRow } from './types';
 
 interface StatusStyle {
@@ -42,15 +43,6 @@ const SERVER_STATUS: Record<string, StatusStyle> = {
   stopped: { label: 'Остановлен', state: 'idle' },
   pending: { label: 'Ожидает', state: 'idle' },
   failed: { label: 'Сбой', state: 'crit' },
-};
-
-const RCON_STATUS: Record<string, StatusStyle> = {
-  connected: { label: 'Подключён', state: 'good' },
-  authenticating: { label: 'Аутентификация', state: 'warn' },
-  reconnecting: { label: 'Переподключение', state: 'warn' },
-  disconnected: { label: 'Отключён', state: 'crit' },
-  failed: { label: 'Сбой', state: 'crit' },
-  not_polled: { label: 'Не опрашивается', state: 'idle' },
 };
 
 const LAYOUT_TOGGLE_ON = 'bg-raised text-ink ring-1 ring-line-2';
@@ -325,35 +317,38 @@ export const ServerCards = memo(function ServerCards({
   );
 });
 
+/** One line of what the backend knows about a stopped or running server's place on the host. */
+function serverMeta(server: ServerRow): string {
+  const parts: string[] = [];
+  if (server.slot !== null) parts.push(`слот ${server.slot}`);
+  if (server.ports) parts.push(`порт ${server.ports.game}`);
+  if (server.build_id) parts.push(`сборка ${server.build_id}`);
+  return parts.join(' · ');
+}
+
 function glance(server: ServerRow) {
   const status = SERVER_STATUS[server.status] ?? {
     label: server.status,
     state: 'idle' as StatusState,
   };
   const isLive = server.status === 'running';
-  const rcon = isLive
-    ? (RCON_STATUS[server.rcon_state ?? 'not_polled'] ?? {
-        label: server.rcon_state ?? 'неизвестно',
-        state: 'idle' as StatusState,
-      })
-    : { label: '—', state: 'idle' as StatusState };
-  const factions = server.team_factions ?? [];
-  const players = server.a2s_status?.players ?? server.player_count;
-  const maxPlayers = server.a2s_status?.max_players;
+  const live = isLive ? server.live : null;
+  const teams = live?.teams ?? [];
+  const seed = isLive ? seedingOf(server) : null;
   return {
     status,
     isLive,
-    mapName: isLive ? mapBaseName(server.a2s_status?.map) : null,
-    gamemode: isLive ? layerGamemode(server.a2s_status?.map) : null,
-    players,
-    maxPlayers,
+    mapName: live?.layer ? mapBaseName(live.layer) : null,
+    gamemode: live?.layer ? layerGamemode(live.layer) : null,
+    players: live?.players ?? null,
+    maxPlayers: live?.max_players || undefined,
     fillPct:
-      isLive && players != null && maxPlayers ? Math.min(100, (players / maxPlayers) * 100) : null,
-    team1: factions.find((f) => f.team_id === 1)?.faction ?? null,
-    team2: factions.find((f) => f.team_id === 2)?.faction ?? null,
-    seeding: server.seeding?.state === 'seeding' ? server.seeding : null,
-    rconProblem: isLive && rcon.state !== 'good',
-    rcon,
+      live && live.max_players > 0 ? Math.min(100, (live.players / live.max_players) * 100) : null,
+    team1: teams.find((team) => team.team_id === 1)?.faction ?? null,
+    team2: teams.find((team) => team.team_id === 2)?.faction ?? null,
+    seeding: seed,
+    queue: live ? live.public_queue + live.reserved_queue : 0,
+    stale: Boolean(live?.stale),
   };
 }
 
@@ -409,20 +404,14 @@ function factionMatchupLabel(team1: string | null, team2: string | null): string
 }
 
 function ServerNotes({
-  server,
   view,
   reserveLayout = false,
 }: {
-  server: ServerRow;
   view: ReturnType<typeof glance>;
   reserveLayout?: boolean;
 }) {
   const showFactions = view.isLive && (view.team1 !== null || view.team2 !== null);
-  const hasTags =
-    view.rconProblem ||
-    Boolean(view.seeding) ||
-    Boolean(server.crash_loop) ||
-    server.runtime === 'external';
+  const hasTags = view.stale || Boolean(view.seeding) || view.queue > 0;
 
   if (!showFactions && !hasTags && !reserveLayout) {
     return null;
@@ -450,22 +439,18 @@ function ServerNotes({
         className="flex h-4 min-h-4 flex-nowrap items-center gap-x-3 overflow-hidden"
         data-testid="server-notes-tags"
       >
-        {view.rconProblem ? (
-          <span className="shrink-0">
-            <StatusDot state={view.rcon.state} label={`RCON: ${view.rcon.label}`} size="sm" />
+        {view.stale ? (
+          <span className="shrink-0 whitespace-nowrap font-medium text-warn-ink">
+            нет связи с мостом
           </span>
         ) : null}
         {view.seeding ? (
           <span className="shrink-0 whitespace-nowrap font-medium text-warn-ink">
-            Сид: {view.seeding.current_players}/{view.seeding.live_at} ({view.seeding.progress_pct}
-            %)
+            Сид: {view.seeding.current}/{view.seeding.liveAt} ({view.seeding.pct}%)
           </span>
         ) : null}
-        {server.crash_loop ? (
-          <span className="shrink-0 whitespace-nowrap font-medium text-crit-ink">цикл сбоев</span>
-        ) : null}
-        {server.runtime === 'external' ? (
-          <span className="shrink-0 whitespace-nowrap">внешний</span>
+        {view.queue > 0 ? (
+          <span className="shrink-0 whitespace-nowrap">очередь {view.queue}</span>
         ) : null}
       </div>
     </div>
@@ -491,7 +476,7 @@ function ServerTile({
         >
           <span className="sr-only">{`Сервер ${server.display_name}: `}</span>
           <MapArt
-            map={server.a2s_status?.map}
+            map={server.live?.layer}
             className="relative h-auto w-[4.25rem] shrink-0 self-stretch min-h-[3.5rem]"
           >
             <div className="absolute inset-0 bg-black/35" />
@@ -526,7 +511,7 @@ function ServerTile({
         className="flex h-full flex-col no-underline outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"
       >
         <span className="sr-only">{`Сервер ${server.display_name}: `}</span>
-        <MapArt map={server.a2s_status?.map} className="h-28 w-full">
+        <MapArt map={server.live?.layer} className="h-28 w-full">
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/10" />
           <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-2.5">
             <div className="min-w-0">
@@ -554,7 +539,7 @@ function ServerTile({
               <p className="truncate text-sm font-semibold text-ink group-hover:text-accent">
                 {server.display_name}
               </p>
-              <p className="truncate font-mono text-2xs text-ink-3">{server.slug}</p>
+              <p className="truncate font-mono text-2xs text-ink-3">{serverMeta(server)}</p>
             </div>
             <p className="shrink-0 text-lg font-semibold tabular-nums text-ink">
               <PlayerCount
@@ -566,7 +551,7 @@ function ServerTile({
           </div>
           <div className="mt-auto space-y-2">
             <FillBarTrack pct={view.fillPct} />
-            <ServerNotes server={server} view={view} reserveLayout />
+            <ServerNotes view={view} reserveLayout />
           </div>
         </div>
       </Link>
@@ -593,7 +578,7 @@ function ServerListRow({ server, compact = false }: { server: ServerRow; compact
               {server.display_name}
             </span>
             {!compact ? (
-              <span className="truncate font-mono text-2xs text-ink-3">{server.slug}</span>
+              <span className="truncate font-mono text-2xs text-ink-3">{serverMeta(server)}</span>
             ) : null}
           </div>
           {!compact ? (
@@ -612,7 +597,7 @@ function ServerListRow({ server, compact = false }: { server: ServerRow; compact
                   <FillBar pct={view.fillPct} />
                 </span>
               ) : null}
-              <ServerNotes server={server} view={view} />
+              <ServerNotes view={view} />
             </>
           ) : (
             <StatusDot state={view.status.state} label={view.status.label} size="sm" />

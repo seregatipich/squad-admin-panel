@@ -27,14 +27,16 @@ export default function DashboardPage() {
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
 
   const runningCount = servers.filter((s) => s.status === 'running').length;
-  const playersOnline = servers.reduce((acc, s) => acc + (s.player_count ?? 0), 0);
+  const playersOnline = servers.reduce((acc, s) => acc + (s.live?.players ?? 0), 0);
 
   const alerts: string[] = [];
   if (serversError) alerts.push('Серверы: не удалось получить список');
   for (const s of servers) {
-    if (s.status === 'failed') alerts.push(`${s.display_name}: сбой`);
-    if (s.status === 'running' && s.rcon_state && s.rcon_state !== 'connected') {
-      alerts.push(`${s.display_name}: RCON ${s.rcon_state}`);
+    if (s.status === 'failed') {
+      alerts.push(`${s.display_name}: ${s.observed_state === 'crashed' ? 'упал' : 'сбой'}`);
+    }
+    if (s.observed_state === 'running' && s.live?.stale) {
+      alerts.push(`${s.display_name}: нет связи с мостом`);
     }
   }
 
