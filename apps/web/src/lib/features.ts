@@ -18,7 +18,6 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   '/all-players/*',
   '/logs',
   '/users',
-  '/settings/account',
   '/settings/groups',
   '/settings/backup',
   '/settings/chat-flags',
