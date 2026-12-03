@@ -128,12 +128,12 @@ describe('PlayerActionCard — метки', () => {
     expect(await within(panel).findAllByRole('link', { name: 'Kot_31' })).not.toHaveLength(0);
     expect(within(panel).getAllByRole('link', { name: 'Kot_31' })[0]).toHaveAttribute(
       'href',
-      '/all-players/902',
+      '/players/902',
     );
     expect(within(panel).getByText(/^Сервис ·/)).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: 'Major' })).toHaveAttribute(
       'href',
-      '/all-players/903',
+      '/players/903',
     );
     const lookups = urlsOf(fetchMock).filter((url) => /\/players\/90[23]$/.test(url));
     expect(new Set(lookups).size).toBe(lookups.length);

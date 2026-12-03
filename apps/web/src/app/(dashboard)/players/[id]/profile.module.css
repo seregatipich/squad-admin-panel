@@ -1,5 +1,5 @@
 /*
- * Player profile (/all-players/<id>), ported 1:1 from the approved static mockup
+ * Player profile (/players/<id>), ported 1:1 from the approved static mockup
  * (dark theme, tokens: bg #0B0C0B, card #111311, border #232623, text #ECEEEA / #9AA096 / #868C82,
  * accent #9CB574, green #9CD28A, red #D8605C, amber #E0BC55; Mabry Pro / JetBrains Mono; 13px text, 20px name).
  * Class names follow the mockup so the two stay comparable; every rule is scoped under `.root`.

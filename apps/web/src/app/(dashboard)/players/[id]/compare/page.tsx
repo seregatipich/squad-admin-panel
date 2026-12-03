@@ -23,16 +23,12 @@ export default function ComparePlayerOnlinePage({
     requestedOther !== null && requestedOther !== playerId ? requestedOther : undefined;
 
   // Крошка «Игроки / Сравнение» вместо одной «Игроки» (§2.C).
-  useDetailCrumb(`/all-players/${rawId}/compare`, 'Сравнение');
+  useDetailCrumb(`/players/${rawId}/compare`, 'Сравнение');
 
   if (playerId === null) {
     return (
       <PageContainer width="wide">
-        <PageHeader
-          title="Сравнение онлайна"
-          backHref="/all-players"
-          backLabel="К списку игроков"
-        />
+        <PageHeader title="Сравнение онлайна" backHref="/players" backLabel="К списку игроков" />
         <InlineBanner
           tone="crit"
           title="Некорректный идентификатор игрока"
@@ -47,7 +43,7 @@ export default function ComparePlayerOnlinePage({
       <PageHeader
         title="Сравнение онлайна"
         subtitle="Часы, когда оба игрока были на серверах одновременно."
-        backHref={`/all-players/${playerId}`}
+        backHref={`/players/${playerId}`}
         backLabel="К игроку"
       />
 

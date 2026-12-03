@@ -43,7 +43,7 @@ describe('PlayerActionCard — шапка и досье', () => {
     expect(screen.getByText(/на сервере/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Профиль' })).toHaveAttribute(
       'href',
-      `/all-players/${PLAYER_ID}`,
+      `/players/${PLAYER_ID}`,
     );
     expect(screen.getByText('Steam ID').nextElementSibling).toHaveTextContent(PROFILE.steam_id);
     expect(screen.getByText('EOS').nextElementSibling).toHaveTextContent('eos-leader');

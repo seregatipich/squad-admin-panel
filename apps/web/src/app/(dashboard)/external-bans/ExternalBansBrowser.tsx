@@ -264,7 +264,7 @@ export function ExternalBansBrowser() {
                       <Td>
                         {ban.player_id !== null ? (
                           <Link
-                            href={`/all-players/${ban.player_id}`}
+                            href={`/players/${ban.player_id}`}
                             className="text-ink underline-offset-2 hover:underline"
                           >
                             {names.get(ban.player_id) ?? `#${ban.player_id}`}

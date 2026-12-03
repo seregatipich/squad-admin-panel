@@ -29,7 +29,7 @@ afterEach(() => {
 describe('RowActions', () => {
   const actions = [
     { label: 'Забанить…', destructive: true, onSelect: vi.fn() },
-    { label: 'Профиль игрока', href: '/all-players/1' },
+    { label: 'Профиль игрока', href: '/players/1' },
     { label: 'Кикнуть…', onSelect: vi.fn() },
   ];
 
@@ -166,10 +166,10 @@ describe('DetailHeader', () => {
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Волк' })).toBeInTheDocument();
     expect(screen.queryByRole('link')).toBeNull();
-    rerender(<DetailHeader title="Волк" backHref="/all-players" backLabel="К списку игроков" />);
+    rerender(<DetailHeader title="Волк" backHref="/players" backLabel="К списку игроков" />);
     expect(screen.getByRole('link', { name: 'К списку игроков' })).toHaveAttribute(
       'href',
-      '/all-players',
+      '/players',
     );
   });
 });

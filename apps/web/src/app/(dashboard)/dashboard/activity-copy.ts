@@ -256,7 +256,7 @@ function describeActor(row: AuditRow): {
       kind: 'user',
       source: null,
       viaToken: Boolean(row.actor_token_id),
-      href: row.actor_player_id ? `/all-players/${row.actor_player_id}` : null,
+      href: row.actor_player_id ? `/players/${row.actor_player_id}` : null,
       gender: 'm',
     };
   }
@@ -367,7 +367,7 @@ function targetFor(row: AuditRow, servers: ReadonlyMap<string, string>): TargetB
   if (type === 'player' && id) {
     return {
       text: shortId(id),
-      href: UUID_RE.test(id) ? `/all-players/${id}` : null,
+      href: UUID_RE.test(id) ? `/players/${id}` : null,
       quoted: false,
       place: false,
     };

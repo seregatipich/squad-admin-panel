@@ -102,7 +102,7 @@ describe('NAV_GROUPS', () => {
       [
         'Модерация',
         [
-          '/all-players',
+          '/players',
           '/chat',
           '/suspects',
           '/moderation/teamkills',
@@ -121,7 +121,7 @@ describe('NAV_GROUPS', () => {
   it('uses the renamed labels (spec 4a)', () => {
     const label = (href: string) =>
       flattenNavItems(NAV_GROUPS).find((item) => item.href === href)?.label;
-    expect(label('/all-players')).toBe('Игроки');
+    expect(label('/players')).toBe('Игроки');
     expect(label('/suspects')).toBe('Под наблюдением');
     expect(label('/banned-names')).toBe('Баны ников');
     expect(label('/events')).toBe('Журнал событий');
@@ -280,7 +280,7 @@ describe('isNavHrefActive', () => {
 
   it('does not match a sibling that merely shares a prefix', () => {
     expect(isNavHrefActive('/serversomething', '/servers')).toBe(false);
-    expect(isNavHrefActive('/all-players', '/servers')).toBe(false);
+    expect(isNavHrefActive('/players', '/servers')).toBe(false);
   });
 
   it('never matches an item with no page of its own', () => {

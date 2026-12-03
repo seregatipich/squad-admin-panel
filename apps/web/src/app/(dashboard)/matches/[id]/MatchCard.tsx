@@ -169,7 +169,7 @@ export function MatchCard({ matchId, backHref }: { matchId: string; backHref: st
 function PlayerLink({ id, label }: { id: number | null; label: (id: number | null) => string }) {
   if (id === null) return '—';
   return (
-    <Link href={`/all-players/${id}`} className="text-ink underline-offset-2 hover:underline">
+    <Link href={`/players/${id}`} className="text-ink underline-offset-2 hover:underline">
       {label(id)}
     </Link>
   );

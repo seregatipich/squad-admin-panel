@@ -79,7 +79,7 @@ describe('ClanPage', () => {
     expect(await screen.findByRole('heading', { name: '[VDV] ВДВ Север' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'Боец' })).toHaveAttribute(
       'href',
-      '/all-players/42',
+      '/players/42',
     );
     expect(screen.getByText('Без приоритета')).toBeInTheDocument();
     expect(calls(fetchMock)).toContain('GET /api/v1/clans/1/members?limit=100');

@@ -15,7 +15,7 @@ export interface ProfileSection {
  * прокрутке — самый поздний раздел, чей верх дошёл до шапки, у низа страницы — последний
  * (review-pkg4 W4б, review-pkg6 W1).
  * Это переходы по якорям, а не скрытие блоков: все карточки остаются на странице, как раньше,
- * ссылки вида `/all-players/:id#notes` из ленты заметок теперь ведут к своему блоку.
+ * ссылки вида `/players/:id#notes` из ленты заметок теперь ведут к своему блоку.
  * На телефоне ряд прокручивается вбок (макет `player-profile-mobile.png`).
  */
 export function ProfileSectionNav({ sections }: { sections: readonly ProfileSection[] }) {

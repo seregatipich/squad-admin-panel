@@ -61,8 +61,8 @@ describe('PageHeader', () => {
       <PageHeader
         title="Игрок"
         breadcrumbs={[
-          { label: 'Игроки', href: '/all-players' },
-          { label: 'Игрок', href: '/all-players/1' },
+          { label: 'Игроки', href: '/players' },
+          { label: 'Игрок', href: '/players/1' },
         ]}
       />,
     );

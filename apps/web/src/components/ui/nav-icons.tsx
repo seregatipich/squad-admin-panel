@@ -65,7 +65,7 @@ const BY_HREF: Record<string, Entry> = {
   '/servers/new': [ServerPlusIcon, 'indigo'],
   '/servers/archive': [ArchiveIcon, 'indigo'],
 
-  '/all-players': [UsersIcon, 'teal'],
+  '/players': [UsersIcon, 'teal'],
   '/suspects': [EyeIcon, 'teal'],
   '/banned-names': [BanIcon, 'teal'],
   '/external-bans': [GlobeIcon, 'teal'],

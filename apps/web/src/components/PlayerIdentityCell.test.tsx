@@ -9,12 +9,9 @@ afterEach(cleanup);
 describe('PlayerIdentityCell', () => {
   it('links the nickname and shows the id as a second line', () => {
     render(
-      <PlayerIdentityCell name="[VDV] Волк" href="/all-players/p1" playerId="76561198000010001" />,
+      <PlayerIdentityCell name="[VDV] Волк" href="/players/p1" playerId="76561198000010001" />,
     );
-    expect(screen.getByRole('link', { name: '[VDV] Волк' })).toHaveAttribute(
-      'href',
-      '/all-players/p1',
-    );
+    expect(screen.getByRole('link', { name: '[VDV] Волк' })).toHaveAttribute('href', '/players/p1');
     expect(screen.getByText('76561198000010001')).toHaveAttribute('data-slot', 'player-id');
   });
 

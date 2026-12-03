@@ -84,18 +84,18 @@ describe('channelMeta', () => {
 
 describe('playerHref', () => {
   it('links to the player detail page when a uuid is resolved', () => {
-    expect(playerHref(message({ player_id: 'uuid-1' }))).toBe('/all-players/uuid-1');
+    expect(playerHref(message({ player_id: 'uuid-1' }))).toBe('/players/uuid-1');
   });
 
   it('falls back to a steam-scoped players search when only steam id is known', () => {
     expect(playerHref(message({ player_id: null, steam_id64: '76561198012345678' }))).toBe(
-      '/all-players?q=76561198012345678',
+      '/players?q=76561198012345678',
     );
   });
 
   it('still links by uuid when the API withheld the Steam and EOS ids', () => {
     expect(playerHref(message({ player_id: 'uuid-1', steam_id64: null, eos_id: null }))).toBe(
-      '/all-players/uuid-1',
+      '/players/uuid-1',
     );
   });
 

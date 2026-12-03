@@ -69,8 +69,8 @@ describe('ChatMessageList render', () => {
     expect(html).toContain('Команда');
     expect(html).toContain('Админ');
 
-    expect(html).toContain('href="/all-players/player-uuid-1"');
-    expect(html).toContain('href="/all-players?q=76561198087654321"');
+    expect(html).toContain('href="/players/player-uuid-1"');
+    expect(html).toContain('href="/players?q=76561198087654321"');
     expect(html).toContain('>Ghost<');
   });
 
@@ -104,7 +104,7 @@ describe('ChatMessageList — BANNAME-3 ban button gating + prefill', () => {
     const menu = screen.getByRole('menu', { name: 'Действия: Alpha' });
     expect(within(menu).getByRole('link', { name: 'Открыть игрока' })).toHaveAttribute(
       'href',
-      '/all-players/player-uuid-1',
+      '/players/player-uuid-1',
     );
     expect(within(menu).getByRole('menuitem', { name: 'Скопировать текст' })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: 'Забанить ник' })).not.toBeInTheDocument();

@@ -82,7 +82,7 @@ export function resultHref(result: PaletteResult): string {
     case 'page':
       return result.href ?? '';
     case 'player':
-      return `/all-players/${result.id}`;
+      return `/players/${result.id}`;
     case 'server':
       return `/servers/${result.id}`;
   }

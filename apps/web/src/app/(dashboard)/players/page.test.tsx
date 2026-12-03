@@ -12,7 +12,7 @@ const navigation = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   redirect: vi.fn(),
   useRouter: vi.fn(() => ({ push: vi.fn(), refresh: vi.fn(), replace: navigation.replace })),
-  usePathname: vi.fn(() => '/all-players'),
+  usePathname: vi.fn(() => '/players'),
   useSearchParams: vi.fn(() => navigation.searchParams),
 }));
 
@@ -87,10 +87,7 @@ describe('PlayersPage on garnison-backend', () => {
     const urls = mockFetch({ online: [1002] });
     render(<PlayersPage />);
     expect(await screen.findByText('Charliezz')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Bravozz' })).toHaveAttribute(
-      'href',
-      '/all-players/1002',
-    );
+    expect(screen.getByRole('link', { name: 'Bravozz' })).toHaveAttribute('href', '/players/1002');
     expect(urls[0]).toBe('/api/v1/players?limit=50');
     // No total on the backend: the header says what is loaded, not «всего».
     expect(screen.queryByText(/всего:/)).toBeNull();
@@ -158,6 +155,6 @@ describe('PlayersPage on garnison-backend', () => {
     render(<PlayersPage />);
     expect(await screen.findByText('Bravozz')).toBeInTheDocument();
     expect(screen.queryByText('Charliezz')).toBeNull();
-    expect(navigation.replace).toHaveBeenCalledWith('/all-players?q=brav', { scroll: false });
+    expect(navigation.replace).toHaveBeenCalledWith('/players?q=brav', { scroll: false });
   });
 });

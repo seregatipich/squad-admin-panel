@@ -54,11 +54,9 @@ describe('Лента заметок', () => {
     await waitFor(() => expect(screen.getByText('Admin')).toBeTruthy());
     expect(screen.getByText('Target')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Target' }).getAttribute('href')).toBe(
-      '/all-players/11#notes',
+      '/players/11#notes',
     );
-    expect(screen.getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe(
-      '/all-players/22',
-    );
+    expect(screen.getByRole('link', { name: 'Admin' }).getAttribute('href')).toBe('/players/22');
     expect(screen.getByText('(изм.)')).toBeTruthy();
     expect(screen.queryAllByRole('link')).toHaveLength(2);
     const urls = fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/notes'));

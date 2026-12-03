@@ -16,13 +16,30 @@ describe('next.config redirects', () => {
     });
   });
 
-  it('keeps the legacy /players -> /all-players redirect', async () => {
+  it('permanently redirects /all-players and nested paths to /players (query is passed on by Next)', async () => {
     const redirects = await nextConfig.redirects();
     expect(redirects).toContainEqual({
-      source: '/players',
-      destination: '/all-players',
+      source: '/all-players',
+      destination: '/players',
       permanent: true,
     });
+    expect(redirects).toContainEqual({
+      source: '/all-players/:path*',
+      destination: '/players/:path*',
+      permanent: true,
+    });
+    // A destination without `?` or `#` lets Next append the original query and the browser keep the fragment.
+    for (const rule of redirects.filter((r) => r.source.startsWith('/all-players'))) {
+      expect(rule.destination).not.toMatch(/[?#]/);
+      expect(rule.has).toBeUndefined();
+    }
+  });
+
+  it('no longer redirects /players away', async () => {
+    const redirects = await nextConfig.redirects();
+    expect(redirects.some((r) => r.source === '/players' || r.source === '/players/:path*')).toBe(
+      false,
+    );
   });
 });
 

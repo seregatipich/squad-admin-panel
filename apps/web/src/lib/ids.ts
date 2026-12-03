@@ -45,5 +45,5 @@ export function isPlayerRef(raw: string): boolean {
 
 /** Panel URL of a player's profile. */
 export function playerHref(id: PlayerId): string {
-  return `/all-players/${id}`;
+  return `/players/${id}`;
 }

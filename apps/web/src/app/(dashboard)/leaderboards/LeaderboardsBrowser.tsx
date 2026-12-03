@@ -189,7 +189,7 @@ export function LeaderboardsBrowser() {
                   <Td className="w-16 font-mono text-xs text-ink-3">{place.rank}</Td>
                   <Td>
                     <Link
-                      href={`/all-players/${place.player_id}`}
+                      href={`/players/${place.player_id}`}
                       className="text-ink underline-offset-2 hover:underline"
                     >
                       {place.name ?? `#${place.player_id}`}

@@ -340,7 +340,7 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('host · localhos')).not.toBeInTheDocument();
 
     const person = screen.getByRole('link', { name: 'Kot_31' });
-    expect(person).toHaveAttribute('href', '/all-players/11111111-1111-4111-8111-111111111111');
+    expect(person).toHaveAttribute('href', '/players/11111111-1111-4111-8111-111111111111');
     expect(screen.getByRole('link', { name: 'Первый' })).toHaveAttribute('href', '/servers/s1');
 
     expect(feed).toHaveTextContent('перезапустила сервер c674f105');

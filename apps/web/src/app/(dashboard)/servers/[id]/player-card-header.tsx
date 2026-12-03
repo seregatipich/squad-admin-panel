@@ -37,7 +37,7 @@ export function PlayerHeader({
           // Обычная <a>, а не ButtonLink: next/link внутри нативного
           // <dialog> не даёт переход — ссылка уходит полной навигацией.
           <a
-            href={`/all-players/${player.player_id}`}
+            href={`/players/${player.player_id}`}
             className={buttonClassName({ className: 'no-underline' })}
           >
             Профиль

@@ -27,8 +27,8 @@ describe('isRouteHidden', () => {
     expect(isRouteHidden('/servers/01a2/settings/x')).toBe(false);
     expect(isRouteHidden('/servers/01a2')).toBe(false);
     expect(isRouteHidden('/servers/01a2/configs')).toBe(false);
-    expect(isRouteHidden('/all-players/42')).toBe(false);
-    expect(isRouteHidden('/all-players')).toBe(false);
+    expect(isRouteHidden('/players/42')).toBe(false);
+    expect(isRouteHidden('/players')).toBe(false);
   });
 
   it('hides the screens whose API calls the backend answers with 400', () => {

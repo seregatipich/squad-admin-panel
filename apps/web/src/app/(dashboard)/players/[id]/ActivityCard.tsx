@@ -137,7 +137,7 @@ export function ActivityCard({
                 tag={activityTag(action, activeBanIds)}
               >
                 {author.kind === 'player' ? (
-                  <Link href={`/all-players/${author.id}`}>
+                  <Link href={`/players/${author.id}`}>
                     <b>{authorText}</b>
                   </Link>
                 ) : (

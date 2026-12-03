@@ -107,7 +107,7 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
     labelKey: 'nav.moderation',
     items: [
       {
-        href: '/all-players',
+        href: '/players',
         labelKey: 'nav.allPlayers',
         hintKey: 'nav.hint.allPlayers',
       },
