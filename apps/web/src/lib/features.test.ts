@@ -36,6 +36,7 @@ describe('isRouteHidden', () => {
     expect(isRouteHidden('/leaderboards')).toBe(false);
     expect(isRouteHidden('/external-bans')).toBe(false);
     expect(isRouteHidden('/settings/seasons')).toBe(false);
+    expect(isRouteHidden('/settings/ban-sources')).toBe(false);
     expect(isRouteHidden('/matches/9?x=1')).toBe(false);
   });
 

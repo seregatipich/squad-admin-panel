@@ -4,7 +4,7 @@
  */
 import type { PlayerId } from '@/lib/ids';
 import type { Page } from './dto';
-import { type CallOptions, getJson } from './transport';
+import { type CallOptions, getJson, sendEmpty, sendJson } from './transport';
 
 /** Largest `limit` of `GET /external-bans` (`moderation/service/external_bans.rs:50`). */
 export const EXTERNAL_BANS_MAX_LIMIT = 200;
@@ -31,14 +31,36 @@ export interface ExternalBanView {
   updated_at: string;
 }
 
+/** `SourceFormat` — `moderation/types.rs:485`. */
+export const SOURCE_FORMATS = [
+  'squad_bans_cfg',
+  'battlemetrics_json',
+  'json_generic',
+  'csv',
+] as const;
+export type SourceFormat = (typeof SOURCE_FORMATS)[number];
+
+/** `Trust` — `moderation/types.rs:525`. */
+export const SOURCE_TRUSTS = ['trusted', 'normal', 'low'] as const;
+export type SourceTrust = (typeof SOURCE_TRUSTS)[number];
+
+/** `Reaction` — `moderation/types.rs:549`; `kick` needs a `trusted` source. */
+export const SOURCE_REACTIONS = ['none', 'alert', 'kick'] as const;
+export type SourceReaction = (typeof SOURCE_REACTIONS)[number];
+
+/** Bounds of `sync_interval_minutes` (`moderation/types.rs:581`). */
+export const SYNC_INTERVAL_MIN = 15;
+export const SYNC_INTERVAL_MAX = 10_080;
+
 /** `SourceView` — `moderation/types.rs:572`; the URL and auth header are never returned. */
 export interface BanSourceView {
   id: number;
   name: string;
-  format: string;
-  field_map: unknown;
-  trust: string;
-  reaction: string;
+  format: SourceFormat;
+  /** `{ standard column: column in the list }` for `json_generic` and `csv`. */
+  field_map: Record<string, string> | null;
+  trust: SourceTrust;
+  reaction: SourceReaction;
   sync_interval_minutes: number;
   enabled: boolean;
   has_auth_header: boolean;
@@ -95,4 +117,52 @@ export function externalBanStatus(
 ): ExternalBanStatus {
   if (ban.active) return 'active';
   return ban.revoked_at ? 'revoked' : 'expired';
+}
+
+/**
+ * Body of `POST /ban-sources` and `PUT /ban-sources/{id}` — `SourceRequest`, `moderation/types.rs:611`
+ * (`deny_unknown_fields`). `PUT` replaces the source: an absent `url` or `auth_header` keeps the stored
+ * one, `auth_header: ""` removes it. `url` is required on create.
+ */
+export interface BanSourceRequest {
+  name: string;
+  url?: string;
+  auth_header?: string;
+  format: SourceFormat;
+  field_map?: Record<string, string> | null;
+  trust: SourceTrust;
+  reaction: SourceReaction;
+  sync_interval_minutes: number;
+  /** Defaults to `true`. */
+  enabled?: boolean;
+}
+
+/** `SyncReport` — `moderation/types.rs:639`: the result of `POST /ban-sources/{id}/sync`. */
+export interface SyncReport {
+  /** `ok`, `refused_mass_revoke` or a failure code. */
+  status: string;
+  fetched: number;
+  added: number;
+  updated: number;
+  revoked: number;
+}
+
+/** `POST /ban-sources` (`bans:rules_manage`, audited `ban_sources.create`; `201`). */
+export function createBanSource(body: BanSourceRequest): Promise<BanSourceView> {
+  return sendJson<BanSourceView>('POST', '/ban-sources', body);
+}
+
+/** `PUT /ban-sources/{id}` (`bans:rules_manage`, audited `ban_sources.update`). */
+export function updateBanSource(id: number, body: BanSourceRequest): Promise<BanSourceView> {
+  return sendJson<BanSourceView>('PUT', `/ban-sources/${id}`, body);
+}
+
+/** `DELETE /ban-sources/{id}` — also deletes the source's bans (`bans:rules_manage`, `ban_sources.delete`). */
+export function deleteBanSource(id: number): Promise<void> {
+  return sendEmpty('DELETE', `/ban-sources/${id}`);
+}
+
+/** `POST /ban-sources/{id}/sync` — one synchronous sync (`bans:rules_manage`, `ban_sources.sync`). */
+export function syncBanSource(id: number): Promise<SyncReport> {
+  return sendJson<SyncReport>('POST', `/ban-sources/${id}/sync`);
 }

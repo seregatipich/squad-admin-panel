@@ -1,6 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { externalBanStatus, listBanSources, listExternalBans } from './external-bans';
+import {
+  createBanSource,
+  deleteBanSource,
+  externalBanStatus,
+  listBanSources,
+  listExternalBans,
+  syncBanSource,
+  updateBanSource,
+} from './external-bans';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -41,5 +49,41 @@ describe('external bans requests', () => {
       'revoked',
     );
     expect(externalBanStatus({ active: false, revoked_at: null })).toBe('expired');
+  });
+
+  it('sends source mutations through the real routes', async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({
+          url: String(input),
+          method: init?.method ?? 'GET',
+          body: init?.body ? JSON.parse(String(init.body)) : undefined,
+        });
+        return Promise.resolve(
+          init?.method === 'DELETE' ? new Response(null, { status: 204 }) : new Response('{}'),
+        );
+      }),
+    );
+    const body = {
+      name: 'A',
+      url: 'https://x.test',
+      format: 'csv' as const,
+      trust: 'low' as const,
+      reaction: 'none' as const,
+      sync_interval_minutes: 15,
+    };
+    await createBanSource(body);
+    await updateBanSource(3, body);
+    await syncBanSource(3);
+    await deleteBanSource(3);
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'POST /api/v1/ban-sources',
+      'PUT /api/v1/ban-sources/3',
+      'POST /api/v1/ban-sources/3/sync',
+      'DELETE /api/v1/ban-sources/3',
+    ]);
+    expect(calls[0]?.body).toEqual(body);
   });
 });
