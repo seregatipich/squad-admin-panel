@@ -6,6 +6,7 @@
  */
 export interface MockServer {
   listen(options: { onUnhandledRequest: 'bypass' | 'warn' | 'error' }): void;
+  close(): void;
 }
 
 /** No mock server outside mock mode. */
