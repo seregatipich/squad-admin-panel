@@ -29,7 +29,6 @@ export const ru = {
   'nav.groups': 'Группы',
   'nav.administration': 'Администрация',
   'nav.playerRoles': 'Роли игроков',
-  'nav.playerRoles.vip': 'Роли игроков · VIP',
   'nav.teamkills': 'Тимкиллы',
   'nav.audit': 'Журнал действий',
   'nav.logs': 'Логи',

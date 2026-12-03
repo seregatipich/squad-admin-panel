@@ -1,498 +1,308 @@
 'use client';
 
-import type { ServerListResponse, ServerOption } from '@squad/shared-types';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import {
   Badge,
   Button,
   Card,
-  Checkbox,
   EmptyState,
   FieldRow,
   InlineBanner,
   Modal,
   PageContainer,
   PageHeader,
-  PlusIcon,
-  SearchField,
   Select,
   SkeletonTable,
-  SortableTh,
   Table,
   TableBody,
   TableHead,
   TableRow,
   Td,
-  Textarea,
   TextInput,
   Th,
   Toolbar,
-  type ToolbarProps,
 } from '@/components/ui';
-import { ApiError, apiFetch, apiResult } from '@/lib/api';
-import { describeLoadError } from '@/lib/load-error';
-import { useMe } from '@/lib/me-context';
-import { useMediaQuery } from '@/lib/use-media-query';
-import { useApiResource } from '@/lib/use-polled-resource';
-import { pluralize } from '../dashboard/shared';
+import { classifyLoadFailure, type LoadFailure } from '@/lib/data/access';
 import {
-  type ClanListItem,
-  type ClanListSort,
-  clansPath,
-  toClanPage,
-  visibleClans,
-} from './clan-list';
-import type { SortOrder } from './helpers';
-import { clanErrorReason, priorityBadge } from './helpers';
-import { PRIORITY_TONE } from './priority-tone';
+  CLAN_ERROR_MESSAGES,
+  CLAN_NAME_MAX,
+  CLAN_TAG_MAX,
+  type ClanDto,
+  type ClanSource,
+  createClan,
+  listClans,
+} from '@/lib/data/clans';
+import { useHolds } from '@/lib/me-context';
+import { describeMutationError } from '@/lib/mutation-error';
+import { useCursorList } from '@/lib/use-cursor-list';
+import { fromDateTimeInput, priorityBadge, sourceLabel } from './clan-model';
 
-const NO_SERVERS: ServerOption[] = [];
+/** Rows per `GET /clans` page. */
+export const CLANS_PAGE_LIMIT = 100;
 
-/** Rows per `GET /clans` page (`ClansQuery.limit`, at most 200); more load by cursor. */
-const PAGE_SIZE = 100;
+type SourceFilter = '' | ClanSource;
 
-/** Подписи направления сортировки — часть доступного имени заголовка колонки. */
-const SORT_DIRECTION_TEXT = { asc: 'по возрастанию', desc: 'по убыванию' } as const;
-
-/** Сортировка карточек на телефоне, где нет заголовков колонок: поле и естественный порядок. */
-const PHONE_SORTS: Array<{ value: ClanListSort; label: string; order: SortOrder }> = [
-  { value: 'name', label: 'По названию', order: 'asc' },
-  { value: 'members', label: 'По участникам', order: 'desc' },
-];
-
+/**
+ * `/clans` — every clan from `GET /clans` (`clans:read`), filtered by source. A new clan is
+ * `POST /clans` (`clans:manage`): tag, name and an optional priority end. garnison-backend keeps
+ * no description, public page, slots or primary server, and has no search or sort.
+ */
 export default function ClansPage() {
   const router = useRouter();
-  const [data, setData] = useState<{ items: ClanListItem[]; nextCursor: string | null } | null>(
-    null,
-  );
-  const [loadingMore, setLoadingMore] = useState(false);
-  // Server names are a display nicety only, and a failed /me read leaves the create button hidden.
-  const serversResource = useApiResource<ServerListResponse>('/api/v1/servers');
-  const servers = serversResource.data?.items ?? NO_SERVERS;
-  const canManageClans = useMe().me?.can_manage_clans ?? false;
-  const [err, setErr] = useState<string | null>(null);
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState<ClanListSort>('name');
-  const [order, setOrder] = useState<SortOrder>('asc');
+  const canManageHeld = useHolds('clans:manage');
+  const [rejected, setRejected] = useState(false);
+  const canManage = canManageHeld && !rejected;
+  const [source, setSource] = useState<SourceFilter>('');
+  const [failure, setFailure] = useState<LoadFailure | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  // §2.F (P3): на телефоне вместо таблицы — карточки «ВДВ Север · VDV · 8 участников».
-  const phone = useMediaQuery('(max-width: 767px)', false);
+  const sourceSelectId = useId();
+  const [now] = useState(() => Date.now());
 
-  // garnison-backend `GET /clans` знает только `source`, `cursor` и `limit` (ClansQuery):
-  // поиск и сортировка идут по уже загруженным строкам, «Показать ещё» берёт следующую страницу.
-  const latestLoadRef = useRef(0);
-  const load = useCallback(async (cursor: string | null = null) => {
-    const requestId = ++latestLoadRef.current;
-    if (cursor) setLoadingMore(true);
-    try {
-      const page = toClanPage(await apiFetch<unknown>(clansPath(PAGE_SIZE, cursor)));
-      if (latestLoadRef.current !== requestId) return;
-      setData((prev) =>
-        cursor && prev
-          ? { items: [...prev.items, ...page.items], nextCursor: page.nextCursor }
-          : page,
-      );
-      setErr(null);
-    } catch (e) {
-      if (latestLoadRef.current !== requestId) return;
-      setErr(
-        e instanceof ApiError ? `Не удалось загрузить кланы (${e.status})` : describeLoadError(e),
-      );
-    } finally {
-      if (latestLoadRef.current === requestId) setLoadingMore(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  const rows = useMemo(
-    () => (data ? visibleClans(data.items, q, sort, order) : []),
-    [data, q, sort, order],
-  );
-
-  // Повторное нажатие по активной колонке разворачивает порядок, другая колонка начинает с возрастания.
-  const changeSort = useCallback(
-    (key: string) => {
-      const field = key as ClanListSort;
-      if (field === sort) {
-        setOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-        return;
-      }
-      setSort(field);
-      setOrder('asc');
+  const fetchPage = useCallback(
+    async (cursor: string | null) => {
+      const page = await listClans({
+        source: source || undefined,
+        cursor,
+        limit: CLANS_PAGE_LIMIT,
+      });
+      return { items: [...page.items], nextCursor: page.next_cursor };
     },
-    [sort],
+    [source],
   );
+  const list = useCursorList<ClanDto>({
+    fetchPage,
+    getId: (clan) => clan.id,
+    onRestart: () => setFailure(null),
+    onFirstPageError: (error) => {
+      setFailure(classifyLoadFailure(error));
+      return true;
+    },
+  });
 
-  const loading = data === null && err === null;
-  const searching = q.trim().length > 0;
-  const resetProps: ToolbarProps = searching
-    ? { onReset: () => setQ(''), resetLabel: 'Сбросить фильтр' }
-    : {};
-
-  return (
-    <PageContainer>
-      <PageHeader
-        title="Кланы"
-        subtitle="Директория кланов: состав, слоты приоритета и привязка к серверу."
-        actions={
-          canManageClans ? (
-            <Button variant="primary" onClick={() => setCreateOpen(true)}>
-              <PlusIcon />
-              Создать клан
-            </Button>
-          ) : null
+  const body = failure ? (
+    <LoadFailureState failure={failure} subject="список кланов" onRetry={list.loadFirstPage} />
+  ) : list.loading ? (
+    <Card padding="none">
+      <SkeletonTable rows={5} cols={5} label="Загрузка кланов" />
+    </Card>
+  ) : list.items.length === 0 ? (
+    <Card padding="none">
+      <EmptyState
+        title={source ? 'Кланов этого источника нет' : 'Кланов пока нет'}
+        description={
+          source
+            ? 'Выберите другой источник или покажите все кланы.'
+            : canManage
+              ? 'Создайте клан кнопкой «Новый клан» или подключите RNSquadJS — его кланы появятся здесь сами.'
+              : 'Кланы появятся, когда их создадут в панели или пришлёт RNSquadJS.'
         }
-      />
-
-      {err ? (
-        <InlineBanner
-          tone="crit"
-          title="Не удалось загрузить кланы"
-          description={err}
-          action={
-            <Button size="sm" onClick={() => void load()}>
-              Повторить
+        action={
+          source ? (
+            <Button size="sm" onClick={() => setSource('')}>
+              Показать все
             </Button>
-          }
-        />
-      ) : null}
-
-      <Toolbar
-        search={
-          <SearchField
-            value={q}
-            onCommit={setQ}
-            label="Поиск по кланам"
-            placeholder="Название или тег"
-            clearLabel="Очистить поиск"
-          />
-        }
-        filters={
-          phone ? (
-            <Select
-              aria-label="Сортировка"
-              size="sm"
-              value={sort}
-              onChange={(event) => {
-                const next = PHONE_SORTS.find((entry) => entry.value === event.target.value);
-                if (!next) return;
-                setSort(next.value);
-                setOrder(next.order);
-              }}
-            >
-              {PHONE_SORTS.map((entry) => (
-                <option key={entry.value} value={entry.value}>
-                  {entry.label}
-                </option>
-              ))}
-            </Select>
           ) : undefined
         }
-        {...resetProps}
-        summary={data ? `Найдено ${rows.length}${data.nextCursor ? '+' : ''}` : undefined}
       />
-
-      {loading ? (
-        <Card padding="none">
-          <SkeletonTable rows={8} cols={5} label="Загружаем кланы" />
-        </Card>
-      ) : !data ? null : rows.length === 0 ? (
-        <Card padding="none">
-          <EmptyState
-            variant={searching ? 'filtered' : 'initial'}
-            title={searching ? 'Ничего не нашлось' : 'Кланы ещё не созданы'}
-            description={
-              searching
-                ? 'Ни один клан не подходит под запрос.'
-                : 'Создайте первый клан, чтобы вести ростер и раздавать слоты приоритета.'
-            }
-            action={
-              searching ? <Button onClick={() => setQ('')}>Сбросить фильтр</Button> : undefined
-            }
-          />
-        </Card>
-      ) : phone ? (
-        <Card padding="none">
-          <ul aria-label="Кланы" className="divide-y divide-line">
-            {rows.map((clan) => {
-              const badge = priorityBadge(clan.priority_expires_at);
-              return (
-                <li key={clan.id}>
+    </Card>
+  ) : (
+    <Card padding="none">
+      <Table ariaLabel="Кланы">
+        <TableHead>
+          <tr>
+            <Th>Тег</Th>
+            <Th>Название</Th>
+            <Th>Источник</Th>
+            <Th align="right">Участников</Th>
+            <Th>Приоритет</Th>
+          </tr>
+        </TableHead>
+        <TableBody>
+          {list.items.map((clan) => {
+            const priority = priorityBadge(clan, now);
+            return (
+              <TableRow key={clan.id}>
+                <Td className="font-mono text-sm">{clan.tag}</Td>
+                <Td>
                   <Link
                     href={`/clans/${clan.id}`}
-                    className="flex flex-col gap-1 px-4 py-3 text-ink no-underline hover:bg-raised"
+                    className="font-medium underline-offset-2 hover:underline"
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-[13px] font-medium">{clan.name}</span>
-                      {clan.tag ? <Badge size="sm">{clan.tag}</Badge> : null}
-                    </span>
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-3">
-                      <span className="tabular-nums">
-                        {clan.member_count}{' '}
-                        {pluralize(clan.member_count, 'участник', 'участника', 'участников')}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <Badge size="sm" tone={PRIORITY_TONE[badge.tone]}>
-                        {badge.label}
-                      </Badge>
-                    </span>
+                    {clan.name}
                   </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-      ) : (
-        <Card padding="none">
-          <Table ariaLabel="Кланы">
-            <TableHead>
-              <TableRow>
-                <SortableTh
-                  sortKey="name"
-                  activeKey={sort}
-                  direction={order}
-                  onSort={changeSort}
-                  label="Название"
-                  directionText={SORT_DIRECTION_TEXT}
-                />
-                <Th>Тег</Th>
-                <SortableTh
-                  sortKey="members"
-                  activeKey={sort}
-                  direction={order}
-                  onSort={changeSort}
-                  label="Участников"
-                  directionText={SORT_DIRECTION_TEXT}
-                  align="right"
-                />
-                <Th>Срок приоритета</Th>
-                <Th>Источник</Th>
+                </Td>
+                <Td className="text-ink-2">{sourceLabel(clan.source)}</Td>
+                <Td align="right" className="tabular-nums">
+                  {clan.member_count}
+                </Td>
+                <Td>
+                  {priority ? (
+                    <Badge tone={priority.tone} size="sm">
+                      {priority.label}
+                    </Badge>
+                  ) : (
+                    <span className="text-ink-3">—</span>
+                  )}
+                </Td>
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((clan) => {
-                const badge = priorityBadge(clan.priority_expires_at);
-                return (
-                  <TableRow key={clan.id} interactive>
-                    <Td>
-                      <Link
-                        href={`/clans/${clan.id}`}
-                        className="font-medium text-accent no-underline hover:brightness-110"
-                      >
-                        {clan.name}
-                      </Link>
-                    </Td>
-                    <Td>{clan.tag ? <Badge size="sm">{clan.tag}</Badge> : '—'}</Td>
-                    <Td numeric>{clan.member_count}</Td>
-                    <Td>
-                      <Badge tone={PRIORITY_TONE[badge.tone]}>{badge.label}</Badge>
-                    </Td>
-                    <Td className="text-ink-2">
-                      {clan.source === 'rnsquadjs' ? 'RNSquadJS' : 'Панель'}
-                    </Td>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
-
-      {data?.nextCursor ? (
-        <div className="flex justify-center">
-          <Button onClick={() => void load(data.nextCursor)} loading={loadingMore}>
+            );
+          })}
+        </TableBody>
+      </Table>
+      {list.error ? (
+        <div className="p-3">
+          <InlineBanner tone="crit" title={list.error} />
+        </div>
+      ) : null}
+      {list.nextCursor ? (
+        <div className="flex justify-center p-3">
+          <Button size="sm" loading={list.loadingMore} onClick={list.requestMore}>
             Показать ещё
           </Button>
         </div>
       ) : null}
+    </Card>
+  );
 
-      <CreateClanModal
-        open={createOpen}
-        servers={servers}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(id) => router.push(`/clans/${id}`)}
+  return (
+    <PageContainer width="wide">
+      <PageHeader
+        title="Кланы"
+        subtitle="Кланы панели и кланы из RNSquadJS. Приоритет даёт участникам резервный слот до указанной даты."
+        actions={
+          canManage ? (
+            <Button variant="primary" onClick={() => setCreateOpen(true)}>
+              Новый клан
+            </Button>
+          ) : undefined
+        }
       />
+      <Toolbar
+        filters={
+          <>
+            <label htmlFor={sourceSelectId} className="sr-only">
+              Источник
+            </label>
+            <Select
+              id={sourceSelectId}
+              value={source}
+              onChange={(event) => setSource(event.target.value as SourceFilter)}
+            >
+              <option value="">Все источники</option>
+              <option value="panel">Панель</option>
+              <option value="rnsquadjs">RNSquadJS</option>
+            </Select>
+          </>
+        }
+      />
+      {body}
+      {canManage && createOpen ? (
+        <CreateClanModal
+          onClose={() => setCreateOpen(false)}
+          onCreated={(clan) => router.push(`/clans/${clan.id}`)}
+          onRejected={() => {
+            setCreateOpen(false);
+            setRejected(true);
+          }}
+        />
+      ) : null}
     </PageContainer>
   );
 }
 
-interface CreateClanForm {
-  name: string;
-  description: string;
-  tags: string;
-  max_priority_slots: string;
-  primary_server_id: string;
-  is_public: boolean;
-}
-
-const EMPTY_CREATE_FORM: CreateClanForm = {
-  name: '',
-  description: '',
-  tags: '',
-  max_priority_slots: '10',
-  primary_server_id: '',
-  is_public: false,
-};
-
 function CreateClanModal({
-  open,
-  servers,
   onClose,
   onCreated,
+  onRejected,
 }: {
-  open: boolean;
-  servers: ServerOption[];
   onClose: () => void;
-  onCreated: (id: string) => void;
+  onCreated: (clan: ClanDto) => void;
+  onRejected: () => void;
 }) {
-  const [form, setForm] = useState<CreateClanForm>(EMPTY_CREATE_FORM);
-  const [submitting, setSubmitting] = useState(false);
+  const formId = useId();
+  const [tag, setTag] = useState('');
+  const [name, setName] = useState('');
+  const [priority, setPriority] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  // The modal stays mounted between opens, so reset the form fields and stale error banner here.
-  useEffect(() => {
-    if (open) {
-      setForm(EMPTY_CREATE_FORM);
-      setError(null);
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tag.trim() || !name.trim()) {
+      setError('Укажите тег и название.');
+      return;
     }
-  }, [open]);
-
-  const submit = useCallback(async () => {
-    // Enter submits without the footer button's `loading` guard, so a second press would create the clan twice.
-    if (submitting) return;
-    const name = form.name.trim();
-    if (!name) {
-      setError('Название не может быть пустым.');
+    const until = fromDateTimeInput(priority);
+    if (until === undefined) {
+      setError('Не удалось прочитать дату окончания приоритета.');
       return;
     }
     setSubmitting(true);
     setError(null);
-    const tags = form.tags
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter((tag) => tag.length > 0);
-    const slots = Number.parseInt(form.max_priority_slots, 10);
     try {
-      const result = await apiResult<{ id: string }>('/api/v1/clans', {
-        method: 'POST',
-        json: {
-          name,
-          description: form.description.trim() ? form.description.trim() : null,
-          tags,
-          max_priority_slots: Number.isFinite(slots) ? slots : undefined,
-          primary_server_id: form.primary_server_id || null,
-          is_public: form.is_public,
-        },
+      const clan = await createClan({
+        tag: tag.trim(),
+        name: name.trim(),
+        priority_expires_at: until,
       });
-      if (!result.ok) {
-        setError(`Не удалось создать клан: ${clanErrorReason(result.error.codeOrStatus())}`);
-        return;
-      }
-      onCreated(result.data.id);
-    } catch (e) {
-      setError(describeLoadError(e));
-    } finally {
+      onCreated(clan);
+    } catch (thrown) {
+      const described = describeMutationError(thrown, CLAN_ERROR_MESSAGES);
+      if (described.rejected) onRejected();
+      else setError(described.message);
       setSubmitting(false);
     }
-  }, [form, onCreated, submitting]);
+  }
 
   return (
     <Modal
-      open={open}
-      onClose={onClose}
+      open
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
       title="Новый клан"
-      closeLabel="Закрыть"
-      dismissible={!submitting}
+      size="md"
+      mobileFullscreen
+      closeLabel="Закрыть окно"
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={submitting}>
+          <Button onClick={onClose} disabled={submitting}>
             Отмена
           </Button>
-          {/* Подтверждающая кнопка — справа, как требует HIG. Подвал диалога
-              лежит вне `<form>`, поэтому отправку он запускает тем же
-              обработчиком, что и Enter в поле. */}
-          <Button
-            variant="primary"
-            onClick={() => void submit()}
-            loading={submitting}
-            disabled={!form.name.trim()}
-          >
+          <Button type="submit" form={formId} variant="primary" loading={submitting}>
             Создать
           </Button>
         </>
       }
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-        className="space-y-4"
-      >
-        {error ? <InlineBanner tone="crit" title="Клан не создан" description={error} /> : null}
-
-        <FieldRow label="Название">
-          <TextInput
-            value={form.name}
-            maxLength={32}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-          />
-        </FieldRow>
-
-        <FieldRow label="Описание" hint="Необязательно.">
-          <Textarea
-            value={form.description}
-            maxLength={2000}
-            rows={3}
-            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-          />
-        </FieldRow>
-
-        <FieldRow label="Теги через запятую">
-          <TextInput
-            value={form.tags}
-            placeholder="напр. TAG, ALT"
-            onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-          />
-        </FieldRow>
-
-        <div className="grid grid-cols-2 gap-3">
-          <FieldRow label="Слотов приоритета">
+      <form id={formId} onSubmit={submit} className="space-y-4">
+        {error ? <InlineBanner tone="crit" title={error} /> : null}
+        <div className="grid gap-4 sm:grid-cols-[10rem_1fr]">
+          <FieldRow label="Тег">
             <TextInput
-              type="number"
-              min={0}
-              max={999}
-              value={form.max_priority_slots}
-              onChange={(e) => setForm((f) => ({ ...f, max_priority_slots: e.target.value }))}
+              value={tag}
+              maxLength={CLAN_TAG_MAX}
+              onChange={(e) => setTag(e.target.value)}
             />
           </FieldRow>
-          <FieldRow label="Основной сервер">
-            <Select
-              value={form.primary_server_id}
-              onChange={(e) => setForm((f) => ({ ...f, primary_server_id: e.target.value }))}
-            >
-              <option value="">Без привязки</option>
-              {servers.map((server) => (
-                <option key={server.id} value={server.id}>
-                  {server.display_name}
-                </option>
-              ))}
-            </Select>
+          <FieldRow label="Название">
+            <TextInput
+              value={name}
+              maxLength={CLAN_NAME_MAX}
+              onChange={(e) => setName(e.target.value)}
+            />
           </FieldRow>
         </div>
-
-        <div className="flex flex-wrap gap-4">
-          <Checkbox
-            label="Публичный клан"
-            checked={form.is_public}
-            onChange={(e) => setForm((f) => ({ ...f, is_public: e.target.checked }))}
+        <FieldRow label="Приоритет до" hint="Пусто — без приоритета.">
+          <TextInput
+            type="datetime-local"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value)}
           />
-        </div>
+        </FieldRow>
       </form>
     </Modal>
   );
