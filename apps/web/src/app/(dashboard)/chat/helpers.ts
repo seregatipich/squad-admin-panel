@@ -1,9 +1,14 @@
+import type { ChatListQuery } from '@/lib/data/chat';
+import type { ChatChannel as ArchiveChannel, ChatDto } from '@/lib/data/dto';
+import { CHAT_CHANNELS } from '@/lib/data/dto';
+import { type PlayerId, parsePlayerId, playerHref as playerPageHref } from '@/lib/ids';
 import type { ChatChannel, ChatMessage } from '@/lib/live-bus';
 
-export const CHAT_SCOPES = ['all', 'team', 'squad', 'admin', 'broadcast', 'direct'] as const;
-export type ChatScope = (typeof CHAT_SCOPES)[number];
+/** Каналы архива — ровно те, что пишет бэкенд (`ChatDto.channel`). */
+export const CHAT_SCOPES = CHAT_CHANNELS;
+export type ChatScope = ArchiveChannel;
 
-const PAGE_LIMIT = 100;
+export const CHAT_PAGE_LIMIT = 100;
 const LIVE_CAP = 200;
 
 export type ScopeIconKey = 'globe' | 'users' | 'shield' | 'wrench' | 'megaphone' | 'mail' | 'chat';
@@ -16,29 +21,12 @@ export interface ScopeMeta {
 
 export const SCOPE_META: Record<ChatScope, ScopeMeta> = {
   all: { labelRu: 'Общий', icon: 'globe' },
-  team: {
-    labelRu: 'Команда',
-    icon: 'users',
-  },
-  squad: {
-    labelRu: 'Отряд',
-    icon: 'shield',
-  },
+  team: { labelRu: 'Команда', icon: 'users' },
+  squad: { labelRu: 'Отряд', icon: 'shield' },
   admin: { labelRu: 'Админ', icon: 'wrench' },
-  broadcast: {
-    labelRu: 'Бродкаст',
-    icon: 'megaphone',
-  },
-  direct: {
-    labelRu: 'Личное',
-    icon: 'mail',
-  },
 };
 
-const FALLBACK_SCOPE_META: ScopeMeta = {
-  labelRu: 'Прочее',
-  icon: 'chat',
-};
+const FALLBACK_SCOPE_META: ScopeMeta = { labelRu: 'Прочее', icon: 'chat' };
 
 function isChatScope(value: string): value is ChatScope {
   return (CHAT_SCOPES as readonly string[]).includes(value);
@@ -55,15 +43,21 @@ const CHANNEL_SCOPE: Record<ChatChannel, ChatScope> = {
   ChatAdmin: 'admin',
 };
 
+/** Канал живого кадра (`ChatAll`…) → канал архива. */
 export function channelToScope(channel: ChatChannel): ChatScope {
   return CHANNEL_SCOPE[channel] ?? 'all';
 }
 
+/**
+ * Фильтры архива в URL. Бэкенд принимает один сервер (`server_id`) и не фильтрует по
+ * каналу; `serverIds` — массив ради совместимости ссылок (`?server=`), читается первый.
+ */
 export interface ChatFilters {
+  /** Ник, `players.id`, SteamID64 или EOS ID; ник сводится к id через `resolvePlayerRef`. */
   playerQuery: string;
   text: string;
   serverIds: string[];
-  scopes: ChatScope[];
+  /** Дни `YYYY-MM-DD` (локальные), включительно. */
   from: string;
   to: string;
   flaggedOnly: boolean;
@@ -73,7 +67,6 @@ export const EMPTY_FILTERS: ChatFilters = {
   playerQuery: '',
   text: '',
   serverIds: [],
-  scopes: [],
   from: '',
   to: '',
   flaggedOnly: false,
@@ -90,13 +83,11 @@ function normalizeDate(raw: string | null): string {
 }
 
 export function parseFilters(params: ParamsLike): ChatFilters {
-  const scopes = params.getAll('scope').filter(isChatScope);
-  const serverIds = params.getAll('server').filter((id) => id.length > 0);
+  const server = params.getAll('server').find((id) => id.length > 0);
   return {
     playerQuery: params.get('player')?.trim() ?? '',
     text: params.get('text')?.trim() ?? '',
-    serverIds,
-    scopes,
+    serverIds: server ? [server] : [],
     from: normalizeDate(params.get('from')),
     to: normalizeDate(params.get('to')),
     flaggedOnly: params.get('flagged') === '1',
@@ -107,44 +98,42 @@ export function buildQueryString(filters: ChatFilters): string {
   const params = new URLSearchParams();
   if (filters.playerQuery) params.set('player', filters.playerQuery);
   if (filters.text) params.set('text', filters.text);
-  for (const serverId of filters.serverIds) params.append('server', serverId);
-  for (const scope of filters.scopes) params.append('scope', scope);
+  const server = filters.serverIds[0];
+  if (server) params.set('server', server);
   if (filters.from) params.set('from', filters.from);
   if (filters.to) params.set('to', filters.to);
   if (filters.flaggedOnly) params.set('flagged', '1');
   return params.toString();
 }
 
-function dayStartIso(day: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+function localDay(day: string, offsetDays = 0): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return undefined;
   const parsed = new Date(`${day}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  if (Number.isNaN(parsed.getTime())) return undefined;
+  parsed.setDate(parsed.getDate() + offsetDays);
+  return parsed.toISOString();
 }
 
-function dayEndIso(day: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const parsed = new Date(`${day}T23:59:59.999`);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
-
-export function buildApiQuery(
+/**
+ * Запрос `GET /chat` из фильтров. `from` — начало дня, `to` — начало следующего дня
+ * (у бэкенда `to` исключающий). Без `from` бэкенд берёт сутки до `to`.
+ */
+export function chatListQuery(
   filters: ChatFilters,
-  cursor?: string | null,
-  limit: number = PAGE_LIMIT,
-): string {
-  const params = new URLSearchParams();
-  if (filters.playerQuery) params.set('playerQuery', filters.playerQuery);
-  if (filters.text) params.set('text', filters.text);
-  for (const serverId of filters.serverIds) params.append('serverId', serverId);
-  for (const scope of filters.scopes) params.append('scope', scope);
-  const fromIso = dayStartIso(filters.from);
-  if (fromIso) params.set('from', fromIso);
-  const toIso = dayEndIso(filters.to);
-  if (toIso) params.set('to', toIso);
-  if (filters.flaggedOnly) params.set('flaggedOnly', 'true');
-  params.set('limit', String(limit));
-  if (cursor) params.set('cursor', cursor);
-  return params.toString();
+  playerRef: string | undefined,
+  cursor: string | null = null,
+  limit: number = CHAT_PAGE_LIMIT,
+): ChatListQuery {
+  return {
+    serverId: filters.serverIds[0],
+    playerRef,
+    q: filters.text || undefined,
+    flagged: filters.flaggedOnly || undefined,
+    from: localDay(filters.from),
+    to: localDay(filters.to, 1),
+    cursor,
+    limit,
+  };
 }
 
 export function hasDateFilter(filters: ChatFilters): boolean {
@@ -156,13 +145,16 @@ export function hasActiveFilters(filters: ChatFilters): boolean {
     Boolean(filters.playerQuery) ||
     Boolean(filters.text) ||
     filters.serverIds.length > 0 ||
-    filters.scopes.length > 0 ||
-    Boolean(filters.from) ||
-    Boolean(filters.to) ||
+    hasDateFilter(filters) ||
     filters.flaggedOnly
   );
 }
 
+/**
+ * Старая форма строки архива (`/api/v1/chat/messages`). Читается только экраном сервера
+ * (`servers/[id]/chat`), пока он не перешёл на `ChatDto`; архив её больше не использует.
+ * @deprecated архив чата — `ChatDto` из `@/lib/data/dto`.
+ */
 export interface ChatApiItem {
   id: number;
   serverId: string;
@@ -178,32 +170,29 @@ export interface ChatApiItem {
 
 export interface ChatRow {
   key: string;
-  id: string;
-  playerId: string | null;
-  nickname: string;
+  playerId: PlayerId | null;
+  /** Ник из живого кадра; у строк архива ника нет — он подтягивается по `playerId`. */
+  liveName: string | null;
   scope: ChatScope;
   message: string;
   teamId: number | null;
   serverId: string;
   sentAt: string;
   isFlagged: boolean;
-  source: string;
   live: boolean;
 }
 
-export function apiItemToRow(item: ChatApiItem): ChatRow {
+export function dtoToRow(dto: ChatDto): ChatRow {
   return {
-    key: `db:${item.id}`,
-    id: String(item.id),
-    playerId: item.player.id,
-    nickname: item.player.nickname,
-    scope: isChatScope(item.scope) ? item.scope : 'all',
-    message: item.message,
-    teamId: item.teamId,
-    serverId: item.serverId,
-    sentAt: item.sentAt,
-    isFlagged: item.isFlagged,
-    source: item.source,
+    key: `db:${dto.server_id}:${dto.event_id}`,
+    playerId: dto.player_id,
+    liveName: null,
+    scope: isChatScope(dto.channel) ? dto.channel : 'all',
+    message: dto.message,
+    teamId: dto.team_id,
+    serverId: dto.server_id,
+    sentAt: dto.at,
+    isFlagged: dto.is_flagged,
     live: false,
   };
 }
@@ -211,31 +200,32 @@ export function apiItemToRow(item: ChatApiItem): ChatRow {
 export function liveMessageToRow(message: ChatMessage): ChatRow {
   return {
     key: `live:${message.id}`,
-    id: message.id,
-    playerId: message.player_id,
-    nickname: message.player_name,
+    playerId: message.player_id === null ? null : parsePlayerId(message.player_id),
+    liveName: message.player_name,
     scope: channelToScope(message.channel),
     message: message.message,
     teamId: null,
     serverId: message.server_id,
     sentAt: message.ts,
     isFlagged: false,
-    source: 'log',
     live: true,
   };
 }
 
+function words(text: string): string[] {
+  return text.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
 /**
- * Whether a live frame passes the cheap client-side filters (server, channel, text). The player
- * filter is not evaluated: the archive matches past nicknames, SteamID64 and EOS ID, so the
- * caller refetches the archive head instead of appending the frame.
+ * Проходит ли живой кадр дешёвые фильтры на клиенте (сервер, текст — все слова, как
+ * `plainto_tsquery`). Фильтр игрока не проверяется: вызывающий перечитывает голову архива.
  */
 export function liveRowMatchesFilters(row: ChatRow, filters: ChatFilters): boolean {
   if (filters.flaggedOnly) return false;
-  if (filters.serverIds.length > 0 && !filters.serverIds.includes(row.serverId)) return false;
-  if (filters.scopes.length > 0 && !filters.scopes.includes(row.scope)) return false;
-  if (filters.text && !row.message.toLowerCase().includes(filters.text.toLowerCase())) return false;
-  return true;
+  const server = filters.serverIds[0];
+  if (server && row.serverId !== server) return false;
+  const message = row.message.toLowerCase();
+  return words(filters.text).every((word) => message.includes(word));
 }
 
 export function prependLiveRow(
@@ -249,9 +239,8 @@ export function prependLiveRow(
 }
 
 /**
- * Prepends the rows of a freshly fetched archive head that the list does not hold yet.
- * `head` is the newest page, newest first; rows already present (by key) are dropped so the
- * paging cursor stays valid. Returns `current` unchanged when nothing is new.
+ * Добавляет сверху строки свежей головы архива, которых в списке ещё нет (по `key`), так что
+ * курсор пагинации остаётся верным. Возвращает `current`, если нового нет.
  */
 export function mergeHeadRows(current: ChatRow[], head: ChatRow[]): ChatRow[] {
   const known = new Set(current.map((row) => row.key));
@@ -260,7 +249,7 @@ export function mergeHeadRows(current: ChatRow[], head: ChatRow[]): ChatRow[] {
 }
 
 function rowSignature(row: ChatRow): string {
-  return `${row.serverId}|${row.sentAt}|${row.playerId ?? ''}|${row.message}`;
+  return `${row.serverId}|${Date.parse(row.sentAt)}|${row.playerId ?? ''}|${row.message}`;
 }
 
 export function combineRows(liveRows: ChatRow[], pageRows: ChatRow[]): ChatRow[] {
@@ -270,20 +259,14 @@ export function combineRows(liveRows: ChatRow[], pageRows: ChatRow[]): ChatRow[]
 }
 
 export function playerHref(row: ChatRow): string | null {
-  return row.playerId ? `/all-players/${row.playerId}` : null;
+  return row.playerId === null ? null : playerPageHref(row.playerId);
 }
 
-export function formatArchiveTime(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return '—';
-  return parsed.toLocaleString('ru-RU', {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+/** Подпись автора: ник живого кадра, затем ник из профиля, затем `#id`; без игрока — «Сервер». */
+export function rowAuthor(row: ChatRow, names: ReadonlyMap<PlayerId, string | null>): string {
+  if (row.liveName) return row.liveName;
+  if (row.playerId === null) return 'Сервер';
+  return names.get(row.playerId) ?? `#${row.playerId}`;
 }
 
 export interface TeamFlagMeta {
