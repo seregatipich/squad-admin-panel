@@ -1,9 +1,8 @@
 'use client';
 
-import type { ServerListResponse } from '@squad/shared-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DownloadLink } from '@/components/DownloadLink';
 import { FilterDrawer, LoadMoreFooter } from '@/components/ListControls';
+import { LoadFailureState } from '@/components/LoadFailureState';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -11,38 +10,35 @@ import {
   DropdownMenuTrigger,
 } from '@/components/shadcn/dropdown-menu';
 import {
-  Badge,
   Button,
   Card,
   ChevronDownIcon,
-  CloseIcon,
-  IconButton,
+  EmptyState,
   InlineBanner,
   SearchField,
   Toolbar,
   type ToolbarProps,
 } from '@/components/ui';
-import { apiFetch, apiResult } from '@/lib/api';
-import { mergeServerOptions, type ServerOption } from '@/lib/list-filters';
+import { classifyLoadFailure } from '@/lib/data/access';
+import type { EventRecord, PlayerSummary, ServerRef } from '@/lib/data/dto';
+import { listEvents } from '@/lib/data/events';
+import { type PlayerRefResolution, playerLabel, resolvePlayerId } from '@/lib/data/players';
+import { listServerRefs } from '@/lib/data/servers';
 import { mergeById, useCursorList } from '@/lib/use-cursor-list';
 import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource, usePolledResource } from '@/lib/use-polled-resource';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import { useUrlFilters } from '@/lib/use-url-filters';
 import { EnvelopeModal } from './EnvelopeModal';
 import { FilterBar, FilterPanel } from './EventFilterPanel';
 import { EventList } from './EventList';
 import {
-  buildCountApiQuery,
-  buildExportApiQuery,
-  buildListApiQuery,
   buildQueryString,
-  type EventListItem,
-  type EventListResponse,
+  defaultFilters,
   type EventsAppendedBatch,
-  EXPORT_ROW_LIMIT,
-  eventServer,
+  eventKey,
   eventsBatchAffectsList,
-  kindOptionsFromEvents,
+  eventsQuery,
+  hasActiveFilters,
   PAGE_LIMIT,
   parseFilters,
 } from './helpers';
@@ -54,9 +50,34 @@ const MAX_CATCHUP_PAGES = 10;
 /** Верхняя граница длины списка: не даёт долгоживущей вкладке расти вечно. */
 const ITEMS_CAP = 1000;
 
-const NO_SERVERS: ServerOption[] = [];
+const NO_SERVERS: readonly ServerRef[] = [];
 
-const eventId = (event: EventListItem) => event.event_id;
+/** Фильтр игрока: `GET /events` принимает только `players.id`, ник и SteamID сводятся к нему. */
+type PlayerFilterState =
+  | PlayerRefResolution
+  | { readonly kind: 'resolving' }
+  | { readonly kind: 'failed'; readonly error: unknown };
+
+function usePlayerId(query: string): PlayerFilterState {
+  const [resolved, setResolved] = useState<{ query: string; state: PlayerFilterState } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+    resolvePlayerId(query, { signal: controller.signal }).then(
+      (state) => {
+        if (!controller.signal.aborted) setResolved({ query, state });
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setResolved({ query, state: { kind: 'failed', error } });
+      },
+    );
+    return () => controller.abort();
+  }, [query]);
+  if (!query) return { kind: 'none' };
+  return resolved?.query === query ? resolved.state : { kind: 'resolving' };
+}
 
 /**
  * Журнал событий: список конвертов с фильтрами и постраничной подгрузкой.
@@ -71,10 +92,16 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   const { filters, navigate } = useUrlFilters(parseFilters, buildQueryString);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const fetchedServers =
-    useApiResource<ServerListResponse>('/api/v1/servers', { enabled: !lockedServerId }).data
-      ?.items ?? NO_SERVERS;
-  const [selected, setSelected] = useState<EventListItem | null>(null);
+  const servers =
+    usePolledResource(lockedServerId ? null : 'events:servers', () => listServerRefs()).data ??
+    NO_SERVERS;
+  const serverNames = useMemo(() => new Map(servers.map((s) => [s.id, s.name])), [servers]);
+  const [selected, setSelected] = useState<EventRecord | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
+  const player = usePlayerId(filters.playerQuery);
+  const playerId = player.kind === 'ref' ? player.ref : undefined;
+  // Пока игрок не сведён к одному `players.id`, журнал не запрашивается — иначе показался бы весь.
+  const listBlocked = player.kind !== 'none' && player.kind !== 'ref';
   // «Идентификатор» — колонка шума, по умолчанию скрыта в «Колонки ▾» (§2.D, P2-10); только вид.
   const [showId, setShowId] = useState(false);
 
@@ -86,16 +113,24 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   const missedWhileLoadingRef = useRef(false);
 
   const fetchPage = useCallback(
-    (cursor: string | null) =>
-      apiFetch<EventListResponse>(
-        `/api/v1/events?${buildListApiQuery(filters, { cursor, limit: PAGE_LIMIT, lockedServerId })}`,
-      ).then((data) => ({ items: data.items, nextCursor: data.next_cursor })),
-    [filters, lockedServerId],
+    async (cursor: string | null) => {
+      if (listBlocked) return { items: [] as EventRecord[], nextCursor: null };
+      const page = await listEvents(
+        eventsQuery(filters, { cursor, limit: PAGE_LIMIT, lockedServerId, playerId }),
+      );
+      return { items: [...page.items], nextCursor: page.next_cursor };
+    },
+    [filters, lockedServerId, playerId, listBlocked],
   );
-  const list = useCursorList({
+  const list = useCursorList<EventRecord>({
     fetchPage,
-    getId: eventId,
+    getId: eventKey,
+    onFirstPageError: (error) => {
+      setFailure(error);
+      return true;
+    },
     onRestart: () => {
+      setFailure(null);
       missedWhileLoadingRef.current = false;
       // A refresh scheduled under the previous query would merge that query's
       // rows into the list this first page is about to replace.
@@ -105,22 +140,16 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     },
   });
   const { items, setItems, loading, error, track, replaceList } = list;
+  const loadFailure =
+    player.kind === 'failed'
+      ? classifyLoadFailure(player.error)
+      : failure === null
+        ? null
+        : classifyLoadFailure(failure);
   const itemsRef = useRef(items);
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
-
-  // A failed count is unknown, not zero: `total: 0` would read as "there are no events".
-  const count = usePolledResource<{ total: number | null; estimated?: boolean }>(
-    `events-count:${lockedServerId ?? ''}:${buildQueryString(filters)}`,
-    (signal) =>
-      apiFetch(`/api/v1/events/count?${buildCountApiQuery(filters, { lockedServerId })}`, {
-        signal,
-      }),
-  );
-  const total = count.data?.total ?? null;
-  const totalEstimated = count.data?.estimated === true;
-  const addToTotal = count.setData;
 
   // Живая лента: кадр `server.events.appended` не несёт событий, поэтому список подтягивает
   // первую страницу через REST (с проверкой прав) не чаще раза в LIVE_REFRESH_MS.
@@ -137,8 +166,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       // One refresh sees only PAGE_LIMIT new rows and the cursor resumes from the *old* head, so
       // walk forward page by page (bounded) until a known row is found; otherwise a burst larger
       // than one page leaves a permanent gap.
-      const known = new Set(itemsRef.current.map(eventId));
-      let collected: EventListItem[] = [];
+      const known = new Set(itemsRef.current.map(eventKey));
+      let collected: EventRecord[] = [];
       let cursor: string | undefined;
       // Cursor after the last collected row: it resumes paging from there when
       // `collected` replaces the list.
@@ -146,14 +175,13 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       let joinsKnownRows = false;
       let reachedEnd = false;
       for (let page = 0; page < MAX_CATCHUP_PAGES; page++) {
-        const result = await apiResult<EventListResponse>(
-          `/api/v1/events?${buildListApiQuery(filters, { limit: PAGE_LIMIT, cursor, lockedServerId })}`,
-        );
-        if (!result.ok) break;
-        const data = result.data;
+        const data = await listEvents(
+          eventsQuery(filters, { limit: PAGE_LIMIT, cursor, lockedServerId, playerId }),
+        ).catch(() => null);
+        if (data === null) break;
         collected = collected.concat(data.items);
         tailCursor = data.next_cursor;
-        if (data.items.some((event) => known.has(event.event_id))) {
+        if (data.items.some((event) => known.has(eventKey(event)))) {
           joinsKnownRows = true;
           break;
         }
@@ -164,12 +192,6 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         cursor = data.next_cursor;
       }
       if (!isCurrent()) return;
-      const added = collected.filter((event) => !known.has(event.event_id)).length;
-      if (added > 0) {
-        addToTotal((current) =>
-          current?.total == null ? current : { ...current, total: current.total + added },
-        );
-      }
       // Rows between the fetched prefix and the list's old head are missing
       // when the walk neither met a known row nor reached the end of the data
       // (the page budget ran out, or a page failed). Splicing would leave a
@@ -177,12 +199,12 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
       const hasGap = collected.length > 0 && !joinsKnownRows && !reachedEnd;
       // A long-lived tab must not grow this list forever. The paging cursor points past the
       // loaded tail, so trimming the tail would lose rows; restart paging from the fetched prefix.
-      const overflows = mergeById(collected, itemsRef.current, eventId).length > ITEMS_CAP;
+      const overflows = mergeById(collected, itemsRef.current, eventKey).length > ITEMS_CAP;
       if (hasGap || overflows) {
         replaceList(collected, tailCursor);
         return;
       }
-      setItems((prev) => mergeById(collected, prev, eventId));
+      setItems((prev) => mergeById(collected, prev, eventKey));
     } catch {
       // Живое обновление — надбавка; при ошибке список просто ждёт следующего кадра.
     } finally {
@@ -197,7 +219,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         }, LIVE_REFRESH_MS);
       }
     }
-  }, [filters, lockedServerId, track, replaceList, setItems, addToTotal]);
+  }, [filters, lockedServerId, playerId, track, replaceList, setItems]);
 
   const scheduleHeadRefresh = useCallback(() => {
     if (liveTimerRef.current) return;
@@ -210,14 +232,14 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
 
   const onEventsAppended = useCallback(
     (event: { data: EventsAppendedBatch }) => {
-      if (!eventsBatchAffectsList(event.data, filters, lockedServerId)) return;
+      if (listBlocked || !eventsBatchAffectsList(event.data, filters, lockedServerId)) return;
       if (loading) {
         missedWhileLoadingRef.current = true;
         return;
       }
       scheduleHeadRefresh();
     },
-    [filters, loading, lockedServerId, scheduleHeadRefresh],
+    [filters, listBlocked, loading, lockedServerId, scheduleHeadRefresh],
   );
   useLiveSubscription('server.events.appended', onEventsAppended);
   useEffect(() => {
@@ -233,33 +255,12 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     [],
   );
 
-  const serverOptions = useMemo(
-    () => mergeServerOptions(fetchedServers, items, eventServer),
-    [fetchedServers, items],
-  );
-
-  const kindOptions = useMemo(() => kindOptionsFromEvents(items), [items]);
-
-  const exportHref = `/api/v1/events/export?${buildExportApiQuery(filters, { lockedServerId })}`;
-
-  const filtersApplied =
-    filters.kinds.length > 0 ||
-    filters.servers.length > 0 ||
-    filters.playerQuery !== '' ||
-    filters.ruleId !== '' ||
-    filters.preset !== 'all';
+  const filtersApplied = hasActiveFilters(filters);
 
   const resetFilters = useCallback(() => {
-    navigate({
-      kinds: [],
-      servers: [],
-      playerQuery: '',
-      ruleId: '',
-      preset: 'all',
-      from: '',
-      to: '',
-    });
-  }, [navigate]);
+    const { servers: _servers, ...rest } = defaultFilters();
+    navigate(lockedServerId ? rest : defaultFilters());
+  }, [navigate, lockedServerId]);
 
   const resetProps: ToolbarProps = filtersApplied
     ? { onReset: resetFilters, resetLabel: 'Сбросить фильтр' }
@@ -268,8 +269,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
   const filterPanel = (
     <FilterPanel
       filters={filters}
-      servers={serverOptions}
-      kinds={kindOptions}
+      servers={servers}
       lockedServerId={lockedServerId}
       onChange={navigate}
     />
@@ -279,6 +279,14 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
     <div className="space-y-4">
       {lockedServerId ? (
         <h2 className="text-[17px] font-semibold text-ink">Журнал событий</h2>
+      ) : null}
+
+      {player.kind === 'ambiguous' ? (
+        <AmbiguousPlayer
+          input={player.input}
+          candidates={player.candidates}
+          onPick={(id) => navigate({ playerQuery: String(id) })}
+        />
       ) : null}
 
       {error ? (
@@ -299,8 +307,8 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
           <SearchField
             value={filters.playerQuery}
             onCommit={(next) => navigate({ playerQuery: next.trim() })}
-            label="Поиск по игроку"
-            placeholder="Ник игрока"
+            label="Игрок (ник, SteamID64 или EOS ID)"
+            placeholder="Ник, SteamID64 или EOS ID"
             clearLabel="Очистить поиск"
           />
         }
@@ -310,8 +318,7 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
             <div className="hidden flex-wrap items-center gap-2 lg:flex">
               <FilterBar
                 filters={filters}
-                servers={serverOptions}
-                kinds={kindOptions}
+                servers={servers}
                 lockedServerId={lockedServerId}
                 onChange={navigate}
               />
@@ -322,15 +329,11 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
           </>
         }
         {...resetProps}
-        summary={total === null ? 'Всего: …' : `Всего: ${totalEstimated ? '≈' : ''}${total}`}
+        summary={
+          items.length > 0 ? `Загружено: ${items.length}${list.nextCursor ? '+' : ''}` : undefined
+        }
         actions={
           <>
-            {total !== null && total > EXPORT_ROW_LIMIT ? (
-              <span className="text-xs text-ink-3">
-                В выгрузку попадут первые {EXPORT_ROW_LIMIT.toLocaleString('ru-RU')} событий
-              </span>
-            ) : null}
-            <DownloadLink href={exportHref}>Экспорт CSV</DownloadLink>
             {/* На телефоне — лента без колонок, меню там не нужно. */}
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -352,41 +355,49 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         }
       />
 
-      {filters.ruleId ? (
-        <div className="flex items-center gap-1">
-          <Badge tone="accent">Правило: {filters.ruleId.slice(0, 8)}…</Badge>
-          <IconButton
-            icon={<CloseIcon className="size-3.5" />}
-            label="Убрать фильтр по правилу"
-            onClick={() => navigate({ ruleId: '' })}
-          />
-        </div>
-      ) : null}
-
       <div>
         <div className="min-w-0">
-          <Card padding="none">
-            <EventList
-              items={items}
-              loading={loading}
-              failed={error !== null}
-              filtersApplied={filtersApplied}
-              showServer={!lockedServerId}
-              showId={showId}
-              onSelect={setSelected}
-              onResetFilters={resetFilters}
+          {loadFailure ? (
+            <LoadFailureState failure={loadFailure} subject="журнал событий" onRetry={list.retry} />
+          ) : player.kind === 'ambiguous' ? null : player.kind === 'unknown' ? (
+            <EmptyState
+              variant="filtered"
+              title="Игрок не найден"
+              description={`Ни один игрок не подходит под «${player.input}» — ни по нику (включая прошлые), ни по SteamID64 или EOS ID.`}
+              action={<Button onClick={() => navigate({ playerQuery: '' })}>Убрать игрока</Button>}
             />
+          ) : (
+            <Card padding="none">
+              <EventList
+                items={items}
+                loading={loading || player.kind === 'resolving'}
+                failed={error !== null}
+                filtersApplied={filtersApplied}
+                defaultWindow={filters.preset === '24h'}
+                showServer={!lockedServerId}
+                serverNames={serverNames}
+                showId={showId}
+                onSelect={setSelected}
+                onResetFilters={resetFilters}
+              />
 
-            <div ref={list.sentinelRef} />
+              <div ref={list.sentinelRef} />
 
-            <LoadMoreFooter
-              bordered
-              hasMore={list.nextCursor !== null}
-              loadingMore={list.loadingMore}
-              onLoadMore={list.requestMore}
-              endLabel={!loading && items.length > 0 ? 'Больше событий нет' : undefined}
-            />
-          </Card>
+              <LoadMoreFooter
+                bordered
+                hasMore={list.nextCursor !== null}
+                loadingMore={list.loadingMore}
+                onLoadMore={list.requestMore}
+                endLabel={
+                  !loading && items.length > 0
+                    ? filters.preset === '24h'
+                      ? 'Это все события за последние 24 часа. Более ранние — через «Период».'
+                      : 'Больше событий нет'
+                    : undefined
+                }
+              />
+            </Card>
+          )}
         </div>
       </div>
 
@@ -394,7 +405,39 @@ export function EventsBrowser({ lockedServerId }: { lockedServerId?: string }) {
         {filterPanel}
       </FilterDrawer>
 
-      <EnvelopeModal event={selected} onClose={() => setSelected(null)} />
+      <EnvelopeModal
+        event={selected}
+        serverName={selected ? (serverNames.get(selected.server_id) ?? null) : null}
+        onClose={() => setSelected(null)}
+      />
     </div>
+  );
+}
+
+/** Ник подошёл нескольким игрокам: выбрать одного, а не показывать чужой журнал. */
+function AmbiguousPlayer({
+  input,
+  candidates,
+  onPick,
+}: {
+  input: string;
+  candidates: readonly PlayerSummary[];
+  onPick: (id: number) => void;
+}) {
+  return (
+    <InlineBanner
+      tone="info"
+      title={`Под «${input}» подходят несколько игроков`}
+      description="Выберите, чьи события показать. Если нужного нет — уточните ник или вставьте SteamID64."
+      action={
+        <div className="flex flex-wrap gap-1.5">
+          {candidates.map((candidate) => (
+            <Button key={candidate.id} size="sm" onClick={() => onPick(candidate.id)}>
+              {playerLabel(candidate)}
+            </Button>
+          ))}
+        </div>
+      }
+    />
   );
 }
