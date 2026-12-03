@@ -188,19 +188,17 @@ describe('isLedgerOnlyUnbanRefusal', () => {
 });
 
 describe('describeMarkError / isStaleMarkError', () => {
+  const envelope = (code: string) => ({ code, message: code, details: null, request_id: 'r1' });
+
   it('translates duplicate and missing mark codes', () => {
-    expect(describeMarkError(apiError(409, { error: 'mark_already_active' }))).toContain(
-      'уже стоит',
-    );
-    expect(describeMarkError(apiError(409, { error: 'mark_already_cleared' }))).toContain(
-      'уже снята',
-    );
+    expect(describeMarkError(apiError(409, envelope('mark_exists')))).toContain('уже стоит');
+    expect(describeMarkError(apiError(404, envelope('not_found')))).toContain('уже снята');
   });
 
   it('flags only the out-of-sync codes as stale', () => {
-    expect(isStaleMarkError(apiError(409, { error: 'mark_already_active' }))).toBe(true);
-    expect(isStaleMarkError(apiError(409, { error: 'mark_already_cleared' }))).toBe(true);
-    expect(isStaleMarkError(apiError(403, { error: 'forbidden' }))).toBe(false);
+    expect(isStaleMarkError(apiError(409, envelope('mark_exists')))).toBe(true);
+    expect(isStaleMarkError(apiError(404, envelope('not_found')))).toBe(true);
+    expect(isStaleMarkError(apiError(403, envelope('forbidden')))).toBe(false);
     expect(isStaleMarkError(new Error('x'))).toBe(false);
   });
 });
