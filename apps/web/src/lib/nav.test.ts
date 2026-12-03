@@ -60,6 +60,7 @@ describe('NAV_GROUPS', () => {
     ['/settings/ban-sources', 'bans:read'],
     ['/settings/groups', 'roles:read'],
     ['/settings/chat-flags', 'bans:rules_manage'],
+    ['/clans', 'clans:read'],
     ['/settings/alt-detection', 'alts:read'],
     ['/settings/remote-lists', 'servers:read'],
   ])('gates %s on %s, which its API requires', (href, permission) => {
