@@ -154,6 +154,7 @@ export const ru = {
   // tree reuse their `nav.*` label, so the tab title and the menu never drift.
   'title.login': 'Вход',
   'title.setup': 'Настройка панели',
+  'title.unavailable': 'Сервис недоступен',
   'title.me': 'Личный кабинет',
   'title.whitelistRequest': 'Заявка на whitelist / VIP',
   'title.player': 'Игрок',
