@@ -59,23 +59,3 @@ export function isRouteHidden(href: string): boolean {
   const path = href.split(/[?#]/, 1)[0] ?? href;
   return HIDDEN_ROUTE_PREFIXES.some((prefix) => matchesPrefix(path, prefix));
 }
-
-/**
- * Named flags that are independent of the route registry. A flag defaults to
- * off until the backend has the matching routes. Consumers read it through
- * {@link isFeatureEnabled}.
- */
-export const FEATURES = {
-  /**
-   * Profile evidence / timecodes (`EvidenceSection`, `VideoWithTimecodes`).
-   * Off: garnison-backend has no media, stream or timecodes routes.
-   */
-  playerEvidence: false,
-} as const;
-
-export type FeatureFlag = keyof typeof FEATURES;
-
-/** Whether a named feature flag is on. Currently a compile-time constant. */
-export function isFeatureEnabled(flag: FeatureFlag): boolean {
-  return FEATURES[flag];
-}
