@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let busState: 'connecting' | 'open' | 'closed' = 'open';
 vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: vi.fn(),
   useLiveBusState: vi.fn(() => busState),
 }));
 
