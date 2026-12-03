@@ -1,10 +1,9 @@
 import type { ServerListItem, ServerListResponse } from '@squad/shared-types';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { LogList } from '@/components/LogList';
 import { InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
-import { requireSession, SESSION_COOKIE } from '@/lib/dal';
+import { forwardedCookieHeader, requireSession } from '@/lib/dal';
 import { pageTitle } from '@/lib/page-title';
 
 export const dynamic = 'force-dynamic';
@@ -16,13 +15,11 @@ export default async function LogsPage() {
   if (!me.permissions.includes('host:view')) {
     redirect('/dashboard');
   }
-  const jar = await cookies();
-  const token = jar.get(SESSION_COOKIE)?.value;
   let servers: ServerListItem[] = [];
   let serversFailed = false;
   try {
     const data = await apiFetch<ServerListResponse>('/api/v1/servers', {
-      cookie: token ? `${SESSION_COOKIE}=${token}` : '',
+      cookie: await forwardedCookieHeader(),
     });
     servers = data.items ?? [];
   } catch {

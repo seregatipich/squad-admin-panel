@@ -40,6 +40,18 @@ export function serverApiClient(
   });
 }
 
+/**
+ * The `cookie` header a server render forwards to the backend through
+ * `apiFetch`: `__Host-sid`, plus the `mock-*` switches in mock mode only.
+ */
+export async function forwardedCookieHeader(): Promise<string> {
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
+  return [...(token ? [`${SESSION_COOKIE}=${token}`] : []), ...mockCookiePairs(jar.getAll())].join(
+    '; ',
+  );
+}
+
 /** `null` for "no session" (401/403), the body otherwise; other failures throw. */
 async function read<T>(
   path: '/me' | '/me/permissions',
