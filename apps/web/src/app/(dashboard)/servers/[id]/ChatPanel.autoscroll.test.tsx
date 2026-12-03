@@ -1,40 +1,40 @@
 // @vitest-environment happy-dom
+
+import type { WsServerFrame, WsSubscription } from '@squad/api-client';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChatMessage, LiveEvent } from '@/lib/live-bus';
 import { json } from '@/test-support';
 import { CHAT_LOG_CAP } from './chat-log';
 
-type ChatHandler = (event: Extract<LiveEvent, { type: 'chat.message' }>) => void;
+type FrameHandler = (frame: WsServerFrame) => void;
 
-let chatHandler: ChatHandler | null = null;
+let frameHandler: FrameHandler | null = null;
 
 vi.mock('@/lib/use-live-bus', () => ({
   useLiveBusState: () => 'open',
-  useLiveSubscription: (type: string, handler: ChatHandler) => {
-    if (type === 'chat.message') chatHandler = handler;
+  useLiveSubscription: () => {},
+  useLiveChannel: (_target: WsSubscription, handler: FrameHandler) => {
+    frameHandler = handler;
   },
 }));
 
 import { ChatPanel } from './ChatPanel';
 
-function message(seq: number): ChatMessage {
+function chatFrame(seq: number): WsServerFrame {
   return {
-    id: `msg-${seq}`,
-    server_id: 'srv-1',
-    channel: 'ChatAll',
-    player_name: `Игрок${seq}`,
-    player_id: null,
-    steam_id64: null,
-    eos_id: null,
-    source: 'log',
-    message: `Сообщение ${seq}`,
-    ts: new Date(2026, 0, 1, 0, 0, seq).toISOString(),
+    type: 'event',
+    event: {
+      server_id: 'srv-1',
+      id: seq,
+      event_at: new Date(2026, 0, 1, 0, 0, seq).toISOString(),
+      event_type: 'CHAT_MESSAGE',
+      match_id: null,
+      payload: {
+        data: { channel: 'all', name: `Игрок${seq}`, message: `Сообщение ${seq}` },
+        ctx: {},
+      },
+    },
   };
-}
-
-function chatEvent(seq: number): Extract<LiveEvent, { type: 'chat.message' }> {
-  return { type: 'chat.message', ts: new Date().toISOString(), data: message(seq) };
 }
 
 beforeEach(() => {
@@ -47,7 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  chatHandler = null;
+  frameHandler = null;
 });
 
 describe('ChatPanel autoscroll beyond the message cap', () => {
@@ -67,7 +67,7 @@ describe('ChatPanel autoscroll beyond the message cap', () => {
 
     // Filling the buffer goes in one `act`: a render per message re-renders up to 200 rows each time.
     act(() => {
-      for (let seq = 1; seq <= CHAT_LOG_CAP; seq += 1) chatHandler?.(chatEvent(seq));
+      for (let seq = 1; seq <= CHAT_LOG_CAP; seq += 1) frameHandler?.(chatFrame(seq));
     });
     expect(list.querySelectorAll('li').length).toBe(CHAT_LOG_CAP);
 
@@ -76,7 +76,7 @@ describe('ChatPanel autoscroll beyond the message cap', () => {
     for (let seq = CHAT_LOG_CAP + 1; seq <= CHAT_LOG_CAP + 3; seq += 1) {
       list.scrollTop = 0;
       act(() => {
-        chatHandler?.(chatEvent(seq));
+        frameHandler?.(chatFrame(seq));
       });
 
       expect(list.querySelectorAll('li').length).toBe(CHAT_LOG_CAP);
@@ -95,12 +95,12 @@ describe('ChatPanel autoscroll beyond the message cap', () => {
     Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 100 });
 
     act(() => {
-      chatHandler?.(chatEvent(1));
+      frameHandler?.(chatFrame(1));
     });
     list.scrollTop = 0;
     fireEvent.scroll(list);
     act(() => {
-      chatHandler?.(chatEvent(2));
+      frameHandler?.(chatFrame(2));
     });
 
     expect(screen.getByText('Новые сообщения')).toBeInTheDocument();

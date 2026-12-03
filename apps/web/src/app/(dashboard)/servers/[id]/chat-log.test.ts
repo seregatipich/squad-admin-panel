@@ -1,3 +1,4 @@
+import type { WsEventRecord } from '@squad/api-client';
 import { describe, expect, it } from 'vitest';
 import type { ChatDto } from '@/lib/data/dto';
 import type { ChatMessage } from '@/lib/live-bus';
@@ -5,6 +6,7 @@ import {
   appendChatMessage,
   CHAT_LOG_CAP,
   channelMeta,
+  chatMessageFromWsEvent,
   type FeedItem,
   feedItemId,
   formatChatTime,
@@ -200,5 +202,69 @@ describe('mergeHistoryWithLive', () => {
       },
     ];
     expect(mergeHistoryWithLive(history, live).map(feedItemId)).toEqual(['h2', 'local:new']);
+  });
+});
+
+describe('chatMessageFromWsEvent', () => {
+  const event = (overrides: Partial<WsEventRecord> = {}): WsEventRecord => ({
+    server_id: SERVER_A,
+    id: 44,
+    event_at: '2026-07-01T10:08:00.000Z',
+    event_type: 'CHAT_MESSAGE',
+    match_id: null,
+    payload: {
+      data: { channel: 'team', name: 'Alpha', message: 'hello' },
+      ctx: { steam_id: '76561198012345678', eos_id: 'eos-1' },
+    },
+    ...overrides,
+  });
+
+  it('maps a CHAT_MESSAGE frame to a feed line with the archive id and the event nick', () => {
+    expect(chatMessageFromWsEvent(event())).toEqual({
+      id: 'db:44',
+      server_id: SERVER_A,
+      ts: '2026-07-01T10:08:00.000Z',
+      channel: 'ChatTeam',
+      player_id: null,
+      player_name: 'Alpha',
+      steam_id64: '76561198012345678',
+      eos_id: 'eos-1',
+      message: 'hello',
+      source: 'log',
+    });
+  });
+
+  it('maps every chat channel and skips an unknown or empty payload', () => {
+    expect(
+      chatMessageFromWsEvent(
+        event({ payload: { data: { channel: 'all', name: 'A', message: 'm' }, ctx: {} } }),
+      )?.channel,
+    ).toBe('ChatAll');
+    expect(
+      chatMessageFromWsEvent(
+        event({ payload: { data: { channel: 'squad', name: 'A', message: 'm' }, ctx: {} } }),
+      )?.channel,
+    ).toBe('ChatSquad');
+    expect(
+      chatMessageFromWsEvent(
+        event({ payload: { data: { channel: 'admin', name: 'A', message: 'm' }, ctx: {} } }),
+      )?.channel,
+    ).toBe('ChatAdmin');
+    expect(chatMessageFromWsEvent(event({ event_type: 'PLAYER_DIED' }))).toBeNull();
+    expect(
+      chatMessageFromWsEvent(
+        event({ payload: { data: { channel: 'direct', name: 'A', message: 'm' }, ctx: {} } }),
+      ),
+    ).toBeNull();
+    expect(
+      chatMessageFromWsEvent(event({ payload: { data: { channel: 'all' }, ctx: {} } })),
+    ).toBeNull();
+  });
+
+  it('uses a local fallback when the event nick is blank', () => {
+    const line = chatMessageFromWsEvent(
+      event({ payload: { data: { channel: 'all', name: '  ', message: 'hi' }, ctx: {} } }),
+    );
+    expect(line?.player_name).toBe('Неизвестный игрок');
   });
 });
