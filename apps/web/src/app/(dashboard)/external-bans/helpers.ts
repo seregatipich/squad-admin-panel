@@ -70,3 +70,25 @@ export function externalBansQuery(
     limit: options.limit ?? PAGE_LIMIT,
   };
 }
+
+/** Longest reason of a local ban (`bans/service.rs:34`). */
+export const REASON_MAX = 500;
+
+/** Terms offered for a local ban; the value is `duration_minutes`, empty means permanent. */
+export const DURATION_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: '', label: 'Навсегда' },
+  { value: '1440', label: '1 день' },
+  { value: '10080', label: '7 дней' },
+  { value: '43200', label: '30 дней' },
+];
+
+/** Problem with an optional reason (`line()` in `moderation/service/mod.rs:33`), or null. */
+export function validateReason(reason: string): string | null {
+  const text = reason.trim();
+  if (text === '') return null;
+  if ([...text].length > REASON_MAX) return `Причина — не длиннее ${REASON_MAX} символов.`;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: mirrors the backend's control-character check
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(text))
+    return 'Причина не должна содержать управляющих символов.';
+  return null;
+}

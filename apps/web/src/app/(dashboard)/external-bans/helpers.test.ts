@@ -5,6 +5,7 @@ import {
   externalBansQuery,
   hasActiveFilters,
   parseFilters,
+  validateReason,
 } from './helpers';
 
 describe('external ban filters', () => {
@@ -38,5 +39,19 @@ describe('external ban filters', () => {
   it('knows when a filter is applied', () => {
     expect(hasActiveFilters(defaultFilters())).toBe(false);
     expect(hasActiveFilters({ ...defaultFilters(), playerQuery: 'a' })).toBe(true);
+  });
+});
+
+describe('validateReason', () => {
+  it('accepts an empty reason (the backend uses the external one) and a normal one', () => {
+    expect(validateReason('')).toBeNull();
+    expect(validateReason('  ')).toBeNull();
+    expect(validateReason('обход бана')).toBeNull();
+  });
+
+  it('refuses a reason over 500 characters or with control characters', () => {
+    expect(validateReason('я'.repeat(500))).toBeNull();
+    expect(validateReason('я'.repeat(501))).not.toBeNull();
+    expect(validateReason('a\u0007b')).not.toBeNull();
   });
 });
