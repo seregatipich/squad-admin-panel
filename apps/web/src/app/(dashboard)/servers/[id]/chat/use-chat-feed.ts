@@ -1,35 +1,41 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isRecord } from '@/lib/json-guards';
+import { useCallback, useMemo, useState } from 'react';
+import { listChat } from '@/lib/data/chat';
+import type { ChatDto } from '@/lib/data/dto';
+import { playerNames } from '@/lib/data/players';
+import type { PlayerId } from '@/lib/ids';
 import type { ChatMessage, LiveEvent } from '@/lib/live-bus';
 import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource } from '@/lib/use-polled-resource';
-import type { ChatApiItem } from '../../../chat/helpers';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import {
   appendFeedItem,
+  CHAT_HISTORY_LIMIT,
+  type ChatAuthorNames,
   type ChatFilterScope,
-  chatHistoryPath,
   type FeedItem,
   historyToFeed,
   isInChannel,
   mergeHistoryWithLive,
 } from '../chat-log';
 
-interface ChatHistoryBody {
-  items: ChatApiItem[];
+interface ChatHistory {
+  items: readonly ChatDto[];
+  names: ChatAuthorNames;
 }
 
-function parseHistory(body: unknown): ChatHistoryBody | null {
-  return isRecord(body) && Array.isArray(body.items)
-    ? { items: body.items as ChatApiItem[] }
-    : null;
+/** The newest archive page of one server (`GET /chat`, last 24 h) and its senders' names. */
+async function loadHistory(serverId: string, signal: AbortSignal): Promise<ChatHistory> {
+  const page = await listChat({ serverId, limit: CHAT_HISTORY_LIMIT }, { signal });
+  const ids = page.items.flatMap((item) => (item.player_id === null ? [] : [item.player_id]));
+  const names: ReadonlyMap<PlayerId, string | null> = await playerNames(ids);
+  return { items: page.items, names };
 }
 
 /**
- * Archive page plus the live buffer. A channel change drops the buffer: the new page already
- * contains what the server stored. A local announcement is a live row until a later archive
- * read is newer than it.
+ * Archive page plus the live buffer, both narrowed to the chosen channel on render, so a
+ * channel change needs no new request and keeps the lines that arrived meanwhile. A local
+ * announcement is a live row until a later archive read is newer than it.
  */
 export function useChatFeed(
   serverId: string,
@@ -37,25 +43,17 @@ export function useChatFeed(
   onLiveMessage?: (message: ChatMessage) => void,
 ) {
   const [liveItems, setLiveItems] = useState<FeedItem[]>([]);
-  const history = useApiResource<ChatHistoryBody>(chatHistoryPath(serverId, scope), {
-    parse: parseHistory,
-  });
-
-  const scopeKey = scope ?? '*';
-  const seenScope = useRef(scopeKey);
-  useEffect(() => {
-    if (seenScope.current === scopeKey) return;
-    seenScope.current = scopeKey;
-    setLiveItems([]);
-  }, [scopeKey]);
+  // One request per server: the channel is narrowed client-side (no channel filter on `GET /chat`).
+  const history = usePolledResource<ChatHistory>(`chat-history:${serverId}`, (signal) =>
+    loadHistory(serverId, signal),
+  );
 
   const onChat = useCallback(
     (event: Extract<LiveEvent, { type: 'chat.message' }>) => {
-      if (!isInChannel(event.data, scope)) return;
       setLiveItems((prev) =>
         appendFeedItem(prev, { kind: 'chat', message: event.data }, { serverId }),
       );
-      onLiveMessage?.(event.data);
+      if (isInChannel(event.data, scope)) onLiveMessage?.(event.data);
     },
     [serverId, scope, onLiveMessage],
   );
@@ -81,8 +79,12 @@ export function useChatFeed(
   );
 
   const items = useMemo(
-    () => mergeHistoryWithLive(historyToFeed(history.data?.items ?? []), liveItems),
-    [history.data, liveItems],
+    () =>
+      mergeHistoryWithLive(
+        history.data ? historyToFeed(history.data.items, history.data.names, scope) : [],
+        liveItems.filter((item) => item.kind !== 'chat' || isInChannel(item.message, scope)),
+      ),
+    [history.data, liveItems, scope],
   );
 
   return { items, history, pushLocalBroadcast };

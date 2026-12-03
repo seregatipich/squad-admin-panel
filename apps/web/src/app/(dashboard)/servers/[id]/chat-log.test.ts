@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { ChatDto } from '@/lib/data/dto';
 import type { ChatMessage } from '@/lib/live-bus';
 import {
   appendChatMessage,
   CHAT_LOG_CAP,
   channelMeta,
-  chatHistoryPath,
   type FeedItem,
   feedItemId,
   formatChatTime,
@@ -114,20 +114,6 @@ describe('formatChatTime', () => {
   });
 });
 
-describe('chatHistoryPath', () => {
-  it('asks for one scope when a channel is chosen', () => {
-    const query = new URL(chatHistoryPath(SERVER_A, 'squad'), 'http://x').searchParams;
-    expect(query.get('serverId')).toBe(SERVER_A);
-    expect(query.getAll('scope')).toEqual(['squad']);
-    expect(query.get('limit')).toBe('100');
-  });
-
-  it('asks for the four live scopes and broadcast when no channel is chosen', () => {
-    const query = new URL(chatHistoryPath(SERVER_A, null), 'http://x').searchParams;
-    expect(query.getAll('scope')).toEqual(['all', 'team', 'squad', 'admin', 'broadcast']);
-  });
-});
-
 describe('isInChannel', () => {
   it('matches a live line by its channel, and everything when no channel is chosen', () => {
     expect(isInChannel(message({ channel: 'ChatTeam' }), 'team')).toBe(true);
@@ -137,68 +123,46 @@ describe('isInChannel', () => {
 });
 
 describe('historyToMessages', () => {
-  const item = (id: number, scope: string, sentAt: string, source = 'log') => ({
-    id,
-    serverId: SERVER_A,
-    scope,
-    message: `m${id}`,
-    source,
-    isFlagged: false,
-    teamId: null,
-    squadId: null,
-    sentAt,
-    player: { id: `p${id}`, nickname: `N${id}` },
+  const dto = (eventId: number, channel: string, at: string, playerId: number | null): ChatDto => ({
+    at,
+    server_id: SERVER_A,
+    event_id: eventId,
+    player_id: playerId,
+    channel,
+    team_id: null,
+    squad_id: null,
+    message: `m${eventId}`,
+    is_flagged: false,
+    flag_rule_ids: [],
   });
+  const names = new Map<number, string | null>([[1, 'Krovlin']]);
 
-  it('returns the lines oldest first with the channel of their scope', () => {
-    const lines = historyToMessages([
-      item(2, 'team', '2026-07-01T10:02:00.000Z'),
-      item(1, 'admin', '2026-07-01T10:01:00.000Z'),
-    ]);
+  it('returns GET /chat rows oldest first with their live channel and the resolved name', () => {
+    const lines = historyToMessages(
+      [
+        dto(2, 'team', '2026-07-01T10:02:00.000Z', 2),
+        dto(1, 'admin', '2026-07-01T10:01:00.000Z', 1),
+      ],
+      names,
+    );
     expect(lines.map((line) => [line.message, line.channel, line.player_name])).toEqual([
-      ['m1', 'ChatAdmin', 'N1'],
-      ['m2', 'ChatTeam', 'N2'],
+      ['m1', 'ChatAdmin', 'Krovlin'],
+      ['m2', 'ChatTeam', 'Игрок #2'],
     ]);
-    expect(lines[0]).toMatchObject({ player_id: 'p1', ts: '2026-07-01T10:01:00.000Z' });
+    expect(lines[0]).toMatchObject({ id: 'db:1', player_id: '1', ts: '2026-07-01T10:01:00.000Z' });
   });
 
-  it('skips scopes the live view cannot show and keeps ids distinct from live ids', () => {
-    const lines = historyToMessages([
-      item(3, 'broadcast', '2026-07-01T10:03:00.000Z'),
-      item(4, 'direct', '2026-07-01T10:04:00.000Z'),
-      item(5, 'all', '2026-07-01T10:05:00.000Z', 'panel'),
-    ]);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ id: 'db:5', source: 'panel' });
-  });
-});
-
-describe('historyToFeed', () => {
-  const item = (id: number, scope: string, sentAt: string) => ({
-    id,
-    serverId: SERVER_A,
-    scope,
-    message: `m${id}`,
-    source: 'panel',
-    isFlagged: false,
-    teamId: null,
-    squadId: null,
-    sentAt,
-    player: { id: `p${id}`, nickname: `N${id}` },
-  });
-
-  it('turns a broadcast into an announcement and skips a direct message', () => {
-    const feed = historyToFeed([
-      item(5, 'all', '2026-07-01T10:05:00.000Z'),
-      item(4, 'direct', '2026-07-01T10:04:00.000Z'),
-      item(3, 'broadcast', '2026-07-01T10:03:00.000Z'),
-    ]);
-    expect(feed.map((row) => row.kind)).toEqual(['broadcast', 'chat']);
-    expect(feed[0]).toMatchObject({
-      kind: 'broadcast',
-      id: 'db:3',
-      author: 'N3',
-      message: 'm3',
+  it('narrows to the chosen channel and skips channels the view cannot show', () => {
+    const rows = [
+      dto(5, 'all', '2026-07-01T10:05:00.000Z', null),
+      dto(4, 'direct', '2026-07-01T10:04:00.000Z', 1),
+      dto(3, 'squad', '2026-07-01T10:03:00.000Z', 1),
+    ];
+    expect(historyToMessages(rows, names).map((line) => line.id)).toEqual(['db:3', 'db:5']);
+    expect(historyToMessages(rows, names, 'squad').map((line) => line.id)).toEqual(['db:3']);
+    expect(historyToFeed(rows, names, 'all').at(0)).toMatchObject({
+      kind: 'chat',
+      message: { player_id: null, player_name: 'Неизвестный игрок' },
     });
   });
 });

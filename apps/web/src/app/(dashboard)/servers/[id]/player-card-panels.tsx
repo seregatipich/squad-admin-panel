@@ -3,8 +3,10 @@ import { useState } from 'react';
 import { GameAssetIcon } from '@/components/GameAssetIcon';
 import { Button, DateTime, Select, Skeleton, Spinner, Switch } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
+import type { ChatDto } from '@/lib/data/dto';
 import { describeLoadError } from '@/lib/load-error';
 import { useCachedResource } from '@/lib/use-polled-resource';
+import { playerChatPath } from './player-card-prefetch';
 
 /**
  * Вкладки карточки игрока: каждая лениво грузит свой узкий список (чат,
@@ -69,14 +71,6 @@ const fmt = (iso: string) => <DateTime value={iso} fallback={iso} />;
 
 /* ------------------------------ Чат ------------------------------ */
 
-interface ChatItem {
-  id: number;
-  scope: string;
-  message: string;
-  source: string;
-  sentAt: string;
-}
-
 const SCOPE_LABEL: Record<string, string> = {
   all: 'всем',
   team: 'команде',
@@ -87,19 +81,18 @@ const SCOPE_LABEL: Record<string, string> = {
 export function ChatPanel({ playerId }: { playerId: string }) {
   const state = usePanelData(
     playerId,
-    `/api/v1/chat/messages?playerId=${playerId}&limit=50`,
-    (body) => (body as { items?: ChatItem[] }).items ?? [],
+    playerChatPath(playerId),
+    (body) => (body as { items?: ChatDto[] }).items ?? [],
   );
   return (
     <PanelBody state={state} emptyText="Сообщений нет.">
       {(items) => (
         <ul className="max-h-[48vh] space-y-1 overflow-y-auto" aria-label="Сообщения игрока">
           {items.map((m) => (
-            <li key={m.id} className="rounded-ctl border border-line bg-raised px-2.5 py-1.5">
+            <li key={m.event_id} className="rounded-ctl border border-line bg-raised px-2.5 py-1.5">
               <p className="text-[13px] text-ink">{m.message}</p>
               <p className="mt-0.5 text-2xs text-ink-4">
-                {fmt(m.sentAt)} · {SCOPE_LABEL[m.scope] ?? m.scope}
-                {m.source === 'panel' ? ' · из панели' : ''}
+                {fmt(m.at)} · {SCOPE_LABEL[m.channel] ?? m.channel}
               </p>
             </li>
           ))}

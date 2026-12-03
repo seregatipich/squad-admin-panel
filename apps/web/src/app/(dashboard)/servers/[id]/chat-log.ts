@@ -1,6 +1,8 @@
 import type { BadgeTone } from '@/components/ui';
+import type { ChatDto } from '@/lib/data/dto';
+import type { PlayerId } from '@/lib/ids';
 import type { ChatChannel, ChatMessage } from '@/lib/live-bus';
-import { type ChatApiItem, channelToScope } from '../../chat/helpers';
+import { channelToScope } from '../../chat/helpers';
 
 export const CHAT_LOG_CAP = 200;
 
@@ -95,65 +97,66 @@ function isFilterScope(scope: string): scope is ChatFilterScope {
   return (CHAT_FILTER_SCOPES as readonly string[]).includes(scope);
 }
 
-/**
- * `GET /api/v1/chat/messages` for the panel: the server filters by `scope`, the page is never
- * narrowed client-side. `null` asks for the four live channels plus `broadcast` (announcements
- * have no live frame). A chosen channel does not request announcements.
- */
-export function chatHistoryPath(serverId: string, scope: ChatFilterScope | null): string {
-  const params = new URLSearchParams({ serverId });
-  const requested = scope ? [scope] : [...CHAT_FILTER_SCOPES, 'broadcast'];
-  for (const name of requested) params.append('scope', name);
-  params.set('limit', String(CHAT_HISTORY_LIMIT));
-  return `/api/v1/chat/messages?${params}`;
-}
-
 /** Whether a live line belongs to the chosen channel (`null` — all channels). */
 export function isInChannel(message: ChatMessage, scope: ChatFilterScope | null): boolean {
   return scope === null || channelToScope(message.channel) === scope;
 }
 
-function historyChatMessage(item: ChatApiItem & { scope: ChatFilterScope }): ChatMessage {
+/** Sender names for archive rows: `GET /chat` carries only `player_id`. */
+export type ChatAuthorNames = ReadonlyMap<PlayerId, string | null>;
+
+function historyChatMessage(
+  item: ChatDto,
+  channel: ChatChannel,
+  names: ChatAuthorNames,
+): ChatMessage {
+  const name = item.player_id === null ? null : (names.get(item.player_id) ?? null);
   return {
-    id: `db:${item.id}`,
-    server_id: item.serverId,
-    ts: item.sentAt,
-    channel: SCOPE_CHANNEL[item.scope],
-    player_id: item.player.id,
-    player_name: item.player.nickname,
+    id: `db:${item.event_id}`,
+    server_id: item.server_id,
+    ts: item.at,
+    channel,
+    player_id: item.player_id === null ? null : String(item.player_id),
+    player_name:
+      name ?? (item.player_id === null ? 'Неизвестный игрок' : `Игрок #${item.player_id}`),
     steam_id64: null,
     eos_id: null,
     message: item.message,
-    source: item.source === 'rcon' || item.source === 'panel' ? item.source : 'log',
+    source: 'log',
   };
 }
 
 /**
- * Archive rows (newest first, as the API returns them) as feed rows, oldest first.
- * `direct` is not a line the panel shows. `broadcast` becomes an announcement row.
+ * `GET /chat` rows (newest first) as feed rows, oldest first. The backend has no channel
+ * filter, so the chosen channel narrows the page here; panel announcements are not archived
+ * by garnison-backend and appear only as local rows.
  */
-export function historyToFeed(items: ChatApiItem[]): FeedItem[] {
+export function historyToFeed(
+  items: readonly ChatDto[],
+  names: ChatAuthorNames,
+  scope: ChatFilterScope | null = null,
+): FeedItem[] {
   const feed: FeedItem[] = [];
   for (const item of items) {
-    if (item.scope === 'broadcast') {
-      feed.push({
-        kind: 'broadcast',
-        id: `db:${item.id}`,
-        ts: item.sentAt,
-        author: item.player.nickname,
-        message: item.message,
-      });
-      continue;
-    }
-    if (!isFilterScope(item.scope)) continue;
-    feed.push({ kind: 'chat', message: historyChatMessage({ ...item, scope: item.scope }) });
+    if (!isFilterScope(item.channel)) continue;
+    if (scope !== null && item.channel !== scope) continue;
+    feed.push({
+      kind: 'chat',
+      message: historyChatMessage(item, SCOPE_CHANNEL[item.channel], names),
+    });
   }
   return feed.reverse();
 }
 
-/** Chat lines of {@link historyToFeed}, announcements omitted. */
-export function historyToMessages(items: ChatApiItem[]): ChatMessage[] {
-  return historyToFeed(items).flatMap((item) => (item.kind === 'chat' ? [item.message] : []));
+/** Chat lines of {@link historyToFeed}. */
+export function historyToMessages(
+  items: readonly ChatDto[],
+  names: ChatAuthorNames,
+  scope: ChatFilterScope | null = null,
+): ChatMessage[] {
+  return historyToFeed(items, names, scope).flatMap((item) =>
+    item.kind === 'chat' ? [item.message] : [],
+  );
 }
 
 /**
