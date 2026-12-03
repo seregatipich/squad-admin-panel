@@ -234,12 +234,11 @@ describe('DirectMessageModal', () => {
   );
 
   it(
-    'confirms in a dialog, then posts message and log_to_card to the direct-message route',
+    'confirms in a dialog, then posts the message (MessageRequest) to the direct-message route',
     async () => {
       render(<DirectMessageModal target={TARGET} onOpenChange={() => undefined} />);
       const textarea = await screen.findByPlaceholderText(/текст сообщения/i);
       fireEvent.change(textarea, { target: { value: 'Stop teamkilling' } });
-      fireEvent.click(screen.getByLabelText(/записать в карточку/i));
       fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
 
       const dialog = confirmDialog();
@@ -251,7 +250,7 @@ describe('DirectMessageModal', () => {
           `/api/v1/servers/srv-1/players/${PLAYER_ID}/message`,
           expect.objectContaining({
             method: 'POST',
-            body: JSON.stringify({ message: 'Stop teamkilling', log_to_card: true }),
+            body: JSON.stringify({ message: 'Stop teamkilling' }),
           }),
         );
       });
