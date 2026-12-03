@@ -30,7 +30,7 @@ function prefetchSections(playerId: string, permissions: readonly string[]): voi
       `/api/v1/players/${playerId}`,
       activeBansPath(playerId),
       `/api/v1/players/${playerId}/moderation-actions?limit=50`,
-      `/api/v1/players/${playerId}/marks?include_cleared=true`,
+      `/api/v1/players/${playerId}/marks?all=true`,
       presenceDailyPath(playerId, PRESENCE_DEFAULT_RANGE),
       `/api/v1/players/${playerId}/presence`,
     );

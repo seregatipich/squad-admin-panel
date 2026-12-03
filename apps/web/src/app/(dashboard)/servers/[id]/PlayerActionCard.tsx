@@ -94,7 +94,7 @@ function PlayerCard({
   // (его греет hover-префетч ростера); сбой секции не ломает остальные.
   const playerPath = playerId ? `/api/v1/players/${playerId}` : null;
   const marksRead = useCachedResource<{ items?: PlayerMark[] }>(
-    playerPath && `${playerPath}/marks?include_cleared=true`,
+    playerPath && `${playerPath}/marks?all=true`,
   );
   const activeBanRead = useCachedResource<{ actions?: ModerationActionRow[] }>(
     playerId && activeBansPath(playerId),

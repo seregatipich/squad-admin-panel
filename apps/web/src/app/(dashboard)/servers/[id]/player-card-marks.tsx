@@ -98,6 +98,7 @@ export function MarksPanel({
   const [clearTarget, setClearTarget] = useState<PlayerMark | null>(null);
   const [clearReason, setClearReason] = useState('');
   const [clearBusy, setClearBusy] = useState(false);
+  const [reasonMissing, setReasonMissing] = useState(false);
   const reasonId = useId();
 
   const activeMarks = marks.filter((m) => m.active);
@@ -134,13 +135,18 @@ export function MarksPanel({
 
   async function clear() {
     if (!clearTarget || clearBusy) return;
+    // API (`RemoveMark.reason`) требует причину от 1 до 500 символов.
+    if (clearReason.trim() === '') {
+      setReasonMissing(true);
+      return;
+    }
     setClearBusy(true);
     setError(null);
     invalidateReadCache(`/api/v1/players/${playerId}/marks`);
     try {
       await apiSend(`/api/v1/players/${playerId}/marks/${clearTarget.id}`, {
         method: 'DELETE',
-        json: { clear_reason: clearReason.trim() || undefined },
+        json: { reason: clearReason.trim() },
       });
       setClearTarget(null);
       setClearReason('');
@@ -287,11 +293,14 @@ export function MarksPanel({
         </p>
       ) : null}
 
-      {/* Снятие метки с причиной: причина необязательна, но попадает в
-          журнал метки и в аудит. */}
+      {/* Снятие метки с причиной: API требует её, она попадает в журнал
+          метки и в аудит. */}
       <AlertDialog
         open={clearTarget !== null}
-        onClose={() => setClearTarget(null)}
+        onClose={() => {
+          setClearTarget(null);
+          setReasonMissing(false);
+        }}
         title={`Снять метку «${clearTarget?.mark_type.label_ru ?? ''}»`}
         confirmLabel="Снять метку"
         tone="default"
@@ -306,10 +315,19 @@ export function MarksPanel({
               id={reasonId}
               aria-label="Причина снятия"
               value={clearReason}
-              onChange={(e) => setClearReason(e.target.value)}
-              placeholder="Причина снятия (необязательно)"
-              maxLength={512}
+              onChange={(e) => {
+                setClearReason(e.target.value);
+                setReasonMissing(false);
+              }}
+              placeholder="Причина снятия"
+              maxLength={500}
+              aria-invalid={reasonMissing || undefined}
             />
+            {reasonMissing ? (
+              <p role="alert" className="text-xs text-crit">
+                Укажите причину снятия
+              </p>
+            ) : null}
           </div>
         }
       />
