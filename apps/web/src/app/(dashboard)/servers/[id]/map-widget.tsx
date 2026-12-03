@@ -1,32 +1,20 @@
 'use client';
-import {
-  memo,
-  type ReactNode,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { memo, type ReactNode, type RefObject, useEffect, useMemo, useState } from 'react';
 import {
   AlertDialog,
-  Badge,
   Button,
   Card,
   CardBody,
   CardHeader,
-  Checkbox,
   EmptyState,
   InlineBanner,
   Modal,
   SearchField,
 } from '@/components/ui';
-import { apiResult } from '@/lib/api';
-import { announcesMatchBoundary } from '@/lib/live-bus';
-import { useLiveSubscription } from '@/lib/use-live-bus';
-import { useApiResource } from '@/lib/use-polled-resource';
+import { apiFetch, apiResult } from '@/lib/api';
+import { toServerLive } from '@/lib/server-model';
+import { usePolledResource } from '@/lib/use-polled-resource';
 import {
-  canSubmitLayer,
   describeMapError,
   describeMapSide,
   filterLayers,
@@ -34,8 +22,8 @@ import {
   layerLabel,
 } from './map-widget-helpers';
 
-/** Резервный опрос: изменения карты приходят по live-шине, воркер обновляет статус раз в ~30 с. */
-const REFRESH_INTERVAL_MS = 30_000;
+/** Опрос `/state`: бэкенд не шлёт событий о смене карты, снимок обновляется мостом. */
+const REFRESH_INTERVAL_MS = 15_000;
 /** Метка «идёт N мин» точна до минуты, чаще перерисовывать виджет незачем. */
 const ELAPSED_TICK_MS = 30_000;
 
@@ -44,7 +32,6 @@ interface MapSide {
   map: string | null;
   gamemode: string | null;
   version?: string | null;
-  deprecated: boolean;
 }
 
 interface MapResponse {
@@ -60,7 +47,6 @@ interface CatalogLayer {
   map: string;
   gamemode: string;
   version: string;
-  deprecated: boolean;
 }
 
 type PickerMode = 'next' | 'change' | null;
@@ -82,12 +68,63 @@ function MapSlot({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Reads one side of the map card from a layer id such as `Narva_RAAS_v1`. */
+function sideOf(layer: string | null | undefined): MapSide | null {
+  if (!layer) return null;
+  const [map, gamemode, version] = layer.split('_');
+  return {
+    layer,
+    map: map ?? null,
+    gamemode: gamemode ?? null,
+    version: version ?? null,
+  };
+}
+
+/** `GET /servers/{id}/state` → the card's current/next layer and match start. */
+export function toMapResponse(body: unknown, now = Date.now()): MapResponse {
+  const live = toServerLive(body);
+  if (!live) return { current: null, next: null, match_started_at: null };
+  return {
+    current: sideOf(live.layer),
+    next: sideOf(live.next_layer),
+    match_started_at: live.layer ? new Date(now - live.play_time_s * 1000).toISOString() : null,
+  };
+}
+
+/** `GET /layers` pages (`Page<LayerDto>`, at most 200 per page), read until the end or 10 pages. */
+async function loadLayerCatalog(signal: AbortSignal): Promise<CatalogLayer[]> {
+  const rows: CatalogLayer[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 10; page += 1) {
+    const query = new URLSearchParams({ limit: '200' });
+    if (cursor) query.set('cursor', cursor);
+    const body = await apiFetch<{ items?: unknown[]; next_cursor?: string | null }>(
+      `/api/v1/layers?${query.toString()}`,
+      { signal },
+    );
+    for (const item of body.items ?? []) {
+      const dto = item as { code?: unknown; map?: unknown; game_mode?: unknown };
+      if (typeof dto.code !== 'string') continue;
+      rows.push({
+        id: dto.code,
+        name: dto.code,
+        map: typeof dto.map === 'string' ? dto.map : '',
+        gamemode: typeof dto.game_mode === 'string' ? dto.game_mode : '',
+        version: dto.code.split('_')[2] ?? '',
+      });
+    }
+    cursor = body.next_cursor ?? null;
+    if (!cursor) break;
+  }
+  return rows;
+}
+
 /**
  * Current/next-map widget for the server detail page. Shows the current layer
  * (map/gamemode/elapsed match time) and the next layer, "По ротации" when Squad has none
  * queued. When `canChangeMap` (the `changemap` squad permission) is set, renders three gated
  * actions: queue a next layer, change the layer now (with a reset warning), and end the
- * current match, each backed by `POST /api/v1/servers/:serverId/map/{next,change,end-match}`.
+ * current match, backed by `POST /api/v1/servers/:id/{set-next-map,change-map,end-match}`.
  */
 export const MapWidget = memo(function MapWidget({
   serverId,
@@ -102,10 +139,14 @@ export const MapWidget = memo(function MapWidget({
   /** Без карточки «Карта»: остаются модальные окна смены слоя и ref для MatchBar. */
   showChrome?: boolean;
 }) {
-  // Изменения карты приходят по live-шине; опрос — резервный.
-  const mapResource = useApiResource<MapResponse>(`/api/v1/servers/${serverId}/map`, {
-    intervalMs: REFRESH_INTERVAL_MS,
-  });
+  // garnison-backend has no map endpoint: the live snapshot `GET /servers/{id}/state` carries the
+  // current and next layer and the match play time.
+  const mapResource = usePolledResource<MapResponse>(
+    `server-map:${serverId}`,
+    async (signal) =>
+      toMapResponse(await apiFetch<unknown>(`/api/v1/servers/${serverId}/state`, { signal })),
+    { intervalMs: REFRESH_INTERVAL_MS },
+  );
   const data = mapResource.data ?? null;
   const err = mapResource.errorMessage;
   const load = mapResource.refresh;
@@ -113,15 +154,15 @@ export const MapWidget = memo(function MapWidget({
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
   const [pickerQuery, setPickerQuery] = useState('');
   const [pickerSelected, setPickerSelected] = useState<CatalogLayer | null>(null);
-  const [confirmDeprecated, setConfirmDeprecated] = useState(false);
   const [changeConfirmOpen, setChangeConfirmOpen] = useState(false);
   const [endMatchConfirmOpen, setEndMatchConfirmOpen] = useState(false);
   const [catalogWanted, setCatalogWanted] = useState(false);
   // Каталог слоёв большой: грузим его при первом открытии окна выбора.
-  const catalogResource = useApiResource<{ rows: CatalogLayer[] }>('/api/v1/layers', {
-    enabled: canChangeMap && catalogWanted,
-  });
-  const catalog = catalogResource.data?.rows ?? NO_LAYERS;
+  const catalogResource = usePolledResource<CatalogLayer[]>(
+    canChangeMap && catalogWanted ? 'layers' : null,
+    loadLayerCatalog,
+  );
+  const catalog = catalogResource.data ?? NO_LAYERS;
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -130,34 +171,6 @@ export const MapWidget = memo(function MapWidget({
     return () => clearInterval(timer);
   }, []);
 
-  const onMapChanged = useCallback(
-    (event: { data: { server_id: string } }) => {
-      if (event.data.server_id === serverId) void load();
-    },
-    [serverId, load],
-  );
-  useLiveSubscription('server.map.changed', onMapChanged);
-  // `rcon.status` приходит часто и без смены карты: перезагрузка не должна
-  // обрывать уже идущий запрос карты (как и на странице сервера).
-  const onRconStatus = useCallback(
-    (event: { data: { server_id: string } }) => {
-      if (event.data.server_id === serverId) void load({ skipIfInFlight: true });
-    },
-    [serverId, load],
-  );
-  useLiveSubscription('rcon.status', onRconStatus);
-  /*
-   * There is no `match.started`/`match.ended` live-bus event: nothing publishes it. A match
-   * starting or ending reaches the browser as a `server.events.appended` batch.
-   */
-  const onEventsAppended = useCallback(
-    (event: { data: { server_id: string | null; kinds: string[] } }) => {
-      if (announcesMatchBoundary(event.data, serverId)) void load();
-    },
-    [serverId, load],
-  );
-  useLiveSubscription('server.events.appended', onEventsAppended);
-
   const filteredCatalog = useMemo(() => filterLayers(catalog, pickerQuery), [catalog, pickerQuery]);
 
   function openPicker(mode: 'next' | 'change') {
@@ -165,14 +178,12 @@ export const MapWidget = memo(function MapWidget({
     setPickerMode(mode);
     setPickerQuery('');
     setPickerSelected(null);
-    setConfirmDeprecated(false);
     setFeedback(null);
   }
 
   function closePicker() {
     setPickerMode(null);
     setPickerSelected(null);
-    setConfirmDeprecated(false);
   }
 
   if (actionsRef) {
@@ -187,14 +198,11 @@ export const MapWidget = memo(function MapWidget({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await apiResult<unknown>(`/api/v1/servers/${serverId}/map/${pickerMode}`, {
-        method: 'POST',
-        discardBody: true,
-        json: {
-          layer: pickerSelected.name,
-          confirm_deprecated: confirmDeprecated,
-        },
-      });
+      // `LayerRequest` (moderation/types.rs:61) is `{ layer }` with deny_unknown_fields.
+      const res = await apiResult<unknown>(
+        `/api/v1/servers/${serverId}/${pickerMode === 'next' ? 'set-next-map' : 'change-map'}`,
+        { method: 'POST', discardBody: true, json: { layer: pickerSelected.name } },
+      );
       if (!res.ok) throw res.error;
       setFeedback({
         kind: 'ok',
@@ -215,9 +223,10 @@ export const MapWidget = memo(function MapWidget({
     setBusy(true);
     setFeedback(null);
     try {
-      const res = await apiResult<unknown>(`/api/v1/servers/${serverId}/map/end-match`, {
+      const res = await apiResult<unknown>(`/api/v1/servers/${serverId}/end-match`, {
         method: 'POST',
         discardBody: true,
+        json: {},
       });
       if (!res.ok) throw res.error;
       setFeedback({ kind: 'ok', text: 'Матч завершён' });
@@ -235,7 +244,7 @@ export const MapWidget = memo(function MapWidget({
       <InlineBanner tone="crit" title="Не удалось выполнить действие" description={feedback.text} />
     ) : null;
 
-  const canSubmit = canSubmitLayer(pickerSelected, confirmDeprecated);
+  const canSubmit = pickerSelected !== null;
 
   const dialogs = (
     <>
@@ -303,7 +312,6 @@ export const MapWidget = memo(function MapWidget({
                     aria-pressed={selected}
                     onClick={() => {
                       setPickerSelected(row);
-                      setConfirmDeprecated(false);
                     }}
                     className={`flex w-full items-center justify-between gap-2 rounded-ctl border px-3 py-2 text-left text-[13px] transition-colors duration-150 ${
                       selected
@@ -312,24 +320,11 @@ export const MapWidget = memo(function MapWidget({
                     }`}
                   >
                     <span>{layerLabel(row)}</span>
-                    {row.deprecated ? (
-                      <Badge tone="warn" size="sm">
-                        устаревший
-                      </Badge>
-                    ) : null}
                   </button>
                 );
               })
             )}
           </div>
-
-          {pickerSelected?.deprecated ? (
-            <Checkbox
-              checked={confirmDeprecated}
-              onChange={(event) => setConfirmDeprecated(event.target.checked)}
-              label="Понимаю, слой устаревший"
-            />
-          ) : null}
         </div>
       </Modal>
 
@@ -447,11 +442,6 @@ export const MapWidget = memo(function MapWidget({
                 </p>
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-3">
                   <span>{describeMapSide(data.next).detail}</span>
-                  {data.next.deprecated ? (
-                    <Badge tone="warn" size="sm">
-                      устаревший
-                    </Badge>
-                  ) : null}
                 </p>
               </>
             ) : (
