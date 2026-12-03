@@ -119,14 +119,15 @@ export class ApiError extends Error {
   }
 
   /**
-   * The API's machine error code: `code` of the garnison-backend envelope, or
-   * the old `error` field; `undefined` when there is none.
+   * The API's machine error code: a string `code` of any JSON body (the garnison-backend envelope,
+   * or a partial one without `details`/`request_id`), else the old `error` field; `undefined` when
+   * there is none.
    */
   errorCode(): string | undefined {
-    const envelope = this.errorBody();
-    if (envelope) return envelope.code;
-    const code = this.jsonBody<{ error?: unknown } | null>()?.error;
-    return typeof code === 'string' ? code : undefined;
+    const body = this.jsonBody<{ code?: unknown; error?: unknown } | null>();
+    if (!body || typeof body !== 'object') return undefined;
+    if (typeof body.code === 'string') return body.code;
+    return typeof body.error === 'string' ? body.error : undefined;
   }
 
   /**
