@@ -29,11 +29,16 @@ function metricsResponse(points: unknown[]): Promise<Response> {
 }
 
 const POINT = {
-  timestamp: '2026-08-22T10:00:00.000Z',
-  cpu_percent: 41.5,
+  at: '2026-08-22T10:00:00Z',
+  cpu_pct: 41.5,
+  cpu_pct_max: 80,
   mem_bytes: 2_147_483_648,
-  mem_percent: 25,
-  pids: 12,
+  mem_bytes_max: 2_200_000_000,
+  mem_max_bytes: 8_589_934_592,
+  io_read_bytes: 1024,
+  io_write_bytes: 2048,
+  disk_free_bytes: null,
+  disk_total_bytes: null,
 };
 
 async function renderPage() {
@@ -74,43 +79,46 @@ describe('MonitoringPage', () => {
     await renderPage();
 
     expect(screen.getByRole('status')).toHaveTextContent('Загружаем метрики сервера');
-    expect(screen.queryByRole('figure', { name: 'CPU' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('figure', { name: 'CPU (доля одного ядра)' }),
+    ).not.toBeInTheDocument();
 
     await act(async () => {
       resolveFirst?.(new Response(JSON.stringify({ points: [POINT] }), { status: 200 }));
     });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('figure', { name: 'CPU' })).toBeInTheDocument();
+    expect(screen.getByRole('figure', { name: 'CPU (доля одного ядра)' })).toBeInTheDocument();
     expect(screen.getByRole('figure', { name: 'Память' })).toBeInTheDocument();
   });
 
-  it('рисует график тикрейта только когда он приходит в точках', async () => {
-    installFetch(() => metricsResponse([POINT]));
+  it('рисует графики CPU, памяти и ввода-вывода по точкам ответа', async () => {
+    installFetch(() => metricsResponse([POINT, POINT]));
     await renderPage();
-    expect(screen.queryByRole('figure', { name: 'Tickrate' })).not.toBeInTheDocument();
-
-    cleanup();
-    installFetch(() => metricsResponse([{ ...POINT, tickrate: 49.5 }]));
-    await renderPage();
-    expect(screen.getByRole('figure', { name: 'Tickrate' })).toBeInTheDocument();
+    expect(screen.getByRole('figure', { name: 'Ввод-вывод за интервал' })).toHaveAttribute(
+      'data-points',
+      '2',
+    );
   });
 
   it('переключатель периода запрашивает метрики за выбранный интервал', async () => {
     installFetch(() => metricsResponse([POINT]));
     await renderPage();
-    const firstSince = new URL(requestedUrls()[0] ?? '', 'http://x').searchParams.get('since');
+    const firstUrl = new URL(requestedUrls()[0] ?? '', 'http://x');
+    const firstFrom = firstUrl.searchParams.get('from');
+    expect(firstUrl.pathname).toBe('/api/v1/servers/abc/metrics');
+    expect([...firstUrl.searchParams.keys()].sort()).toEqual(['from', 'to']);
 
     await act(async () => {
       screen.getByRole('tab', { name: '24 ч' }).click();
     });
 
     const lastUrl = requestedUrls().at(-1) ?? '';
-    const lastSince = new URL(lastUrl, 'http://x').searchParams.get('since');
+    const lastSince = new URL(lastUrl, 'http://x').searchParams.get('from');
     expect(screen.getByRole('tab', { name: '24 ч' })).toHaveAttribute('aria-selected', 'true');
     expect(lastSince).not.toBeNull();
     expect(new Date(lastSince as string).getTime()).toBeLessThan(
-      new Date(firstSince as string).getTime(),
+      new Date(firstFrom as string).getTime(),
     );
   });
 
@@ -128,7 +136,7 @@ describe('MonitoringPage', () => {
     });
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('figure', { name: 'CPU' })).toBeInTheDocument();
+    expect(screen.getByRole('figure', { name: 'CPU (доля одного ядра)' })).toBeInTheDocument();
   });
 
   it('устаревший ответ прежнего периода не перезаписывает график нового', async () => {
@@ -152,6 +160,9 @@ describe('MonitoringPage', () => {
       pending[0]?.(new Response(JSON.stringify({ points: [POINT] }), { status: 200 }));
     });
 
-    expect(screen.getByRole('figure', { name: 'CPU' })).toHaveAttribute('data-points', '2');
+    expect(screen.getByRole('figure', { name: 'CPU (доля одного ядра)' })).toHaveAttribute(
+      'data-points',
+      '2',
+    );
   });
 });
