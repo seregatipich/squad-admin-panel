@@ -1,7 +1,6 @@
 'use client';
 
 import type { BannedNameAction, BannedNameMatchType } from '@squad/shared-config/banned-names';
-import Link from 'next/link';
 import type { BannedNameRule } from '@/components/BannedNameRuleModal';
 import { LocalTime } from '@/components/LocalTime';
 import { type RowAction, RowActions } from '@/components/templates';
@@ -20,8 +19,8 @@ const ACTION_LABELS: Record<BannedNameAction, string> = {
 };
 
 /**
- * The head of the nick blacklist table (§2.C): Паттерн · Тип · Действие · Причина · Срабатываний ·
- * Статус · «⋯». Автор и дата — мелкой строкой под паттерном, журнал — ссылкой на числе срабатываний.
+ * The head of the nick blacklist table: Паттерн · Тип · Действие · Сообщение при кике ·
+ * Статус · «⋯». Дата создания — мелкой строкой под паттерном.
  *
  * @param showActions - The caller may edit or delete (`can_mutate || can_delete`).
  */
@@ -32,8 +31,7 @@ export function BannedNameRulesHead({ showActions }: { showActions: boolean }) {
         <Th>Паттерн</Th>
         <Th>Тип</Th>
         <Th>Действие</Th>
-        <Th>Причина</Th>
-        <Th align="right">Срабатываний</Th>
+        <Th>Сообщение при кике</Th>
         <Th>Статус</Th>
         {showActions ? (
           <Th align="right" width="3rem">
@@ -62,11 +60,6 @@ export interface BannedNameRuleRowProps {
   onDelete: (rule: BannedNameRule) => void;
 }
 
-/** Ссылка на журнал срабатываний правила (`/events`), если оно хоть раз сработало. */
-export function bannedNameJournalHref(rule: BannedNameRule): string | null {
-  return rule.hit_count > 0 ? `/events?kinds=banname.matched&rule=${rule.id}` : null;
-}
-
 /** Пункты «⋯» правила: только то, что вызывающему можно; удаление — последним и красным. */
 export function bannedNameRuleActions({
   rule,
@@ -76,10 +69,8 @@ export function bannedNameRuleActions({
   onEdit,
   onDelete,
 }: Omit<BannedNameRuleRowProps, 'highlighted' | 'showActions'>): RowAction[] {
-  const journal = bannedNameJournalHref(rule);
   return [
     ...(canMutate ? [{ label: 'Изменить', onSelect: () => onEdit(rule) }] : []),
-    ...(journal ? [{ label: 'Журнал срабатываний', href: journal }] : []),
     ...(canDelete
       ? [
           {
@@ -93,25 +84,15 @@ export function bannedNameRuleActions({
   ];
 }
 
-/** «Автор · дата» под паттерном; без автора и даты — прочерк. */
+/** Дата создания под паттерном; без неё — прочерк. */
 export function BannedNameRuleMeta({ rule }: { rule: BannedNameRule }) {
-  if (!rule.author_name && !rule.created_at) return <span>—</span>;
-  return (
-    <span>
-      {rule.author_name ?? '—'}
-      {rule.created_at ? (
-        <>
-          {' · '}
-          <LocalTime value={rule.created_at} />
-        </>
-      ) : null}
-    </span>
-  );
+  if (!rule.created_at) return <span>—</span>;
+  return <LocalTime value={rule.created_at} />;
 }
 
 /** Бейдж статуса правила. */
 export function BannedNameRuleStatus({ rule }: { rule: BannedNameRule }) {
-  return rule.is_active ? (
+  return rule.enabled ? (
     <Badge tone="good">активно</Badge>
   ) : (
     <Badge tone="neutral">отключено</Badge>
@@ -125,7 +106,6 @@ export { ACTION_LABELS as BANNED_NAME_ACTION_LABELS };
  */
 export function BannedNameRuleRow(props: BannedNameRuleRowProps) {
   const { rule, highlighted, showActions } = props;
-  const journal = bannedNameJournalHref(rule);
   return (
     <TableRow selected={highlighted}>
       <Td>
@@ -137,23 +117,9 @@ export function BannedNameRuleRow(props: BannedNameRuleRowProps) {
             словами: цвет один смысла не несёт (§5). */}
         {highlighted ? <span className="sr-only">Выбранное правило</span> : null}
       </Td>
-      <Td className="text-ink-2">{MATCH_TYPE_LABELS[rule.match_type]}</Td>
+      <Td className="text-ink-2">{MATCH_TYPE_LABELS[rule.mode]}</Td>
       <Td className="text-ink-2">{ACTION_LABELS[rule.action]}</Td>
-      <Td className="text-ink-2">{rule.reason ?? '—'}</Td>
-      <Td numeric className="text-ink-2">
-        {journal ? (
-          <Link
-            href={journal}
-            aria-label={`Срабатывания: ${rule.hit_count} — открыть журнал`}
-            title="Журнал срабатываний"
-            className="text-accent no-underline hover:brightness-110"
-          >
-            {rule.hit_count}
-          </Link>
-        ) : (
-          rule.hit_count
-        )}
-      </Td>
+      <Td className="text-ink-2">{rule.kick_message ?? '—'}</Td>
       <Td>
         <BannedNameRuleStatus rule={rule} />
       </Td>

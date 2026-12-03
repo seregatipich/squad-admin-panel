@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mockFetchOk(rule: Record<string, unknown> = { id: 'rule-1', pattern: 'x' }) {
+function mockFetchOk(rule: Record<string, unknown> = { id: 1, pattern: 'x' }) {
   return vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
     Promise.resolve(new Response(JSON.stringify(rule), { status: 201 })),
   );
@@ -52,7 +52,7 @@ describe('BannedNameRuleModal', () => {
   });
 
   it('submits a POST with the expected body and calls onSaved', async () => {
-    const fetchMock = mockFetchOk({ id: 'rule-new', pattern: 'BadNick' });
+    const fetchMock = mockFetchOk({ id: 2, pattern: 'BadNick' });
     vi.stubGlobal('fetch', fetchMock);
     const onSaved = vi.fn();
     render(
@@ -65,9 +65,7 @@ describe('BannedNameRuleModal', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /добавить/i }));
 
-    await waitFor(() =>
-      expect(onSaved).toHaveBeenCalledWith({ id: 'rule-new', pattern: 'BadNick' }),
-    );
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ id: 2, pattern: 'BadNick' }));
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/v1/banned-names',
       expect.objectContaining({ method: 'POST' }),
@@ -75,21 +73,24 @@ describe('BannedNameRuleModal', () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string);
     expect(body).toEqual({
+      mode: 'exact',
       pattern: 'BadNick',
-      match_type: 'exact',
       action: 'kick',
-      reason: null,
-      is_active: true,
+      kick_message: null,
+      enabled: true,
     });
+    expect(body).not.toHaveProperty('match_type');
+    expect(body).not.toHaveProperty('is_active');
+    expect(body).not.toHaveProperty('reason');
   });
 
   it('submits a PATCH when editingId is set', async () => {
-    const fetchMock = mockFetchOk({ id: 'rule-1', pattern: 'Edited' });
+    const fetchMock = mockFetchOk({ id: 1, pattern: 'Edited' });
     vi.stubGlobal('fetch', fetchMock);
     render(
       <BannedNameRuleModal
         open
-        editingId="rule-1"
+        editingId={1}
         initial={{ pattern: 'Edited', match_type: 'exact' }}
         onClose={() => {}}
         onSaved={() => {}}
@@ -98,7 +99,7 @@ describe('BannedNameRuleModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /сохранить/i }));
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
-        '/api/v1/banned-names/rule-1',
+        '/api/v1/banned-names/1',
         expect.objectContaining({ method: 'PATCH' }),
       ),
     );
@@ -177,7 +178,7 @@ describe('BannedNameRuleModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть окно' }));
 
     expect(onClose).not.toHaveBeenCalled();
-    finish(new Response(JSON.stringify({ id: 'r', pattern: 'BadNick' }), { status: 201 }));
+    finish(new Response(JSON.stringify({ id: 3, pattern: 'BadNick' }), { status: 201 }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
   });
 
@@ -226,7 +227,7 @@ describe('BanNickButton', () => {
   });
 
   it('opens the prefilled modal on click and closes it on save', async () => {
-    vi.stubGlobal('fetch', mockFetchOk({ id: 'rule-x', pattern: 'Someone' }));
+    vi.stubGlobal('fetch', mockFetchOk({ id: 4, pattern: 'Someone' }));
     render(<BanNickButton nick="Someone" canBan />);
     fireEvent.click(screen.getByRole('button', { name: /забанить ник/i }));
     const patternInput = (await screen.findByLabelText(/паттерн/i)) as HTMLInputElement;
