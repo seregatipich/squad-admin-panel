@@ -1,219 +1,183 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
-import { SteamLoginLink } from '@/components/SteamLoginLink';
-import {
-  Button,
-  Card,
-  CardBody,
-  FieldRow,
-  InlineBanner,
-  PageContainer,
-  PageHeader,
-  Skeleton,
-  TextInput,
-} from '@/components/ui';
-import { apiFetch, apiResult } from '@/lib/api';
 
-interface SetupStatus {
-  setup_completed: boolean;
-  first_owner_claimed: boolean;
+import { type FormEvent, useEffect, useId, useState } from 'react';
+import { SteamLoginLink } from '@/components/SteamLoginLink';
+import { Button, Card, CardBody, FieldRow, InlineBanner, TextInput } from '@/components/ui';
+import { browserApiClient } from '@/lib/browser-api';
+import { navigateDocument } from '@/lib/document-navigation';
+import { type ClaimOutcome, claimSetupToken } from '@/lib/setup-claim';
+
+/** Address that starts the Steam login; after the claim it makes this account Owner. */
+const STEAM_LOGIN_PATH = '/api/v1/auth/steam/login';
+
+type Phase =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'submitting' }
+  | { readonly kind: 'done'; readonly outcome: ClaimOutcome };
+
+function OutcomeBanner({ outcome }: { outcome: ClaimOutcome }) {
+  switch (outcome.kind) {
+    case 'accepted':
+      return null;
+    case 'rejected':
+      return (
+        <InlineBanner
+          tone="crit"
+          title="Код не подошёл, или владелец уже назначен"
+          description="Проверьте PANEL_SETUP_TOKEN в .env бэкенда. Если владелец уже есть, войдите через Steam на странице входа."
+          action={
+            <a href="/login" className="text-xs text-accent no-underline hover:brightness-110">
+              Ко входу
+            </a>
+          }
+        />
+      );
+    case 'rate_limited':
+      return (
+        <InlineBanner
+          tone="warn"
+          title="Слишком много попыток"
+          description="Подождите минуту и попробуйте снова."
+        />
+      );
+    case 'network':
+      return (
+        <InlineBanner
+          tone="warn"
+          title="Сервер панели не ответил"
+          description="Проверьте соединение и попробуйте ещё раз."
+        />
+      );
+    case 'failed':
+      return (
+        <InlineBanner
+          tone="crit"
+          title="Не удалось проверить код"
+          description={`Ответ сервера: HTTP ${outcome.status}. Попробуйте ещё раз.`}
+        />
+      );
+    default: {
+      const exhaustive: never = outcome;
+      return exhaustive;
+    }
+  }
 }
 
-const SETUP_TOKEN_ERRORS: Record<number, string> = {
-  403: 'Неверный код настройки.',
-  429: 'Слишком много попыток. Повторите через минуту.',
-  503: 'На сервере не задан PANEL_SETUP_TOKEN. Задайте его в .env и перезапустите API либо создайте сессию владельца командой mint:owner-session.',
-};
-
+/**
+ * First run: the operator presents `PANEL_SETUP_TOKEN` (`POST /setup/claim-token`),
+ * the backend sets a one-time claim cookie for 10 minutes, and the next Steam
+ * login becomes `Owner`. The token lives only in component state and the POST
+ * body: it is never logged, never put into a URL, and the field is cleared once
+ * accepted.
+ */
 export default function SetupPage() {
-  const [status, setStatus] = useState<SetupStatus | null>(null);
-  const [orgName, setOrgName] = useState('');
-  const [setupToken, setSetupToken] = useState('');
-  const [tokenAccepted, setTokenAccepted] = useState(false);
-  const [tokenErr, setTokenErr] = useState<string | null>(() =>
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('error') === 'setup_token_required'
-      ? 'Вход через Steam без кода настройки не делает вас владельцем. Введите код ещё раз.'
-      : null,
-  );
-  const [busy, setBusy] = useState(false);
-  /* Две разные ошибки и два разных выхода из них: статус перечитывают кнопкой
-     «Повторить», а неудачную отправку — самой кнопкой «Завершить настройку». */
-  const [statusErr, setStatusErr] = useState<string | null>(null);
-  const [submitErr, setSubmitErr] = useState<string | null>(null);
+  const tokenHint = useId();
+  const [token, setToken] = useState('');
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  // Until hydration a native submit would send the form itself; keep it inert.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
-  const loadStatus = useCallback(() => {
-    setStatusErr(null);
-    apiFetch<SetupStatus>('/api/v1/setup/status')
-      .then((s) => {
-        if (s.setup_completed) {
-          window.location.href = '/';
-          return;
-        }
-        setStatus(s);
-      })
-      .catch(() => setStatusErr('Не удалось загрузить статус.'));
-  }, []);
-
+  const accepted = phase.kind === 'done' && phase.outcome.kind === 'accepted';
   useEffect(() => {
-    loadStatus();
-  }, [loadStatus]);
+    if (accepted) navigateDocument(STEAM_LOGIN_PATH);
+  }, [accepted]);
 
-  async function submitSetupToken() {
-    if (!setupToken) return;
-    setBusy(true);
-    setTokenErr(null);
-    try {
-      const r = await apiResult<void>('/api/v1/setup/claim-token', {
-        method: 'POST',
-        json: { token: setupToken },
-        discardBody: true,
-      });
-      if (!r.ok) {
-        if (r.error.status === 410) {
-          window.location.reload();
-          return;
-        }
-        setTokenErr(SETUP_TOKEN_ERRORS[r.error.status] ?? `HTTP ${r.error.status}`);
-        return;
-      }
-      setSetupToken('');
-      setTokenAccepted(true);
-    } catch (e) {
-      setTokenErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = token.trim();
+    if (!value || phase.kind === 'submitting') return;
+    setPhase({ kind: 'submitting' });
+    const outcome = await claimSetupToken(browserApiClient(), value);
+    if (outcome.kind === 'accepted') setToken('');
+    setPhase({ kind: 'done', outcome });
   }
 
-  async function complete() {
-    if (!orgName.trim()) return;
-    setBusy(true);
-    setSubmitErr(null);
-    try {
-      const r = await apiResult<void>('/api/v1/setup/complete', {
-        method: 'POST',
-        json: { organization_name: orgName.trim() },
-        discardBody: true,
-      });
-      if (!r.ok) {
-        if (r.error.status === 410) {
-          window.location.href = '/';
-          return;
-        }
-        if (r.error.status === 401) {
-          window.location.href = '/login';
-          return;
-        }
-        const body = r.error.jsonBody<{ error?: string } | null>();
-        throw new Error(body?.error ?? `HTTP ${r.error.status}`);
-      }
-      window.location.href = '/';
-    } catch (e) {
-      setSubmitErr((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const statusBanner = statusErr ? (
-    <InlineBanner
-      tone="crit"
-      title={statusErr}
-      action={
-        <Button size="sm" onClick={loadStatus}>
-          Повторить
-        </Button>
-      }
-    />
-  ) : null;
-
-  if (!status && !statusErr) {
-    return (
-      <main className="min-h-screen bg-bg px-6 py-16 text-ink">
-        <PageContainer width="form">
-          <PageHeader title="Настройка панели" />
-          <Skeleton variant="card" label="Проверяем состояние панели" />
-        </PageContainer>
-      </main>
-    );
-  }
-
-  if (!status?.first_owner_claimed) {
-    return (
-      <main className="min-h-screen bg-bg px-6 py-16 text-ink">
-        <PageContainer width="form">
-          <PageHeader
-            title="Настройка панели"
-            subtitle="Введите код настройки (PANEL_SETUP_TOKEN из .env панели), затем войдите через Steam: этот аккаунт станет Owner."
-          />
-          {statusBanner}
-          {tokenErr ? <InlineBanner tone="crit" title={tokenErr} /> : null}
-          <Card padding="none">
-            <CardBody className="space-y-4">
-              {tokenAccepted ? (
-                <SteamLoginLink>Войти через Steam</SteamLoginLink>
-              ) : (
-                <>
-                  <FieldRow label="Код настройки" required>
-                    <TextInput
-                      type="password"
-                      autoComplete="off"
-                      value={setupToken}
-                      onChange={(e) => setSetupToken(e.target.value)}
-                      maxLength={256}
-                    />
-                  </FieldRow>
-                  <Button
-                    variant="primary"
-                    fullWidth
-                    onClick={submitSetupToken}
-                    disabled={!setupToken}
-                    loading={busy}
-                  >
-                    Подтвердить код
-                  </Button>
-                </>
-              )}
-            </CardBody>
-          </Card>
-        </PageContainer>
-      </main>
-    );
-  }
+  const submitting = phase.kind === 'submitting';
+  const rejected = phase.kind === 'done' && phase.outcome.kind === 'rejected';
 
   return (
-    <main className="min-h-screen bg-bg px-6 py-16 text-ink">
-      <PageContainer width="form">
-        <PageHeader
-          title="Настройка панели"
-          subtitle="Укажите название вашего сообщества или организации."
-        />
-        {statusBanner}
-        {submitErr ? <InlineBanner tone="crit" title={submitErr} /> : null}
+    <main className="coord-grid flex min-h-screen items-center justify-center bg-bg px-6 py-16 text-ink">
+      <div className="w-full max-w-sm space-y-4">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span
+            aria-hidden="true"
+            className="flex size-10 items-center justify-center rounded-md bg-accent font-semibold text-bg"
+          >
+            S
+          </span>
+          <h1 className="text-lg font-medium text-ink">Настройка панели</h1>
+          <p className="text-xs text-ink-3">
+            Назначьте владельца: введите код настройки, затем войдите через Steam. Этот
+            Steam-аккаунт станет Owner.
+          </p>
+        </div>
+
+        <ol className="flex items-center justify-center gap-2 text-xs" aria-label="Шаги настройки">
+          <li
+            className={accepted ? 'text-ink-3' : 'font-medium text-ink'}
+            aria-current={accepted ? undefined : 'step'}
+          >
+            1. Код настройки
+          </li>
+          <li aria-hidden="true" className="text-ink-3">
+            →
+          </li>
+          <li
+            className={accepted ? 'font-medium text-ink' : 'text-ink-3'}
+            aria-current={accepted ? 'step' : undefined}
+          >
+            2. Вход через Steam
+          </li>
+        </ol>
+
+        {phase.kind === 'done' ? <OutcomeBanner outcome={phase.outcome} /> : null}
 
         <Card padding="none">
           <CardBody className="space-y-4">
-            <FieldRow label="Название организации" required>
-              <TextInput
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                placeholder="Мой Squad-сервер"
-                maxLength={100}
-              />
-            </FieldRow>
-            <Button
-              variant="primary"
-              fullWidth
-              onClick={complete}
-              disabled={!orgName.trim()}
-              loading={busy}
-            >
-              Завершить настройку
-            </Button>
+            {accepted ? (
+              <output className="block space-y-3">
+                <InlineBanner
+                  tone="good"
+                  title="Код принят"
+                  description="Переходим ко входу через Steam. Код действует 10 минут."
+                />
+                <SteamLoginLink>Войти через Steam</SteamLoginLink>
+              </output>
+            ) : (
+              <form method="post" onSubmit={submit} className="space-y-4" noValidate>
+                <FieldRow
+                  label="Код настройки"
+                  required
+                  hint={<span id={tokenHint}>Значение PANEL_SETUP_TOKEN из .env бэкенда.</span>}
+                  error={rejected ? 'Код не подошёл' : undefined}
+                >
+                  <TextInput
+                    name="token"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-describedby={tokenHint}
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    maxLength={256}
+                    disabled={!ready || submitting}
+                  />
+                </FieldRow>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  fullWidth
+                  disabled={!ready || !token.trim()}
+                  loading={submitting}
+                >
+                  Подтвердить код
+                </Button>
+              </form>
+            )}
           </CardBody>
         </Card>
-      </PageContainer>
+      </div>
     </main>
   );
 }
