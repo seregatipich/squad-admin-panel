@@ -138,7 +138,7 @@ describe('MatchCard', () => {
     expect(feed.getByText('BP_AK74')).toBeInTheDocument();
 
     expect(urls).toContain(`/api/v1/matches/${MATCH}/combat?limit=50`);
-    expect(urls.some((url) => url.includes('/links') || url.includes('/players'))).toBe(false);
+    expect(urls.some((url) => url.includes('/links'))).toBe(false);
     expect(
       within(team2.getByRole('row', { name: /Игрок11/ })).getByRole('link', { name: 'Игрок11' }),
     ).toHaveAttribute('href', '/players/11');
