@@ -106,7 +106,7 @@ describe('api contract of visible screens', () => {
     expect(visible.has('app/(dashboard)/servers/page.tsx')).toBe(true);
     expect(visible.has('app/(dashboard)/matches/page.tsx')).toBe(true);
     expect(visible.has('app/(dashboard)/leaderboards/page.tsx')).toBe(true);
-    expect(visible.has('app/(dashboard)/external-bans/page.tsx')).toBe(false);
+    expect(visible.has('app/(dashboard)/external-bans/page.tsx')).toBe(true);
     expect(calls.length).toBeGreaterThan(50);
   });
 
