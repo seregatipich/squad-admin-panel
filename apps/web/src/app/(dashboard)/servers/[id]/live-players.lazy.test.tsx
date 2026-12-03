@@ -10,7 +10,6 @@ const evaluated = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: () => undefined,
   useLiveBusState: () => 'open',
 }));
 vi.mock('./PlayerActionCard', () => {

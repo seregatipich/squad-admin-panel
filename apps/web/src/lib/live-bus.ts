@@ -12,7 +12,6 @@ import { jitteredBackoffMs } from './ws-backoff';
 export type {
   ChatChannel,
   ChatMessageLiveView as ChatMessage,
-  PlayerNoteLiveView as PlayerNote,
 } from '@squad/shared-types';
 
 type LiveBusState = 'connecting' | 'open' | 'closed';
