@@ -168,10 +168,14 @@ export default function RemoteListsPage() {
             })}
           </ul>
           {canRotate && serverId ? (
-            <div className="mt-4">
+            <div className="mt-4 space-y-2">
               <Button variant="destructive" onClick={() => setConfirming(true)}>
                 Выпустить новый ключ
               </Button>
+              <p className="text-sm text-ink-2">
+                После смены ключа игровой сервер получает новый ключ автоматически и перезагружает
+                конфигурацию; вручную обновлять его не нужно.
+              </p>
             </div>
           ) : null}
         </CardBody>

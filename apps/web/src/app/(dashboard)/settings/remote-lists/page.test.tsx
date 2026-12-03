@@ -92,6 +92,12 @@ describe('remote lists page', () => {
     expect(await screen.findByText(/Ключ обновлён/)).toBeInTheDocument();
   });
 
+  it('hints that the game server gets the new key by itself', async () => {
+    stub();
+    mount();
+    expect(await screen.findByText(/получает новый ключ автоматически/)).toBeInTheDocument();
+  });
+
   it('has no rotation without servers:manage', async () => {
     stub();
     mount(['servers:read']);
