@@ -1,29 +1,17 @@
 'use client';
 
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { LoadMoreFooter } from '@/components/ListControls';
-import { MarkTypeIcon } from '@/components/MarkTypeIcon';
-import { PlayerIdentityCell, PlayerIdLine } from '@/components/PlayerIdentityCell';
-import { RoleBadge } from '@/components/RoleBadge';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/shadcn/dropdown-menu';
+import { PlayerIdentityCell } from '@/components/PlayerIdentityCell';
+import { PlayerMarkBadge } from '@/components/PlayerMarkBadge';
 import { ListCard, ResponsiveList } from '@/components/templates';
 import {
-  Badge,
-  type BadgeTone,
   Button,
   Card,
-  Checkbox,
-  ChevronDownIcon,
   EmptyState,
   InlineBanner,
   PageContainer,
   PageHeader,
-  SearchField,
   Select,
   SkeletonTable,
   Table,
@@ -36,36 +24,25 @@ import {
 } from '@/components/ui';
 import { apiFetch } from '@/lib/api';
 import { formatDateOrDash } from '@/lib/format';
-import { type MarkTone, type MarkTypeOption, severityTone } from '@/lib/marks';
+import {
+  itemsOf,
+  MARK_TYPES_PATH,
+  type MarkItems,
+  type MarkTypeView,
+  markTitle,
+  markTitles,
+} from '@/lib/marks';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { useApiResource } from '@/lib/use-polled-resource';
 
-const NO_MARK_TYPES: MarkTypeOption[] = [];
-
-interface SuspectMark {
-  mark_type_id: number;
-  slug: string;
-  label_en: string;
-  label_ru: string;
-  icon: string;
-  severity: number;
-}
-
-interface SuspectRole {
-  id: string;
-  name: string;
-  color: string;
-}
-
+/** `Suspect` — `features/moderation/types.rs`: a player with active marks. */
 interface Suspect {
-  id: string;
-  steam_id64: string | null;
-  eos_id: string | null;
-  canonical_name: string;
-  last_seen_at: string;
-  role: SuspectRole | null;
-  marks: SuspectMark[];
-  has_active_ban: boolean;
+  player_id: number;
+  /** Last nickname (`[erased]` for erased players); `null` when never seen with one. */
+  name: string | null;
+  /** Codes of the active mark types. */
+  marks: string[];
+  last_marked_at: string;
 }
 
 interface SuspectsResponse {
@@ -73,71 +50,42 @@ interface SuspectsResponse {
   next_cursor: string | null;
 }
 
-type SortOption = 'last_seen_desc' | 'last_seen_asc';
+const suspectId = (suspect: Suspect) => String(suspect.player_id);
 
-/** Тяжесть метки — это состояние, и оно читается тоном пилюли (§5). */
-const MARK_TONE: Record<MarkTone, BadgeTone> = {
-  red: 'crit',
-  amber: 'warn',
-  neutral: 'neutral',
-};
-
-const suspectId = (suspect: Suspect) => suspect.id;
-
-function buildParams(filters: {
-  markTypeIds: Set<number>;
-  q: string;
-  noActiveBan: boolean;
-  sort: SortOption;
-}): URLSearchParams {
+/** `GET /suspects` accepts only `cursor`, `limit` and one `mark_type` (`SuspectsQuery`, deny_unknown_fields). */
+export function suspectsPath(markType: string, cursor: string | null): string {
   const params = new URLSearchParams();
-  if (filters.markTypeIds.size > 0) {
-    params.set('mark_type_ids', [...filters.markTypeIds].join(','));
-  }
-  if (filters.q.trim()) params.set('q', filters.q.trim());
-  if (filters.noActiveBan) params.set('no_active_ban', 'true');
-  if (filters.sort !== 'last_seen_desc') params.set('sort', filters.sort);
-  return params;
+  if (markType) params.set('mark_type', markType);
+  if (cursor) params.set('cursor', cursor);
+  const query = params.toString();
+  return query ? `/api/v1/suspects?${query}` : '/api/v1/suspects';
 }
 
-export function SuspectsBrowser() {
-  const markTypesResource = useApiResource<MarkTypeOption[]>('/api/v1/mark-types');
-  const markTypes = Array.isArray(markTypesResource.data) ? markTypesResource.data : NO_MARK_TYPES;
-  const [q, setQ] = useState('');
-  const [markTypeIds, setMarkTypeIds] = useState<Set<number>>(new Set());
-  const [noActiveBan, setNoActiveBan] = useState(false);
-  const [sort, setSort] = useState<SortOption>('last_seen_desc');
+const playerLabel = (suspect: Suspect) => suspect.name ?? `#${suspect.player_id}`;
 
-  const sortId = useId();
-  const filters = useMemo(
-    () => ({ markTypeIds, q, noActiveBan, sort }),
-    [markTypeIds, q, noActiveBan, sort],
-  );
+export function SuspectsBrowser() {
+  const typesRead = useApiResource<MarkItems<MarkTypeView>>(MARK_TYPES_PATH);
+  const markTypes = itemsOf(typesRead.data);
+  const titles = markTitles(markTypes);
+  const [markType, setMarkType] = useState('');
+  const typeId = useId();
 
   const fetchPage = useCallback(
-    (cursor: string | null) => {
-      const params = buildParams(filters);
-      if (cursor) params.set('cursor', cursor);
-      return apiFetch<SuspectsResponse>(`/api/v1/suspects?${params.toString()}`).then((body) => ({
+    (cursor: string | null) =>
+      apiFetch<SuspectsResponse>(suspectsPath(markType, cursor)).then((body) => ({
         items: body.items,
         nextCursor: body.next_cursor,
-      }));
-    },
-    [filters],
+      })),
+    [markType],
   );
   const list = useCursorList({ fetchPage, getId: suspectId });
   const { items: rows, loading, error } = list;
+  const filtersApplied = markType !== '';
 
-  function toggleMarkType(id: number) {
-    setMarkTypeIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  const filtersApplied = q.trim() !== '' || markTypeIds.size > 0 || noActiveBan;
+  const badges = (suspect: Suspect) =>
+    suspect.marks.map((code) => (
+      <PlayerMarkBadge key={code} code={code} title={markTitle(titles, code)} />
+    ));
 
   return (
     <PageContainer width="wide">
@@ -161,53 +109,18 @@ export function SuspectsBrowser() {
 
       <div className="space-y-3">
         <Toolbar
-          search={
-            <SearchField
-              value={q}
-              onCommit={setQ}
-              label="Поиск по нику"
-              placeholder="текущий или прошлый ник"
-              clearLabel="Очистить поиск"
-            />
-          }
           filters={
             <>
-              <Checkbox
-                label="Без активного бана"
-                checked={noActiveBan}
-                onChange={(e) => setNoActiveBan(e.target.checked)}
-              />
-              {markTypes.length > 0 ? (
-                // §2.C: типы меток — в выпадающем списке «Тип метки (n)», а не рядом чипов.
-                <DropdownMenu>
-                  <DropdownMenuTrigger render={<Button size="sm" variant="secondary" />}>
-                    {markTypeIds.size > 0 ? `Тип метки (${markTypeIds.size})` : 'Тип метки'}
-                    <ChevronDownIcon aria-hidden className="size-3.5" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="min-w-52">
-                    {markTypes.map((type) => (
-                      <DropdownMenuCheckboxItem
-                        key={type.id}
-                        checked={markTypeIds.has(type.id)}
-                        onCheckedChange={() => toggleMarkType(type.id)}
-                      >
-                        <MarkTypeIcon icon={type.icon} className="size-3.5" />
-                        {type.label_ru}
-                      </DropdownMenuCheckboxItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
-              <label htmlFor={sortId} className="sr-only">
-                Сортировка
+              <label htmlFor={typeId} className="sr-only">
+                Тип метки
               </label>
-              <Select
-                id={sortId}
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortOption)}
-              >
-                <option value="last_seen_desc">Недавно на сервере</option>
-                <option value="last_seen_asc">Давно не заходили</option>
+              <Select id={typeId} value={markType} onChange={(e) => setMarkType(e.target.value)}>
+                <option value="">Все типы меток</option>
+                {markTypes.map((type) => (
+                  <option key={type.code} value={type.code}>
+                    {type.title}
+                  </option>
+                ))}
               </Select>
             </>
           }
@@ -225,7 +138,7 @@ export function SuspectsBrowser() {
             title="Подозреваемых не найдено."
             description={
               filtersApplied
-                ? 'Ни один игрок не подходит под запрос и выбранные типы меток.'
+                ? 'Ни у одного игрока нет активной метки выбранного типа.'
                 : 'Ни на одном игроке нет активных меток.'
             }
           />
@@ -235,56 +148,27 @@ export function SuspectsBrowser() {
               label="Игроки с активными метками"
               framed={false}
               items={rows}
-              getKey={(suspect) => suspect.id}
+              getKey={suspectId}
               table={
                 <Table ariaLabel="Игроки с активными метками">
                   <TableHead>
                     <tr>
                       <Th>Игрок</Th>
                       <Th>Метки</Th>
-                      <Th>Последний визит</Th>
-                      <Th>Бан</Th>
+                      <Th>Последняя метка</Th>
                     </tr>
                   </TableHead>
                   <TableBody>
                     {rows.map((suspect) => (
-                      <TableRow key={suspect.id} interactive>
+                      <TableRow key={suspect.player_id}>
                         <Td className="whitespace-nowrap">
-                          <PlayerIdentityCell
-                            name={suspect.canonical_name}
-                            href={`/all-players/${suspect.id}`}
-                            playerId={suspect.steam_id64}
-                            extra={
-                              suspect.role ? (
-                                <RoleBadge name={suspect.role.name} color={suspect.role.color} />
-                              ) : null
-                            }
-                          />
+                          <PlayerIdentityCell name={playerLabel(suspect)} playerId={null} />
                         </Td>
                         <Td>
-                          <span className="flex flex-wrap gap-1">
-                            {suspect.marks.map((mark) => (
-                              <Badge
-                                key={mark.mark_type_id}
-                                size="sm"
-                                tone={MARK_TONE[severityTone(mark.severity)]}
-                                title={mark.label_ru}
-                              >
-                                <MarkTypeIcon icon={mark.icon} className="size-3" />
-                                <span>{mark.label_ru}</span>
-                              </Badge>
-                            ))}
-                          </span>
+                          <span className="flex flex-wrap gap-1">{badges(suspect)}</span>
                         </Td>
                         <Td className="whitespace-nowrap text-ink-3">
-                          {formatDateOrDash(suspect.last_seen_at)}
-                        </Td>
-                        <Td className="whitespace-nowrap">
-                          {suspect.has_active_ban ? (
-                            <Badge tone="crit">забанен</Badge>
-                          ) : (
-                            <span className="text-ink-3">—</span>
-                          )}
+                          {formatDateOrDash(suspect.last_marked_at)}
                         </Td>
                       </TableRow>
                     ))}
@@ -293,24 +177,11 @@ export function SuspectsBrowser() {
               }
               renderCard={(suspect) => (
                 <ListCard
-                  title={suspect.canonical_name}
-                  href={`/all-players/${suspect.id}`}
-                  status={
-                    suspect.has_active_ban ? (
-                      <Badge tone="crit" size="sm">
-                        забанен
-                      </Badge>
-                    ) : undefined
-                  }
-                  subtitle={
-                    suspect.steam_id64 ? <PlayerIdLine value={suspect.steam_id64} /> : undefined
-                  }
+                  title={playerLabel(suspect)}
                   meta={
                     <>
-                      <span>{formatDateOrDash(suspect.last_seen_at)}</span>
-                      {suspect.marks.map((mark) => (
-                        <span key={mark.mark_type_id}>{mark.label_ru}</span>
-                      ))}
+                      <span>{formatDateOrDash(suspect.last_marked_at)}</span>
+                      {badges(suspect)}
                     </>
                   }
                 />

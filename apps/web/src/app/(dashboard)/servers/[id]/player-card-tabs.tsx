@@ -11,7 +11,7 @@ import {
   SwordsIcon,
 } from '@/components/ui';
 import { handleTablistKeyDown } from '@/components/ui/roving-tabs';
-import type { PlayerMark } from '@/lib/marks';
+import type { MarkView } from '@/lib/marks';
 import { MarksPanel } from './player-card-marks';
 import { ChatPanel, CombatPanel, HistoryPanel, JoinsPanel } from './player-card-panels';
 
@@ -50,7 +50,7 @@ export function PlayerTabs({
   canViewEvents: boolean;
   canViewCombat: boolean;
   canFlags: boolean;
-  marks: PlayerMark[];
+  marks: MarkView[];
   marksFailed: boolean;
   activeMarkCount: number;
   onMarksChanged: () => void;

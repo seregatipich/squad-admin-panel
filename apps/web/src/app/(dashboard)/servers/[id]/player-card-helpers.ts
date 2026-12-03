@@ -136,12 +136,6 @@ export const PRESENCE_RANGES = [
 ] as const;
 export type PresenceRange = (typeof PRESENCE_RANGES)[number]['value'];
 
-export function markToneClass(severity: number): string {
-  if (severity >= 3) return 'border-l-crit text-crit-ink';
-  if (severity === 2) return 'border-l-warn text-warn-ink';
-  return 'border-l-accent text-ink';
-}
-
 export interface ModerationActionRow {
   id: string;
   action_type: string;
@@ -300,11 +294,9 @@ export async function sendUnban(
 
 const MARK_ERROR_TEXT: Record<string, string> = {
   forbidden: 'Недостаточно прав для изменения меток.',
-  player_not_found: 'Игрок не найден.',
-  mark_type_not_found: 'Такого типа метки больше нет.',
-  mark_not_found: 'Метка не найдена.',
-  mark_already_active: 'Такая метка уже стоит — список обновлён.',
-  mark_already_cleared: 'Метка уже снята — список обновлён.',
+  unknown_mark_type: 'Такого типа метки больше нет.',
+  not_found: 'Метка уже снята или игрок не найден — список обновлён.',
+  mark_exists: 'Такая метка уже стоит — список обновлён.',
 };
 
 /**
@@ -323,5 +315,5 @@ export function describeMarkError(error: unknown): string {
  */
 export function isStaleMarkError(error: unknown): boolean {
   const code = apiErrorCode(error);
-  return code === 'mark_already_active' || code === 'mark_already_cleared';
+  return code === 'mark_exists' || code === 'not_found';
 }

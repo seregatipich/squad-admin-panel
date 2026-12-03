@@ -670,21 +670,15 @@ describe('PlayerActionCard — метки', () => {
     expect(screen.queryByText('Активных меток нет.')).not.toBeInTheDocument();
   });
 
-  it('mark_already_active показывается по-русски и обновляет список', async () => {
-    const markType = {
-      id: 5,
-      slug: 'toxic',
-      label_ru: 'Токсичный',
-      icon: 'flag',
-      severity: 2,
-      is_active: true,
-    };
+  it('mark_exists показывается по-русски и обновляет список', async () => {
     const fetchMock = stubCardApi([
-      ['/mark-types', () => json([markType])],
+      ['/mark-types', () => json({ items: [{ code: 'toxic', title: 'Токсичный', active: true }] })],
       [
         `/api/v1/players/${PLAYER_ID}/marks`,
         (_url, init) =>
-          init?.method === 'POST' ? json({ error: 'mark_already_active' }, 409) : undefined,
+          init?.method === 'POST'
+            ? json({ code: 'mark_exists', message: 'exists', details: null, request_id: 'r1' }, 409)
+            : undefined,
       ],
     ]);
     await renderCard();
