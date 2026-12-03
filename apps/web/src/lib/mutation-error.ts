@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api';
+import { BACKEND_ERROR_TEXTS, backendErrorText } from '@/lib/error-texts';
 import { describeLoadError } from '@/lib/load-error';
 
 export interface MutationFailure {
@@ -9,23 +10,29 @@ export interface MutationFailure {
 }
 
 /**
- * A failed mutation as a banner text. `messages` maps the backend's machine codes (`409 season_closed`)
- * to Russian; `invalid_args` shows the backend's own message, which names the field; anything else
- * falls back to {@link describeLoadError}.
+ * A failed mutation as a banner text, always Russian: the screen's own `messages` (by machine code)
+ * first, then the shared text of every backend code ({@link backendErrorText}); the backend's English
+ * `message` is never shown. Only a missing session or permission (401, or a 403 `forbidden`) sets
+ * `rejected`; other 403 codes (`insufficient_rank`, `duration_too_long`, …) are ordinary refusals.
  */
 export function describeMutationError(
   error: unknown,
   messages: Readonly<Record<string, string>> = {},
 ): MutationFailure {
   if (error instanceof ApiError) {
-    if (error.status === 401 || error.status === 403) {
+    const code = error.errorBody()?.code;
+    if (
+      error.status === 401 ||
+      (error.status === 403 && (code === undefined || code === 'forbidden'))
+    ) {
       return { rejected: true, message: 'Недостаточно прав для этого действия.' };
     }
-    const body = error.errorBody();
-    if (body) {
-      const mapped = messages[body.code];
+    if (code !== undefined) {
+      const mapped = Object.hasOwn(messages, code) ? messages[code] : undefined;
       if (mapped) return { rejected: false, message: mapped };
-      if (body.code === 'invalid_args') return { rejected: false, message: body.message };
+      if (Object.hasOwn(BACKEND_ERROR_TEXTS, code)) {
+        return { rejected: false, message: backendErrorText(code) };
+      }
     }
   }
   return { rejected: false, message: describeLoadError(error) };

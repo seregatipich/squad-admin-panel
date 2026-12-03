@@ -10,6 +10,7 @@ import { type BulkModerationTarget, bulkItemError } from '@/components/BulkModer
 import { AlertDialog, BanIcon, FieldRow, Textarea } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { type BulkResponse, bulkModerate } from '@/lib/data/moderation';
+import { BACKEND_ERROR_TEXTS, backendErrorText } from '@/lib/error-texts';
 import { describeLoadError } from '@/lib/load-error';
 import { triggerPermach } from '@/lib/permach';
 import { invalidateReadCache } from '@/lib/read-cache';
@@ -143,7 +144,9 @@ export function QuickModerationDialog({
           const failed = requestError.jsonBody<{ code?: string }>() ?? {};
           setError(
             REQUEST_ERROR_LABEL[failed.code ?? ''] ??
-              `Не удалось применить (HTTP ${requestError.status})`,
+              (failed.code && Object.hasOwn(BACKEND_ERROR_TEXTS, failed.code)
+                ? backendErrorText(failed.code)
+                : `Не удалось применить (HTTP ${requestError.status})`),
           );
         } else {
           setError(describeLoadError(requestError));

@@ -4,6 +4,7 @@ import { Button, EmptyState, InlineBanner } from '@/components/ui';
 import { LockIcon, ShieldIcon } from '@/components/ui/icons';
 import type { LoadFailure } from '@/lib/data/access';
 import { navigateDocument } from '@/lib/document-navigation';
+import { backendErrorText } from '@/lib/error-texts';
 import { rememberReturnTo } from '@/lib/return-to';
 
 const STEAM_LOGIN_PATH = '/api/v1/auth/steam/login';
@@ -69,7 +70,7 @@ export function LoadFailureState({
         <InlineBanner
           tone="warn"
           title="Фильтр не принят"
-          description={INVALID_TEXT[failure.code] ?? failure.message}
+          description={INVALID_TEXT[failure.code] ?? backendErrorText(failure.code)}
           action={
             <Button size="sm" onClick={onRetry}>
               Повторить
