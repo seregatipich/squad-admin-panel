@@ -47,26 +47,17 @@ interface ActionResult {
 const UNCONFIRMED_NOTICE =
   'Команда отправлена, но игра не подтвердила её, и в ростере изменений не видно. Не повторяйте действие вслепую: обновите список и проверьте, что произошло.';
 
-/** Тело ответа API на отказ: поле `error`, у отказа игры ещё и `code`. */
+/** Тело отказа garnison-backend (`AppError`): `code` и английское `message`. */
 interface ActionFailure {
-  error?: string;
   code?: string;
+  message?: string;
 }
 
 const ERROR_LABEL: Record<string, string> = {
-  roster_stale: 'Данные ростера устарели — подождите пару секунд и повторите.',
-  squads_stale: 'Данные об отрядах устарели — подождите пару секунд и повторите.',
-  player_not_in_roster: 'Игрока уже нет на сервере.',
-  team_changed: 'Игрок уже сменил команду. Обновите список и повторите.',
-  squad_changed: 'Отряд или состав изменился с момента открытия окна. Обновите список.',
-  squad_not_found: 'Такого отряда уже нет.',
-  team_change_in_progress: 'Этого игрока только что перекинули — подождите несколько секунд.',
   forbidden: 'Недостаточно прав для этого действия.',
-};
-
-const GAME_REJECTED_LABEL: Record<string, string> = {
-  squad_not_found: 'Игра ответила, что такого отряда нет — он, видимо, уже распущен.',
-  player_not_found: 'Игра ответила, что игрока уже нет на сервере.',
+  not_found: 'Игрока или отряда уже нет на сервере.',
+  command_failed: 'Игра отклонила команду.',
+  timeout: 'Игровой сервер не ответил вовремя. Обновите список и проверьте, что произошло.',
 };
 
 const GAME_UNREACHABLE =
@@ -76,10 +67,7 @@ const GAME_UNREACHABLE =
 function describeFailure(error: unknown): string {
   if (!(error instanceof ApiError)) return describeLoadError(error);
   const body = error.jsonBody<ActionFailure>() ?? {};
-  if (body.error === 'game_rejected') {
-    return GAME_REJECTED_LABEL[body.code ?? ''] ?? 'Игра отклонила команду.';
-  }
-  const known = ERROR_LABEL[body.error ?? ''];
+  const known = ERROR_LABEL[body.code ?? ''];
   if (known) return known;
   if (error.status === 502) return GAME_UNREACHABLE;
   return `Не удалось выполнить действие (HTTP ${error.status}).`;
@@ -105,7 +93,7 @@ function present(request: SquadActionRequest): Presentation {
         tone: 'default',
         body: `${name} сейчас в команде ${teamLabel(teamId)}. Игра переведёт его в другую команду и уберёт из отряда.`,
         path: `${base}/players/${encodeURIComponent(eosId)}/team-change`,
-        json: { from_team_id: teamId },
+        json: {},
       };
     }
     case 'remove-from-squad': {
@@ -116,18 +104,18 @@ function present(request: SquadActionRequest): Presentation {
         tone: 'default',
         body: `${name} останется на сервере и в команде ${teamLabel(teamId)}, но выйдет из отряда ${squadLabel(squadId)}.`,
         path: `${base}/players/${encodeURIComponent(eosId)}/remove-from-squad`,
-        json: { from_team_id: teamId, from_squad_id: squadId },
+        json: {},
       };
     }
     case 'disband': {
-      const { teamId, squadId, name, creatorEosId, memberCount } = request.squad;
+      const { teamId, squadId, name, memberCount } = request.squad;
       return {
         title: 'Распустить отряд',
         confirmLabel: 'Распустить',
         tone: 'destructive',
         body: `Отряд ${squadLabel(squadId)} «${name}» (команда ${teamLabel(teamId)}, ${memberCount} в составе) будет распущен, его игроки останутся без отряда.`,
         path: `${base}/squads/${teamId}/${squadId}/disband`,
-        json: { expected_name: name, expected_creator_eos_id: creatorEosId },
+        json: {},
       };
     }
   }
