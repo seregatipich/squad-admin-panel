@@ -1,10 +1,34 @@
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+/*
+ * Environment (runtime unless noted):
+ * - API_URL      — where the Next server reaches garnison-backend for SSR and the dev `/api`
+ *                  rewrite, e.g. `https://168-113-195-63.sslip.io` (the public origin; no socket).
+ *                  Read at runtime by `src/lib/api.ts`; the rewrite below freezes it at build.
+ * - APP_ORIGIN   — the panel's public origin. SSR mutations send it as `Origin` (the backend's
+ *                  CSRF check) and the CSP allows `wss://<its host>` for `/api/v1/ws`.
+ * - NEXT_PUBLIC_API_MODE=mock — build time, dev only: answer `/api/v1` from `.local-mocks/`
+ *                  (never committed). Unset in every release build.
+ * - PORT / HOSTNAME — the standalone `server.js` listen address (e.g. 3100 / 127.0.0.1).
+ */
 
 // Read when the config is evaluated: `next dev` sees the live environment, but
 // `next build` freezes it into `routes-manifest.json`, so a different `API_URL`
 // at container start does not move the rewrites below. Server-side fetches
 // (`src/lib/api.ts`) read `API_URL` at runtime and are not affected.
 const apiUrl = process.env.API_URL ?? 'http://api:3000';
+
+/**
+ * `@local-mocks/*` (see `src/instrumentation.ts`, `src/components/MockBoot.tsx`): the
+ * uncommitted mock folder in mock mode when it exists, a committed stub otherwise, so a
+ * release build never sees `.local-mocks/` or `msw`.
+ */
+const localMocksDir = fileURLToPath(new URL('./.local-mocks', import.meta.url));
+const localMocks =
+  process.env.NEXT_PUBLIC_API_MODE === 'mock' && existsSync(localMocksDir)
+    ? localMocksDir
+    : fileURLToPath(new URL('./src/lib/local-mocks-absent', import.meta.url));
 
 /**
  * Cache-Control of the files served from `public/`, which carry no content
@@ -52,6 +76,7 @@ export default {
   // Next 16 defaults to Turbopack, which ignores this hook; `dev` and `build`
   // therefore pass `--webpack` (apps/web/package.json).
   webpack(config, { dev }) {
+    config.resolve.alias = { ...config.resolve.alias, '@local-mocks': localMocks };
     if (dev) {
       config.resolve.extensionAlias = {
         ...config.resolve.extensionAlias,
@@ -62,21 +87,17 @@ export default {
   },
   // Content-Security-Policy is not set here: it carries a per-request script
   // nonce, so `src/proxy.ts` builds it (`src/lib/csp.ts`) for every page.
-  // `no-referrer` rather than `strict-origin-when-cross-origin`: delegated upload
-  // links carry their token in the path (`/upload/<token>`), and same-origin
-  // navigations would otherwise send the full URL as the Referer. The API's
-  // CSRF guard does not need it (it reads `Origin` / `Sec-Fetch-Site`).
-  // HSTS omits `includeSubDomains` and `preload`: those are irreversible-ish
-  // commitments the operator makes for the whole domain, not the panel.
+  // HSTS, `X-Content-Type-Options` and `Referrer-Policy` are set by Caddy in front of the
+  // panel. Caddy's Referrer-Policy should stay `no-referrer`: delegated upload links carry
+  // their token in the path (`/upload/<token>`).
   async headers() {
     return [
       {
         source: '/(.*)',
         headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // HSTS, nosniff and Referrer-Policy come from Caddy on the stand; framing is
+          // refused by the CSP's `frame-ancestors 'none'` (src/lib/csp.ts) and here.
           { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'Strict-Transport-Security', value: 'max-age=31536000' },
-          { key: 'Referrer-Policy', value: 'no-referrer' },
           {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
