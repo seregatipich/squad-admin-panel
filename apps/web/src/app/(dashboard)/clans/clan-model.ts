@@ -1,5 +1,6 @@
 import type { BadgeTone } from '@/components/ui';
 import type { ClanDto } from '@/lib/data/clans';
+import { nameOrIdentity } from '@/lib/data/players';
 import { formatDateOrDash } from '@/lib/format';
 
 export const SOURCE_LABELS: Readonly<Record<string, string>> = {
@@ -40,12 +41,12 @@ export function fromDateTimeInput(value: string): string | null | undefined {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
-/** Who the member is: nickname, else an id. */
+/** Who the member is: nickname, else the labelled Steam / EOS id, else the player number. */
 export function memberLabel(member: {
   player_id: number;
   name: string | null;
   steam_id: string | null;
   eos_id: string | null;
 }): string {
-  return member.name ?? member.steam_id ?? member.eos_id ?? `Игрок #${member.player_id}`;
+  return nameOrIdentity(member.name, member.steam_id, member.eos_id, `Игрок #${member.player_id}`);
 }

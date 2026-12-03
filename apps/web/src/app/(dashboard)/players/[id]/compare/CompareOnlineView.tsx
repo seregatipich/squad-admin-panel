@@ -65,6 +65,9 @@ function dayRowLabel(dayKey: string): string {
   return `${weekday} ${dayKey.slice(5)}`;
 }
 
+/** Shown instead of a name while `GET /players/{id}` has not answered. */
+const PENDING_NAME = '…';
+
 /**
  * Co-presence week grid of this player and a second one. The request path is the resource key,
  * so a change aborts the previous request; the body is validated and must be about the
@@ -79,7 +82,7 @@ export function CompareOnlineView({
 }) {
   const [other, setOther] = useState<PickedPlayer | null>(
     initialOther && initialOther !== playerId
-      ? { id: String(initialOther), canonical_name: `игрок #${initialOther}` }
+      ? { id: String(initialOther), canonical_name: PENDING_NAME }
       : null,
   );
   const [pickError, setPickError] = useState<string | null>(null);
@@ -117,11 +120,13 @@ export function CompareOnlineView({
 
   // The body carries ids only: nicknames come from the shared `GET /players/{id}` cache.
   const names = usePlayerNames(otherId === null ? [playerId] : [playerId, otherId]);
-  const nameOf = (id: PlayerId) => names.get(id) ?? `игрок #${id}`;
+  // Until the lookup answers the name is a placeholder, never `#id`; `#id` only if the lookup failed.
+  const nameOf = (id: PlayerId) =>
+    names.has(id) ? (names.get(id) ?? `игрок #${id}`) : PENDING_NAME;
   useEffect(() => {
     if (otherId === null) return;
-    const known = names.get(otherId);
-    if (!known) return;
+    if (!names.has(otherId)) return;
+    const known = names.get(otherId) ?? `игрок #${otherId}`;
     setOther((prev) =>
       prev && prev.id === String(otherId) && prev.canonical_name !== known
         ? { id: prev.id, canonical_name: known }

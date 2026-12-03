@@ -1,3 +1,4 @@
+import { nameOrIdentity } from '@/lib/data/players';
 import type {
   WhitelistMemberView,
   WhitelistRequestView,
@@ -18,9 +19,14 @@ export const STATE_TONE = {
   rejected: 'neutral',
 } as const satisfies Record<WhitelistState, string>;
 
-/** Who the row is about: nickname, else SteamID, else the panel's player number. */
+/** Who the row is about: nickname, else the labelled Steam / EOS id (members only carry EOS), else the panel's player number. */
 export function playerLabel(row: WhitelistRequestView | WhitelistMemberView): string {
-  return row.player_name ?? row.steam_id ?? `Игрок #${row.player_id}`;
+  return nameOrIdentity(
+    row.player_name,
+    row.steam_id,
+    'eos_id' in row ? row.eos_id : null,
+    `Игрок #${row.player_id}`,
+  );
 }
 
 /** Server column: a known name, «Все серверы» for a global row, else the raw id. */

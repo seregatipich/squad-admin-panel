@@ -59,6 +59,13 @@ export function RolesCard({ roles }: { roles: ActiveRole[] | null | undefined })
 export function CoplayCard({ playerId }: { playerId: string }) {
   const read = useApiResource<CoplayPartner[]>(coplayUrl(playerId), { parse: parseCoplayPartners });
   const partners = read.data ?? [];
+  // `last_name` is `null` until the player has a recorded connection: resolve only those ids
+  // (≤ COPLAY_CHIPS lookups, cached per page load by `usePlayerNames`).
+  const unnamedIds = partners
+    .slice(0, COPLAY_CHIPS)
+    .filter((partner) => partner.last_name === null)
+    .map((partner) => partner.player_id);
+  const partnerNames = usePlayerNames(unnamedIds);
 
   return (
     <section aria-label="Часто играет с" className={s.card}>
@@ -82,7 +89,9 @@ export function CoplayCard({ playerId }: { playerId: string }) {
                 className={s.nk}
                 href={`/players/${playerId}/compare?other=${partner.player_id}`}
               >
-                {partner.last_name ?? `игрок #${partner.player_id}`}
+                {partner.last_name ??
+                  partnerNames.get(partner.player_id) ??
+                  `игрок #${partner.player_id}`}
                 <span className={s.sr}> — сравнить онлайн</span>
               </Link>
             </li>

@@ -33,7 +33,7 @@ import {
   listBanSources,
   listExternalBans,
 } from '@/lib/data/external-bans';
-import { playerNames } from '@/lib/data/players';
+import { playerLabel, playerNames } from '@/lib/data/players';
 import { useHolds } from '@/lib/me-context';
 import { useCursorList } from '@/lib/use-cursor-list';
 import { usePlayerId } from '@/lib/use-player-id';
@@ -146,7 +146,7 @@ export function ExternalBansBrowser() {
           tone="warn"
           title="Найдено несколько игроков"
           description={`По запросу «${player.input}» подходят: ${player.candidates
-            .map((candidate) => candidate.last_name ?? `#${candidate.id}`)
+            .map(playerLabel)
             .join(', ')}. Уточните ник или введите SteamID64.`}
         />
       ) : null}
