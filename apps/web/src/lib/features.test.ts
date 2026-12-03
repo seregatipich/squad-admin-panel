@@ -31,10 +31,8 @@ describe('isRouteHidden', () => {
     expect(isRouteHidden('/players')).toBe(false);
   });
 
-  it('hides the screens whose API calls the backend answers with 400', () => {
-    for (const path of ['/upload/tok']) {
-      expect(isRouteHidden(path)).toBe(true);
-    }
+  it('shows the screens whose API calls the backend answers', () => {
+    expect(isRouteHidden('/upload/tok')).toBe(false);
     expect(isRouteHidden('/matches')).toBe(false);
     expect(isRouteHidden('/leaderboards')).toBe(false);
     expect(isRouteHidden('/external-bans')).toBe(false);
