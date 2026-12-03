@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import type { DossierSkill } from '@/components/dossier';
 import { formatDateTimeRu } from '@/lib/format';
-import { type DiscordState, formatKd, type ProfilePlayer } from './player-card-helpers';
+import { formatKd, type ProfilePlayer } from './player-card-helpers';
 import { kitIconSrc, kitLabel, type RosterPlayer } from './roster-format';
 
 function describeVac(profile: ProfilePlayer | null): string {
@@ -11,23 +11,15 @@ function describeVac(profile: ProfilePlayer | null): string {
   return `да${profile.vac_ban_count ? ` ×${profile.vac_ban_count}` : ''}`;
 }
 
-function describeDiscord(discord: DiscordState | undefined): string {
-  if (!discord) return '—';
-  if (!discord.linked) return 'нет';
-  return discord.discord_username ?? 'привязан';
-}
-
 /** Идентификация: две колонки «метка — значение». */
 export function PlayerIdentity({
   player,
   profile,
-  discord,
   location,
   primetime,
 }: {
   player: RosterPlayer;
   profile: ProfilePlayer | null;
-  discord: DiscordState | undefined;
   location: string | null;
   primetime: string | null;
 }) {
@@ -39,7 +31,6 @@ export function PlayerIdentity({
       label: 'VAC',
       value: describeVac(profile),
     },
-    { label: 'Discord', value: describeDiscord(discord) },
     { label: 'Локация', value: location ?? '—' },
     { label: 'Прайм-тайм', value: primetime ?? '—' },
     { label: 'Первый заход', value: formatDateTimeRu(profile?.first_seen_at ?? null) },

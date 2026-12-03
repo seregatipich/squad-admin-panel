@@ -10,7 +10,6 @@ import { PlayerActivity } from './player-card-activity';
 import { BanNotices, UnbanDialog } from './player-card-bans';
 import { PlayerHeader } from './player-card-header';
 import {
-  type DiscordState,
   type ModerationActionRow,
   type PresenceDay,
   type PresenceRange,
@@ -107,7 +106,6 @@ function PlayerCard({
     clan?: { name: string; tags: string[] } | null;
     locations?: Array<{ country_code: string; country_name: string | null }>;
   }>(playerPath).data;
-  const discord = useCachedResource<DiscordState>(playerPath && `${playerPath}/discord`).data;
   const primetimeBody = useCachedResource<{ primetime?: { label: string } | null }>(
     playerPath && `${playerPath}/primetime`,
   ).data;
@@ -185,7 +183,6 @@ function PlayerCard({
         <PlayerIdentity
           player={player}
           profile={profile}
-          discord={discord}
           location={location}
           primetime={primetime}
         />
