@@ -12,6 +12,7 @@ import {
   WarningIcon,
 } from '@/components/ui';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
+import { SELF_ACTION_HINT } from './quick-abilities';
 import type { RosterPlayer } from './roster-format';
 import type { SquadActionRequest } from './SquadActionDialog';
 
@@ -119,12 +120,17 @@ function ModerationButtons({
   // Бан ника — правило `POST /banned-names` (точное совпадение), а не бан игрока: в
   // `POST /moderation/bulk` банов по нику нет.
   const [nickBanOpen, setNickBanOpen] = useState(false);
+  // Kick, warn, ban and a nick ban are not offered against the operator's own row (as in the roster
+  // menu); a message to yourself stays available.
+  const selfProps =
+    player.is_self === true ? ({ disabled: true, title: SELF_ACTION_HINT } as const) : {};
   return (
     <>
       {abilities.warn ? (
         <Button
           fullWidth
           className={ACTION_BUTTON}
+          {...selfProps}
           onClick={() => onQuickAction({ action: 'warn', target })}
         >
           <WarningIcon className="size-4 shrink-0" />
@@ -135,6 +141,7 @@ function ModerationButtons({
         <Button
           fullWidth
           className={ACTION_BUTTON}
+          {...selfProps}
           onClick={() => onQuickAction({ action: 'kick', target })}
         >
           <LogoutIcon className="size-4 shrink-0" />
@@ -152,6 +159,7 @@ function ModerationButtons({
           variant="destructive"
           fullWidth
           className={ACTION_BUTTON}
+          {...selfProps}
           onClick={() => onQuickAction({ action: 'ban', target })}
         >
           <BanIcon className="size-4 shrink-0" />
@@ -163,6 +171,7 @@ function ModerationButtons({
           variant="destructive"
           fullWidth
           className={ACTION_BUTTON}
+          {...selfProps}
           onClick={() => setNickBanOpen(true)}
         >
           <BanIcon className="size-4 shrink-0" />

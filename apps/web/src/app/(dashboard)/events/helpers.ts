@@ -1,5 +1,6 @@
 import { EVENT_TYPES, type EventRecord, type EventType } from '@/lib/data/dto';
 import type { EventsQuery } from '@/lib/data/events';
+import { nameOrIdentity } from '@/lib/data/players';
 import { type CommonDatePreset, resolveDateRange } from '@/lib/date-range';
 import { GUID_RE, type ParamsLike, type PeriodFilters, splitCsv } from '@/lib/list-filters';
 
@@ -193,15 +194,16 @@ function stringField(data: unknown, keys: readonly string[]): string | null {
 
 /**
  * «Кто» для строки: имя из `payload.data` (у событий игрока — `name`/`player_name`, у боя —
- * `attacker_name`), иначе SteamID64 / EOS ID из `ctx`. Отдельного «актора» у `EventRecord` нет.
+ * `attacker_name`), иначе подписанные SteamID64 / EOS ID из `ctx`. Отдельного «актора» у `EventRecord` нет.
  */
 export function eventActor(event: Pick<EventRecord, 'payload'>): string | null {
-  return (
-    stringField(event.payload.data, ['name', 'player_name', 'attacker_name', 'admin_name']) ??
-    event.payload.ctx.steam_id ??
-    event.payload.ctx.eos_id ??
-    null
+  const label = nameOrIdentity(
+    stringField(event.payload.data, ['name', 'player_name', 'attacker_name', 'admin_name']),
+    event.payload.ctx.steam_id,
+    event.payload.ctx.eos_id,
+    '',
   );
+  return label === '' ? null : label;
 }
 
 /** Сжатое имя сервера: «Гарнизон | Narva» → «Narva». */

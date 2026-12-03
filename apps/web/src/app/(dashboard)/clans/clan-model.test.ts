@@ -31,7 +31,9 @@ describe('clan-model', () => {
   it('labels sources and members', () => {
     expect(sourceLabel('rnsquadjs')).toBe('RNSquadJS');
     expect(sourceLabel('other')).toBe('other');
-    expect(memberLabel({ player_id: 3, name: null, steam_id: null, eos_id: 'eos' })).toBe('eos');
+    expect(memberLabel({ player_id: 3, name: null, steam_id: null, eos_id: 'eos' })).toBe(
+      'EOS eos',
+    );
     expect(memberLabel({ player_id: 3, name: null, steam_id: null, eos_id: null })).toBe(
       'Игрок #3',
     );
