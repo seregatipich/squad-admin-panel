@@ -36,7 +36,6 @@ const SESSION_REDIRECT_PREFIXES = [
   '/settings',
   '/suspects',
   '/users',
-  '/vips',
 ];
 
 /**
