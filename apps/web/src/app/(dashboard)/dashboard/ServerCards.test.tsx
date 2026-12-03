@@ -1,18 +1,35 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { ServerLive } from '@/lib/server-model';
 import { ServerCards } from './ServerCards';
 import type { ServerRow } from './types';
+
+const LIVE: ServerLive = {
+  layer: 'Narva_RAAS_v1',
+  next_layer: null,
+  players: 10,
+  max_players: 80,
+  public_queue: 0,
+  reserved_queue: 0,
+  play_time_s: 120,
+  stale: false,
+  teams: [],
+};
 
 function server(n: number, overrides: Partial<ServerRow> = {}): ServerRow {
   return {
     id: `s${n}`,
     display_name: `Сервер ${n}`,
-    slug: `s${n}`,
     status: 'running',
-    player_count: n,
-    rcon_state: 'connected',
-    last_poll_at: null,
+    observed_state: 'running',
+    desired_state: 'running',
+    slot: n,
+    ports: { game: 7787 + n, query: 27165 + n, beacon: 15000 + n, rcon: 21114 + n },
+    build_id: null,
+    memory_max_mb: 8192,
+    seed_live_at: 60,
+    live: null,
     ...overrides,
   };
 }
@@ -66,10 +83,7 @@ describe('ServerCards layout', () => {
   it('shows compact stopped tiles beside a single running server', () => {
     render(
       <ServerCards
-        servers={[
-          server(1, { status: 'running', a2s_status: { players: 10, max_players: 80 } }),
-          server(2, { status: 'stopped' }),
-        ]}
+        servers={[server(1, { status: 'running', live: LIVE }), server(2, { status: 'stopped' })]}
         loading={false}
         error={null}
         onRefresh={() => {}}
@@ -102,21 +116,19 @@ describe('ServerCards layout', () => {
       <ServerCards
         servers={[
           server(1, {
-            runtime: 'external',
-            team_factions: [
-              { team_id: 1, faction: 'United States Army' },
-              { team_id: 2, faction: 'Russian Ground Forces' },
-            ],
-            seeding: {
-              state: 'seeding',
-              current_players: 32,
-              live_at: 60,
-              progress_pct: 53,
-              started_at: null,
+            live: {
+              ...LIVE,
+              layer: 'TestMap_RAAS_v1',
+              players: 32,
+              max_players: 60,
+              public_queue: 2,
+              teams: [
+                { team_id: 1, faction: 'United States Army' },
+                { team_id: 2, faction: 'Russian Ground Forces' },
+              ],
             },
-            a2s_status: { players: 32, max_players: 60, map: 'TestMap' },
           }),
-          server(2, { runtime: 'external' }),
+          server(2),
         ]}
         loading={false}
         error={null}
@@ -132,7 +144,8 @@ describe('ServerCards layout', () => {
       expect(within(block).getByTestId('server-notes-tags')).toBeInTheDocument();
     }
     expect(screen.getByText(/United States Army VS Russian Ground Forces/)).toBeInTheDocument();
-    expect(screen.getAllByText('внешний')).toHaveLength(2);
+    expect(screen.getByText('Сид: 32/60 (53%)')).toBeInTheDocument();
+    expect(screen.getByText('очередь 2')).toBeInTheDocument();
   });
 
   it('persists the choice when the toggle is used', () => {

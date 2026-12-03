@@ -2,24 +2,47 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const liveHandlers = new Map<string, (event: unknown) => void>();
-vi.mock('@/lib/use-live-bus', () => ({
-  useLiveSubscription: (type: string, handler: (event: unknown) => void) => {
-    liveHandlers.set(type, handler);
-  },
-}));
-
-import type { ServerRow } from './types';
 import { useDashboardData } from './use-dashboard-data';
 
-const SERVER: ServerRow = {
+/** A `GET /servers` row of garnison-backend. */
+const SERVER = {
   id: 's1',
-  display_name: 'Первый',
-  slug: 'first',
-  status: 'running',
-  player_count: 42,
-  rcon_state: 'connected',
-  last_poll_at: null,
+  name: 'Первый',
+  slot: 1,
+  custom_ports: null,
+  desired_state: 'running',
+  observed_state: 'running',
+  build_id: null,
+  allowed_cpus: null,
+  memory_max_mb: 8192,
+  seed_live_at: 60,
+  seed_hysteresis: 5,
+  rns_id: 1,
+  has_license: true,
+  created_by_player_id: null,
+  removed_at: null,
+  ports: { game: 7788, query: 27166, beacon: 15001, rcon: 21115 },
+};
+
+/** `GET /servers/{id}/state`. */
+const STATE = {
+  server_id: 's1',
+  at: null,
+  stale: false,
+  last_event_id: 5,
+  match_id: null,
+  info: {
+    name: 'Первый',
+    layer: 'Narva_RAAS_v1',
+    players: 42,
+    max_players: 80,
+    public_queue: 0,
+    reserved_queue: 0,
+    play_time_s: 100,
+  },
+  teams: [{ team_id: 1, faction: 'United States Army' }],
+  squads: [],
+  players: [],
 };
 
 type Routes = Record<string, { status?: number; body?: unknown }>;
@@ -27,6 +50,7 @@ type Routes = Record<string, { status?: number; body?: unknown }>;
 function stubApi(overrides: Routes = {}) {
   const calls: string[] = [];
   const routes: Routes = {
+    '/api/v1/servers/s1/state': { body: STATE },
     '/api/v1/servers': { body: { items: [SERVER] } },
     '/api/v1/audit': {
       body: {
@@ -61,6 +85,7 @@ function stubApi(overrides: Routes = {}) {
     }),
   );
   return {
+    exact: (path: string) => calls.filter((url) => url === path).length,
     count: (prefix: string) => calls.filter((url) => url.startsWith(prefix)).length,
     urls: () => [...calls],
   };
@@ -86,7 +111,6 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  liveHandlers.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -97,7 +121,7 @@ describe('useDashboardData cadence', () => {
     await mount();
     await advance(60_000);
 
-    expect(api.count('/api/v1/servers')).toBe(5);
+    expect(api.exact('/api/v1/servers')).toBe(5);
     expect(api.count('/api/v1/audit')).toBe(4);
   });
 
@@ -117,56 +141,25 @@ describe('useDashboardData cadence', () => {
   });
 });
 
-describe('useDashboardData live events', () => {
-  it('applies server.status to the matching server without a request', async () => {
-    const api = stubApi();
+describe('useDashboardData rows', () => {
+  it('builds rows from the backend list and the live state of a running server', async () => {
+    stubApi();
     const { result } = await mount();
-    const before = api.count('/api/v1/servers');
-
-    await act(async () => {
-      liveHandlers.get('server.status')?.({ data: { server_id: 's1', status: 'stopped' } });
-      liveHandlers.get('server.status')?.({ data: { server_id: 'other', status: 'failed' } });
+    expect(result.current.servers).toHaveLength(1);
+    expect(result.current.servers[0]).toMatchObject({
+      id: 's1',
+      display_name: 'Первый',
+      status: 'running',
+      ports: { game: 7788 },
+      live: { layer: 'Narva_RAAS_v1', players: 42, max_players: 80 },
     });
-
-    expect(result.current.servers.map((server) => server.status)).toEqual(['stopped']);
-    expect(api.count('/api/v1/servers')).toBe(before);
   });
 
-  it('refetches the list on rcon.status, at most once per 3 s with a trailing refetch', async () => {
-    const api = stubApi();
-    await mount();
-    await advance(3000);
-    const before = api.count('/api/v1/servers');
-
-    await act(async () => {
-      liveHandlers.get('rcon.status')?.({});
-    });
-    expect(api.count('/api/v1/servers')).toBe(before + 1);
-
-    await act(async () => {
-      liveHandlers.get('rcon.status')?.({});
-      liveHandlers.get('rcon.status')?.({});
-    });
-    expect(api.count('/api/v1/servers')).toBe(before + 1);
-
-    await advance(3000);
-    expect(api.count('/api/v1/servers')).toBe(before + 2);
-  });
-
-  it('drops a pending trailing refetch on unmount', async () => {
-    const api = stubApi();
-    const { unmount } = await mount();
-    await advance(3000);
-    await act(async () => {
-      liveHandlers.get('rcon.status')?.({});
-      liveHandlers.get('rcon.status')?.({});
-    });
-    const before = api.count('/api/v1/servers');
-
-    unmount();
-    await advance(3000);
-
-    expect(api.count('/api/v1/servers')).toBe(before);
+  it('keeps the server, without live data, when its state read fails', async () => {
+    stubApi({ '/api/v1/servers/s1/state': { status: 500 } });
+    const { result } = await mount();
+    expect(result.current.servers[0]?.live).toBeNull();
+    expect(result.current.serversError).toBeNull();
   });
 });
 
@@ -197,7 +190,7 @@ describe('useDashboardData failures', () => {
       await result.current.refreshAll();
     });
 
-    expect(api.count('/api/v1/servers')).toBe(2);
+    expect(api.exact('/api/v1/servers')).toBe(2);
     expect(api.count('/api/v1/audit')).toBe(2);
     for (const gone of [
       '/api/v1/host/info',

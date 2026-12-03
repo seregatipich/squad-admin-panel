@@ -10,11 +10,15 @@ function row(status: string, id = 's1'): ServerRow {
   return {
     id,
     display_name: id,
-    slug: id,
     status,
-    player_count: null,
-    rcon_state: null,
-    last_poll_at: null,
+    observed_state: status,
+    desired_state: 'running',
+    slot: null,
+    ports: null,
+    build_id: null,
+    memory_max_mb: null,
+    seed_live_at: null,
+    live: null,
   };
 }
 

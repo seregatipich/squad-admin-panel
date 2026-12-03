@@ -1,24 +1,4 @@
-export interface BridgeStatus {
-  connected: boolean;
-  version?: string | null;
-  hostname?: string | null;
-  round_trip_ms?: number;
-  error?: string;
-}
-
-export interface HostInfo {
-  hostname: string;
-  os_name: string;
-  os_version: string;
-  kernel: string;
-  arch: string;
-  cpu_model: string;
-  cpu_cores: number;
-  ram_total_bytes: number;
-  uptime_seconds: number;
-  docker_version: string;
-  ip_addresses: string[];
-}
+import type { ServerLive, ServerPorts } from '@/lib/server-model';
 
 export interface HostMetrics {
   cpu_percent: number;
@@ -34,45 +14,25 @@ export interface HostMetrics {
   sampled_at: string;
 }
 
+/**
+ * A server as the dashboard shows it: the backend row (`GET /servers`, with `display_name` and
+ * `status` aliased from `name` and `observed_state`) plus the live snapshot of
+ * `GET /servers/{id}/state` when the server runs.
+ */
 export interface ServerRow {
   id: string;
   display_name: string;
-  slug: string;
+  /** `observed_state` in the panel's badge vocabulary (`crashed` reads `failed`). */
   status: string;
-  player_count: number | null;
-  rcon_state: string | null;
-  last_poll_at: string | null;
-  description?: string | null;
-  runtime?: string;
-  a2s_status?: A2SStatus | null;
-  /** Фракции открытого матча с `/api/v1/servers`; пусто, пока матча нет. */
-  team_factions?: TeamFaction[];
-  seeding?: SeedingSummary | null;
-  crash_loop?: boolean;
-}
-
-/** Кэшированный A2S-ответ из `a2s:status:<id>` (workers/rcon supervisor). */
-interface A2SStatus {
-  visible?: boolean;
-  server_name?: string;
-  map?: string | null;
-  players?: number;
-  max_players?: number;
-  latency_ms?: number;
-  queried_at?: string;
-}
-
-interface TeamFaction {
-  team_id: number;
-  faction: string;
-}
-
-interface SeedingSummary {
-  state: 'seeding' | 'live';
-  current_players: number;
-  live_at: number;
-  progress_pct: number;
-  started_at: string | null;
+  observed_state: string;
+  desired_state: string;
+  slot: number | null;
+  ports: ServerPorts | null;
+  build_id: string | null;
+  memory_max_mb: number | null;
+  /** Players at which seeding ends. */
+  seed_live_at: number | null;
+  live: ServerLive | null;
 }
 
 export interface AuditRow {
@@ -94,35 +54,4 @@ export interface AuditRow {
   target_id: string | null;
   status_code: number | null;
   duration_ms?: number | null;
-}
-
-export interface ReadyCheck {
-  status: 'ok' | 'degraded' | 'unavailable';
-  checks: Record<string, string>;
-}
-
-export interface Worker {
-  name: string;
-  ts: string;
-  pid: number;
-  started_at: string;
-  age_ms: number;
-  status?: string;
-}
-
-export interface DiskBreakdown {
-  configs_bytes: number;
-  saved_total_bytes: number;
-  saved_per_server: { uuid: string; bytes: number }[];
-  depot_volume_bytes: number;
-  docker_volumes: { name: string; bytes: number }[];
-  docker_images: { repository: string; tag: string; bytes: number }[];
-  audit_archive_bytes: number;
-  total_panel_bytes: number;
-  host_total_bytes: number;
-  host_used_bytes: number;
-  computed_at: string;
-  cache_age_seconds: number;
-  panel_pct: number;
-  other_pct: number;
 }

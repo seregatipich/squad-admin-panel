@@ -1,19 +1,17 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import { ApiError, apiFetch } from '@/lib/api';
-import { useLiveSubscription } from '@/lib/use-live-bus';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { toAuditRows } from './audit-row';
+import { loadServerRows } from './server-rows';
 import type { AuditRow, ServerRow } from './types';
 
 /**
- * The server list is pushed by `server.status` / `rcon.status`; the poll is
- * only the backstop for what those events do not carry (A2S, factions).
+ * The server list and the live state of the running ones. garnison-backend pushes no list-level
+ * event the panel can use yet (`servers` is a per-server WS channel), so this is a poll.
  */
 const SERVERS_POLL_MS = 15_000;
 /** The audit feed changes slowly. */
 const SLOW_POLL_MS = 20_000;
-/** Live-bus nudges refetch the server list at most this often. */
-const LIVE_REFRESH_MIN_INTERVAL_MS = 3000;
 
 const NO_SERVERS: ServerRow[] = [];
 const NO_AUDIT_ROWS: AuditRow[] = [];
@@ -44,7 +42,11 @@ async function fetchJson<T>(path: string, signal: AbortSignal): Promise<T> {
 export function useDashboardData() {
   const serversResource = usePolledResource<{ items: ServerRow[] }>(
     'dashboard:servers',
-    (signal) => fetchJson('/api/v1/servers', signal),
+    async (signal) => ({
+      items: await loadServerRows(await fetchJson('/api/v1/servers', signal), (id) =>
+        fetchJson(`/api/v1/servers/${id}/state`, signal),
+      ),
+    }),
     { intervalMs: SERVERS_POLL_MS },
   );
   const auditResource = usePolledResource<{ items: AuditRow[] }>(
@@ -52,54 +54,7 @@ export function useDashboardData() {
     async (signal) => ({ items: toAuditRows(await fetchJson(AUDIT_PATH, signal)) }),
     { intervalMs: SLOW_POLL_MS },
   );
-  const { setData: setServersData, refresh: refreshServers } = serversResource;
-  const lastLiveRefreshAt = useRef(0);
-  const trailingRefresh = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (trailingRefresh.current !== null) clearTimeout(trailingRefresh.current);
-    },
-    [],
-  );
-
-  const onServerStatus = useCallback(
-    (event: { data: { server_id: string; status: string } }) => {
-      setServersData((previous) =>
-        previous
-          ? {
-              ...previous,
-              items: previous.items.map((server) =>
-                server.id === event.data.server_id
-                  ? { ...server, status: event.data.status }
-                  : server,
-              ),
-            }
-          : previous,
-      );
-    },
-    [setServersData],
-  );
-  useLiveSubscription('server.status', onServerStatus);
-
-  // `rcon.status` fires on every player or map change of any server. Refetch
-  // right away, at most once per interval, and once more at the end of the
-  // interval so the last event of a burst is not lost.
-  const onRconStatus = useCallback(() => {
-    const sinceLast = Date.now() - lastLiveRefreshAt.current;
-    if (sinceLast >= LIVE_REFRESH_MIN_INTERVAL_MS) {
-      lastLiveRefreshAt.current = Date.now();
-      void refreshServers({ skipIfInFlight: true });
-      return;
-    }
-    if (trailingRefresh.current !== null) return;
-    trailingRefresh.current = setTimeout(() => {
-      trailingRefresh.current = null;
-      lastLiveRefreshAt.current = Date.now();
-      void refreshServers({ skipIfInFlight: true });
-    }, LIVE_REFRESH_MIN_INTERVAL_MS - sinceLast);
-  }, [refreshServers]);
-  useLiveSubscription('rcon.status', onRconStatus);
-
+  const { refresh: refreshServers } = serversResource;
   const { refresh: refreshAudit } = auditResource;
   const refreshAll = useCallback(async () => {
     await Promise.all([refreshServers(), refreshAudit()]);

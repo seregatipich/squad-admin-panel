@@ -47,7 +47,7 @@ export function filterServerResults(servers: ServerResult[], query: string): Ser
   return servers.filter(
     (server) =>
       server.display_name.toLowerCase().includes(needle) ||
-      server.slug.toLowerCase().includes(needle),
+      (server.slug ?? '').toLowerCase().includes(needle),
   );
 }
 

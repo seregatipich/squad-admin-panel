@@ -28,41 +28,54 @@ vi.mock('./use-dashboard-data', async (importOriginal) => {
     },
   };
 });
-vi.mock('@/components/MetricHistoryModal', () => ({ MetricHistoryModal: () => null }));
-vi.mock('@/lib/format', () => ({
-  formatBytes: vi.fn((v: number) => `${v}B`),
-  formatBytesPerSec: vi.fn((v: number) => `${v}B/s`),
-  formatPercent: vi.fn((v: number) => `${v}%`),
-  formatUptime: vi.fn(() => '1d'),
-  ratio: vi.fn(() => 0),
-}));
-vi.mock('@/lib/host-health', () => ({
-  computeHostHealth: vi.fn(() => ({ level: 'healthy', reasons: [] })),
-  thresholdTone: vi.fn(() => 'emerald'),
-}));
 
 import DashboardPage from './page';
 
+function backendServer(id: string, name: string, state: string) {
+  return {
+    id,
+    name,
+    slot: id === 's1' ? 1 : 2,
+    custom_ports: null,
+    desired_state: state === 'running' ? 'running' : 'stopped',
+    observed_state: state,
+    build_id: null,
+    allowed_cpus: null,
+    memory_max_mb: 8192,
+    seed_live_at: 60,
+    seed_hysteresis: 5,
+    rns_id: 1,
+    has_license: true,
+    created_by_player_id: null,
+    removed_at: null,
+    ports: { game: 7788, query: 27166, beacon: 15001, rcon: 21115 },
+  };
+}
+
 const SERVERS = [
-  {
-    id: 's1',
-    display_name: 'Первый',
-    slug: 'first',
-    status: 'running',
-    player_count: 42,
-    rcon_state: 'connected',
-    last_poll_at: '2026-08-22T10:00:00.000Z',
-  },
-  {
-    id: 's2',
-    display_name: 'Второй',
-    slug: 'second',
-    status: 'stopped',
-    player_count: null,
-    rcon_state: null,
-    last_poll_at: null,
-  },
+  backendServer('s1', 'Первый', 'running'),
+  backendServer('s2', 'Второй', 'stopped'),
 ];
+
+const STATE = {
+  server_id: 's1',
+  at: null,
+  stale: false,
+  last_event_id: 1,
+  match_id: null,
+  info: {
+    name: 'Первый',
+    layer: 'Narva_RAAS_v1',
+    players: 42,
+    max_players: 80,
+    public_queue: 0,
+    reserved_queue: 0,
+    play_time_s: 10,
+  },
+  teams: [],
+  squads: [],
+  players: [],
+};
 
 const AUDIT = [
   {
@@ -92,17 +105,9 @@ function stubFetch(routes: Record<string, RouteBody>): FetchCall[] {
   const calls: FetchCall[] = [];
   const defaults: Record<string, RouteBody> = {
     '/api/v1/me': { body: { permissions: ALL_PERMISSIONS } },
-    '/api/v1/host/bridge-status': { body: { connected: true, version: '1.0', round_trip_ms: 3 } },
-    '/api/v1/host/info': { body: null, status: 500 },
-    '/api/v1/host/metrics': { body: null, status: 500 },
+    '/api/v1/servers/s1/state': { body: STATE },
     '/api/v1/servers': { body: { items: SERVERS } },
     '/api/v1/audit': { body: { items: AUDIT } },
-    '/api/v1/health/dependencies': {
-      body: { status: 'ok', checks: { postgres: 'ok', redis: 'ok' } },
-    },
-    '/api/v1/health/workers': { body: { items: [] } },
-    '/api/v1/host/disk-usage': { body: null, status: 500 },
-    '/api/v1/analytics/': { body: null, status: 500 },
   };
   const table = { ...defaults, ...routes };
 
@@ -232,7 +237,7 @@ describe('DashboardPage', () => {
     const grid = screen.getByRole('list', { name: 'Серверы' });
     const link = within(grid).getAllByRole('link', { name: /^Сервер / })[0] as HTMLElement;
     expect(link).not.toHaveAttribute('aria-label');
-    expect(link).toHaveAccessibleName(/Карта не выбрана/);
+    expect(link).toHaveAccessibleName(/Narva/);
     expect(link).toHaveAccessibleName(/Работает/);
   });
 
@@ -494,26 +499,5 @@ describe('DashboardPage — failed polls never keep stale data (DASH-545)', () =
 
     expect(screen.getByText(/перезапустила сервер/)).toBeInTheDocument();
     expect(screen.getByText('Журнал не обновился')).toBeInTheDocument();
-  });
-});
-
-describe('DashboardPage — controls follow the viewer permissions', () => {
-  it('hides the analytics panels without the permissions', async () => {
-    stubFetch({ '/api/v1/me': { body: { permissions: [] } } });
-    await renderDashboard();
-
-    await screen.findByText('Первый');
-    expect(screen.queryByRole('button', { name: 'Перезапуск' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Аналитика')).not.toBeInTheDocument();
-    expect(screen.queryByText('Голосования')).not.toBeInTheDocument();
-  });
-
-  it('does not put docker prune or bridge restart on the host card', async () => {
-    stubFetch({});
-    await renderDashboard();
-
-    expect(screen.queryByRole('button', { name: 'Очистить docker' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Перезапустить агент' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Перезапуск' })).not.toBeInTheDocument();
   });
 });
