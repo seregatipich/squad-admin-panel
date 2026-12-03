@@ -22,6 +22,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+      // Tests run in real mode: the mock seam resolves to its stub (see next.config.mjs).
+      '@local-mocks': path.resolve(__dirname, './src/lib/local-mocks-absent'),
     },
   },
   test: {

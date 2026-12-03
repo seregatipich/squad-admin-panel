@@ -6,14 +6,17 @@
  * absent (`next.config.mjs`), and any failure leaves the real API in place.
  */
 export async function register(): Promise<void> {
-  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.NEXT_PUBLIC_API_MODE !== 'mock') return;
-  try {
-    const { server } = await import('@local-mocks/node');
-    server?.listen({ onUnhandledRequest: 'bypass' });
-  } catch (error) {
-    // A broken mock must not take the dev server down; say why it is off.
-    process.emitWarning(
-      `local mocks are off: ${error instanceof Error ? error.message : String(error)}`,
-    );
+  // Both checks are inlined at build time, so webpack drops the import from the edge bundle
+  // and from every non-mock build; it only prunes code inside a false `if`, not after a return.
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PUBLIC_API_MODE === 'mock') {
+    try {
+      const { server } = await import('@local-mocks/node');
+      server?.listen({ onUnhandledRequest: 'bypass' });
+    } catch (error) {
+      // A broken mock must not take the dev server down; say why it is off.
+      process.emitWarning(
+        `local mocks are off: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 }
