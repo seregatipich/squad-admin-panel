@@ -5,7 +5,6 @@ import {
   AlertDialog,
   Button,
   ChatIcon,
-  Checkbox,
   FieldRow,
   IconButton,
   InlineBanner,
@@ -42,8 +41,8 @@ export interface DirectMessageTarget {
 
 /**
  * Modal for sending one addressed in-game message (RCON `AdminWarn`) to a single player. `target` is null when closed. When
- * `target.serverId` is null the modal loads the server list and requires picking one. `Записать в карточку` also stores the
- * message in the addressee's chat history.
+ * `target.serverId` is null the modal loads the server list and requires picking one. The backend journals every message itself
+ * (`MessageRequest` takes only `message`), so there is no «записать в карточку» switch.
  *
  * Отправку подтверждает `AlertDialog`, а не `confirm()`: тот блокирует поток, не даёт ловушки фокуса и выглядит по-разному в браузерах.
  */
@@ -56,7 +55,6 @@ export function DirectMessageModal({
 }) {
   const [selectedServerId, setSelectedServerId] = useState('');
   const [message, setMessage] = useState('');
-  const [logToCard, setLogToCard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -77,7 +75,6 @@ export function DirectMessageModal({
   useEffect(() => {
     if (targetKey === null) return;
     setMessage('');
-    setLogToCard(false);
     setSelectedServerId('');
     setFeedback(null);
     setConfirming(false);
@@ -106,7 +103,7 @@ export function DirectMessageModal({
     try {
       await apiSend(`/api/v1/servers/${serverId}/players/${target.playerId}/message`, {
         method: 'POST',
-        json: { message: trimmed, log_to_card: logToCard },
+        json: { message: trimmed },
       });
       setFeedback({ kind: 'ok', text: 'Сообщение отправлено' });
       setMessage('');
@@ -183,12 +180,6 @@ export function DirectMessageModal({
               {trimmed.length}/{MESSAGE_MAX}
             </p>
           </div>
-
-          <Checkbox
-            label="Записать в карточку"
-            checked={logToCard}
-            onChange={(e) => setLogToCard(e.target.checked)}
-          />
 
           {feedback ? (
             <InlineBanner

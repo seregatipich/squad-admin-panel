@@ -17,7 +17,7 @@ const TARGET: SquadMessageTarget = {
 function mockFetch(overrides: { message?: () => Promise<Response> } = {}) {
   return vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
-    if (url.includes('/squads/2/message')) {
+    if (url.endsWith('/message')) {
       return overrides.message
         ? overrides.message()
         : Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200 }));
@@ -66,7 +66,7 @@ describe('SquadMessageModal', () => {
   );
 
   it(
-    'asks for confirmation in a dialog and posts to the squad-message route with team_id',
+    'asks for confirmation in a dialog and posts to the squad-message route of team and squad',
     async () => {
       render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
       const textarea = await screen.findByPlaceholderText(/текст сообщения/i);
@@ -79,7 +79,7 @@ describe('SquadMessageModal', () => {
 
       await waitFor(() => {
         expect(fetch).toHaveBeenCalledWith(
-          '/api/v1/servers/srv-1/squads/2/message?team_id=1',
+          '/api/v1/servers/srv-1/squads/1/2/message',
           expect.objectContaining({
             method: 'POST',
             body: JSON.stringify({ message: 'Push the flag' }),
@@ -108,7 +108,7 @@ describe('SquadMessageModal', () => {
         ).not.toBeInTheDocument();
       });
       expect(fetch).not.toHaveBeenCalledWith(
-        expect.stringContaining('/squads/2/message'),
+        expect.stringContaining('/squads/1/2/message'),
         expect.anything(),
       );
     },
@@ -171,93 +171,17 @@ describe('SquadMessageModal', () => {
   );
 
   it(
-    'reports an empty squad instead of claiming the message was sent',
-    async () => {
-      answerWith({ ok: true, squad_id: 2, team_id: 1, recipients: [] });
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      await sendMessage();
-
-      expect(await screen.findByText('Сообщение никому не доставлено')).toBeInTheDocument();
-      expect(screen.queryByText('Сообщение отправлено')).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'reports the delivered count and names the members who did not get the message',
-    async () => {
-      answerWith({
-        ok: true,
-        recipients: [
-          { target: 'a', name: 'Alpha', ok: true },
-          { target: 'b', name: 'Bravo', ok: false, reason: 'rcon_failed' },
-          { target: 'c', name: 'Charlie', ok: true },
-        ],
-      });
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      await sendMessage();
-
-      expect(await screen.findByText('Доставлено 2 из 3')).toBeInTheDocument();
-      expect(screen.getByText('Не доставлено: Bravo')).toBeInTheDocument();
-      expect(screen.queryByText('Сообщение отправлено')).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'says «Сообщение отправлено» when every member received it',
-    async () => {
-      answerWith({ ok: true, recipients: [{ target: 'a', name: 'Alpha', ok: true }] });
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      await sendMessage();
-
-      expect(await screen.findByText('Сообщение отправлено')).toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'shows no doubt text when a member reply is unconfirmed, the UI reports rejections only',
-    async () => {
-      answerWith({
-        ok: true,
-        recipients: [{ target: 'a', name: 'Alpha', ok: true, outcome: 'unconfirmed' }],
-      });
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      await sendMessage();
-
-      expect(await screen.findByText('Сообщение отправлено')).toBeInTheDocument();
-      expect(screen.queryByText(/не подтвердила/i)).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
     'shows Russian text for the machine error code',
     async () => {
-      answerWith({ error: 'squad_message_failed', recipients: [] }, 502);
+      answerWith(
+        { code: 'command_failed', message: 'rejected', details: null, request_id: 'req-1' },
+        502,
+      );
       render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
       await sendMessage();
 
-      expect(
-        await screen.findByText('Сообщение не доставлено ни одному игроку отряда'),
-      ).toBeInTheDocument();
-      expect(screen.queryByText('squad_message_failed')).toBeNull();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'tells the operator to retry when the roster snapshot is stale (409 roster_stale)',
-    async () => {
-      answerWith({ error: 'roster_stale' }, 409);
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      await sendMessage();
-
-      expect(
-        await screen.findByText('Данные ростера устарели — подождите пару секунд и повторите.'),
-      ).toBeInTheDocument();
-      expect(screen.queryByText('roster_stale')).toBeNull();
+      expect(await screen.findByText('Игра не приняла сообщение')).toBeInTheDocument();
+      expect(screen.queryByText('command_failed')).toBeNull();
     },
     TEST_TIMEOUT_MS,
   );
