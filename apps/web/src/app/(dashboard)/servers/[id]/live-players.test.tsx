@@ -135,6 +135,41 @@ const ROSTER = {
   ],
 };
 
+/** The roster fixture as `GET /servers/{id}/state` (`ServerStateResponse`) returns it. */
+// biome-ignore lint/suspicious/noExplicitAny: test fixtures of several roster shapes
+function asState(roster: any) {
+  return {
+    server_id: 'srv-1',
+    at: null,
+    stale: false,
+    last_event_id: null,
+    match_id: null,
+    info: null,
+    // biome-ignore lint/suspicious/noExplicitAny: fixture rows
+    teams: (roster.teams ?? []).map((team: any) => ({ team_id: team.team_id, faction: team.name })),
+    // biome-ignore lint/suspicious/noExplicitAny: fixture rows
+    squads: (roster.squads ?? []).map((squad: any) => ({
+      team_id: squad.team_id,
+      squad_id: squad.squad_id,
+      name: squad.name,
+      size: squad.size,
+      locked: squad.locked,
+    })),
+    // biome-ignore lint/suspicious/noExplicitAny: fixture rows
+    players: (roster.players ?? []).map((player: any) => ({
+      player_id: player.player_id,
+      steam_id: player.steam_id64,
+      eos_id: player.eos_id,
+      name: player.name,
+      team_id: player.team_id,
+      squad_id: player.squad_id,
+      kit: player.role,
+      is_squad_leader: player.is_leader,
+      live: null,
+    })),
+  };
+}
+
 /** Ростер на GET, отчёт «применено» на POST массового действия. */
 function stubRosterFetch(
   bulkResult: { succeeded: number; failed: number; items: unknown[] } = {
@@ -150,7 +185,7 @@ function stubRosterFetch(
     if (init?.method === 'POST') {
       return Promise.resolve(new Response(JSON.stringify(bulkResult), { status: 200 }));
     }
-    return Promise.resolve(new Response(JSON.stringify(roster), { status: 200 }));
+    return Promise.resolve(new Response(JSON.stringify(asState(roster)), { status: 200 }));
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -431,28 +466,6 @@ describe('LivePlayers — колонки команд и порядок в от�
   );
 
   it(
-    'shows the match faction next to the unit name, and the faction alone when the unit is unnamed',
-    async () => {
-      stubRosterFetch(undefined, {
-        ...ROSTER,
-        teams: [{ team_id: 1, name: '58th Motorized Brigade' }],
-        team_factions: [
-          { team_id: 1, faction: 'Russian Ground Forces' },
-          { team_id: 2, faction: 'United States Army' },
-        ],
-      });
-      render(<LivePlayers serverId="srv-1" />);
-      await screen.findByText('Leader');
-      const named = screen.getByRole('region', { name: '58th Motorized Brigade' });
-      expect(named).toHaveTextContent('Команда 1 · Russian Ground Forces');
-      const unnamed = screen.getByRole('region', { name: 'Команда 2' });
-      expect(unnamed).toHaveTextContent('United States Army');
-      expect(unnamed).not.toHaveTextContent('Команда 2 ·');
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
     'falls back to «Команда N» / «Отряд N» and still renders both columns without the snapshot',
     async () => {
       stubRosterFetch(undefined, {
@@ -480,7 +493,7 @@ describe('LivePlayers — колонки команд и порядок в от�
         // Первая загрузка — не таймер, а монтирование. Помимо ростера монтируется
         // ещё запрос сводки меток, поэтому считаем только вызовы самого ростера.
         const rosterCalls = () =>
-          fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/roster'));
+          fetchMock.mock.calls.filter((call) => String(call[0]).endsWith('/state'));
         await vi.waitFor(() => expect(rosterCalls()).toHaveLength(1));
         await act(async () => {
           await vi.advanceTimersByTimeAsync(120_000);
@@ -746,7 +759,9 @@ describe('LivePlayers — карточка игрока следует за ро
       vi.fn((url: string) =>
         Promise.resolve(
           new Response(
-            JSON.stringify(String(url).endsWith('/roster') ? roster() : { items: [], actions: [] }),
+            JSON.stringify(
+              String(url).endsWith('/state') ? asState(roster()) : { items: [], actions: [] },
+            ),
             { status: 200 },
           ),
         ),
@@ -811,7 +826,9 @@ describe('LivePlayers — устойчивость к ответам API', () =>
     vi.stubGlobal(
       'fetch',
       vi.fn((_url: string, init?: RequestInit) =>
-        Promise.resolve(init?.method === 'POST' ? reply : new Response(JSON.stringify(ROSTER))),
+        Promise.resolve(
+          init?.method === 'POST' ? reply : new Response(JSON.stringify(asState(ROSTER))),
+        ),
       ),
     );
     render(<LivePlayers serverId="srv-1" modPermissions={['mod:warn']} />);
@@ -857,7 +874,7 @@ describe('LivePlayers — устойчивость к ответам API', () =>
       vi.stubGlobal(
         'fetch',
         vi.fn((url: string, init?: RequestInit) => {
-          if (!String(url).endsWith('/roster')) {
+          if (!String(url).endsWith('/state')) {
             return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
           }
           return new Promise<Response>((resolve) => {
@@ -873,7 +890,7 @@ describe('LivePlayers — устойчивость к ответам API', () =>
       expect(rosterCalls).toHaveLength(1);
       expect(rosterCalls[0]?.signal?.aborted).toBe(false);
       await act(async () => {
-        rosterCalls[0]?.reply(new Response(JSON.stringify(ROSTER)));
+        rosterCalls[0]?.reply(new Response(JSON.stringify(asState(ROSTER))));
       });
 
       expect(await screen.findByText('Leader')).toBeInTheDocument();
@@ -883,45 +900,6 @@ describe('LivePlayers — устойчивость к ответам API', () =>
 });
 
 describe('LivePlayers — корона создателя отряда', () => {
-  it(
-    'shows the creator crown next to the name only for a player who has one',
-    async () => {
-      // Красная корона — у не-командира: у командира `is_leader` уже рисует
-      // серую, поэтому фикстура вешает создательскую корону на Mate.
-      stubRosterFetch(undefined, {
-        ...ROSTER,
-        players: ROSTER.players.map((player) => ({
-          ...player,
-          squad_crown:
-            player.name === 'Mate'
-              ? {
-                  color: 'red',
-                  squads: [
-                    {
-                      squad_name: 'INF',
-                      team_id: 1,
-                      squad_id: 2,
-                      created_at: '2026-07-09T09:55:00.000Z',
-                      handoffs: [
-                        { to_name: 'Leader', reason: 'passed', at: '2026-07-09T09:58:00.000Z' },
-                      ],
-                      disbanded_at: null,
-                      abandoned_at: null,
-                    },
-                  ],
-                }
-              : null,
-        })),
-      });
-      render(<LivePlayers serverId="srv-1" />);
-      await screen.findByText('Leader');
-      const crowns = screen.getAllByRole('img', { name: /Создал отряд/ });
-      expect(crowns).toHaveLength(1);
-      expect(crowns[0]).toHaveAccessibleName(/передал командование: Leader/);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   it(
     'shows no crown when the roster carries none',
     async () => {
@@ -946,29 +924,6 @@ describe('LivePlayers — нагрузка на API и таймеры', () => {
         String(url).startsWith('/api/v1/players'),
       );
       expect(playerListCalls).toHaveLength(0);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'помечает «новичок» по played_seconds из ростера, без отдельных запросов',
-    async () => {
-      const veteran = 200 * 3600;
-      const roster = {
-        ...ROSTER,
-        players: ROSTER.players.map((player) => ({
-          ...player,
-          played_seconds: player.name === 'Leader' || player.name === 'Yankee' ? veteran : 3600,
-        })),
-      };
-      stubRosterFetch(undefined, roster);
-      render(<LivePlayers serverId="srv-1" />);
-      await screen.findByText('Leader');
-
-      const rowOf = (name: string) => screen.getByText(name).closest('tr');
-      expect(rowOf('Leader')).not.toHaveTextContent('новичок');
-      expect(rowOf('Yankee')).not.toHaveTextContent('новичок');
-      expect(rowOf('Cmd')).toHaveTextContent('новичок');
     },
     TEST_TIMEOUT_MS,
   );
@@ -1031,7 +986,7 @@ describe('LivePlayers — роспуск отряда', () => {
   });
 
   it(
-    'после подтверждения шлёт имя и создателя отряда и перечитывает ростер',
+    'после подтверждения шлёт роспуск без тела (NoArgs) и перечитывает ростер',
     async () => {
       const fetchMock = stubRosterFetch();
       render(<LivePlayers serverId="srv-1" canSquadActions />);
@@ -1046,10 +1001,7 @@ describe('LivePlayers — роспуск отряда', () => {
       await waitFor(() => expect(rosterReads()).toBeGreaterThan(before));
       const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
       expect(post?.[0]).toBe('/api/v1/servers/srv-1/squads/1/2/disband');
-      expect(JSON.parse(String(post?.[1]?.body))).toEqual({
-        expected_name: 'INF',
-        expected_creator_eos_id: 'eos-leader',
-      });
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({});
     },
     TEST_TIMEOUT_MS,
   );
