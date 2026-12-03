@@ -258,8 +258,9 @@ export const LivePlayers = memo(function LivePlayers({
   }, [teams, unaffiliated, onTeamSummary]);
   // Only roster entries resolved to a panel player can be bulk-targeted —
   // the API takes player uuids, not roster slots.
+  // The operator's own row is never selectable: bulk kick/warn/ban on yourself is refused by the API.
   const selectable: BulkModerationTarget[] = players.flatMap((player) =>
-    player.player_id ? [{ playerId: player.player_id, name: player.name }] : [],
+    player.player_id && !player.is_self ? [{ playerId: player.player_id, name: player.name }] : [],
   );
   const bulkTargets = selectable.filter((target) => selected.has(target.playerId));
 
@@ -363,6 +364,7 @@ export const LivePlayers = memo(function LivePlayers({
         <BulkModerationModal
           serverId={serverId}
           targets={bulkOpen ? bulkTargets : null}
+          selfPlayerId={selfPlayerId}
           permissions={modPermissions}
           onOpenChange={(open) => {
             if (!open) setBulkOpen(false);

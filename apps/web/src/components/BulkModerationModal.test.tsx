@@ -41,6 +41,24 @@ describe('BulkModerationModal', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('never lists or submits the operator themselves', () => {
+    render(
+      <BulkModerationModal
+        serverId="srv-1"
+        targets={TARGETS}
+        selfPlayerId={TARGETS[1]?.playerId ?? null}
+        permissions={ALL_PERMS}
+        onOpenChange={() => undefined}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Причина'), { target: { value: 'Читы' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }));
+    expect(screen.getByText('Alpha')).toBeTruthy();
+    expect(screen.getByText('Charlie')).toBeTruthy();
+    expect(screen.queryByText('Bravo')).toBeNull();
+    expect(screen.getByText(/2\s+игроков/)).toBeTruthy();
+  });
+
   it('offers only the action types the catalog keys allow', () => {
     render(
       <BulkModerationModal
