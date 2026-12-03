@@ -1,24 +1,25 @@
 'use client';
 
 import { Suspense } from 'react';
-import { Card, PageContainer, Skeleton } from '@/components/ui';
+import { Card, PageContainer, PageHeader, SkeletonTable } from '@/components/ui';
 import { MatchesBrowser } from './MatchesBrowser';
 
 export default function MatchesPage() {
   return (
-    <Suspense
-      fallback={
-        // Заголовок страницы приходит вместе с содержимым: второго `<h1>` на
-        // время загрузки быть не должно.
-        <PageContainer>
-          <Skeleton variant="text" width="10rem" label="Загрузка списка матчей" />
-          <Card padding="sm">
-            <Skeleton variant="row" count={8} />
+    <PageContainer>
+      <PageHeader
+        title="Матчи"
+        subtitle="Матчи серверов, новые сверху: фильтры по серверу, карте, игроку и периоду."
+      />
+      <Suspense
+        fallback={
+          <Card padding="none">
+            <SkeletonTable rows={8} cols={6} label="Загружаем список матчей" />
           </Card>
-        </PageContainer>
-      }
-    >
-      <MatchesBrowser />
-    </Suspense>
+        }
+      >
+        <MatchesBrowser />
+      </Suspense>
+    </PageContainer>
   );
 }

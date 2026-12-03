@@ -29,16 +29,11 @@ describe('isRouteHidden', () => {
   });
 
   it('hides the screens whose API calls the backend answers with 400', () => {
-    for (const path of [
-      '/matches',
-      '/matches/9?x=1',
-      '/external-bans',
-      '/leaderboards',
-      '/upload/tok',
-    ]) {
+    for (const path of ['/external-bans', '/leaderboards', '/upload/tok']) {
       expect(isRouteHidden(path)).toBe(true);
     }
-    expect(isRouteHidden('/matchesx')).toBe(false);
+    expect(isRouteHidden('/matches')).toBe(false);
+    expect(isRouteHidden('/matches/9?x=1')).toBe(false);
   });
 
   it('keeps hidden sections out of the nav tree, ⌘K and the settings columns', () => {

@@ -1,7 +1,7 @@
 'use client';
 
 import { use } from 'react';
-import { safeMatchBackHref } from '../helpers';
+import { safeBackHref } from '../helpers';
 import { MatchCard } from './MatchCard';
 
 export default function MatchDetailPage({
@@ -13,5 +13,5 @@ export default function MatchDetailPage({
 }) {
   const { id } = use(params);
   const { from } = use(searchParams);
-  return <MatchCard matchId={id} backHref={safeMatchBackHref(from)} />;
+  return <MatchCard matchId={id} backHref={safeBackHref(from)} />;
 }
