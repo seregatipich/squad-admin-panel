@@ -198,12 +198,20 @@ describe('BannedNameRuleModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the server error detail on a 409/422 response', async () => {
+  it('shows the Russian text of the backend code on a 409 response', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(() =>
         Promise.resolve(
-          new Response(JSON.stringify({ error: 'rule_already_exists' }), { status: 409 }),
+          new Response(
+            JSON.stringify({
+              code: 'rule_exists',
+              message: 'rule already exists',
+              details: null,
+              request_id: null,
+            }),
+            { status: 409 },
+          ),
         ),
       ),
     );
@@ -216,7 +224,10 @@ describe('BannedNameRuleModal', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /добавить/i }));
-    expect(await screen.findByText(/rule_already_exists/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Для этого типа и сервера правило уже есть.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/already exists/i)).toBeNull();
   });
 });
 

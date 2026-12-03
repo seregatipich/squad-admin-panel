@@ -9,11 +9,15 @@ export interface MutationFailure {
   readonly message: string;
 }
 
+/** 403 codes that refuse one action but leave the operator's rights intact. */
+const ORDINARY_403: ReadonlySet<string> = new Set(['insufficient_rank', 'duration_too_long']);
+
 /**
  * A failed mutation as a banner text, always Russian: the screen's own `messages` (by machine code)
  * first, then the shared text of every backend code ({@link backendErrorText}); the backend's English
- * `message` is never shown. Only a missing session or permission (401, or a 403 `forbidden`) sets
- * `rejected`; other 403 codes (`insufficient_rank`, `duration_too_long`, …) are ordinary refusals.
+ * `message` is never shown. A missing session or permission (401, or a 403 such as `forbidden` or
+ * `reauth_required`) sets `rejected`; a 403 `insufficient_rank` or
+ * `duration_too_long` is an ordinary refusal.
  */
 export function describeMutationError(
   error: unknown,
@@ -23,7 +27,7 @@ export function describeMutationError(
     const code = error.errorBody()?.code;
     if (
       error.status === 401 ||
-      (error.status === 403 && (code === undefined || code === 'forbidden'))
+      (error.status === 403 && !(code !== undefined && ORDINARY_403.has(code)))
     ) {
       return { rejected: true, message: 'Недостаточно прав для этого действия.' };
     }
