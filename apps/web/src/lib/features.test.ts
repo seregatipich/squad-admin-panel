@@ -24,6 +24,8 @@ describe('isRouteHidden', () => {
     expect(isRouteHidden('/servers/01a2/settings/x')).toBe(true);
     expect(isRouteHidden('/servers/01a2')).toBe(false);
     expect(isRouteHidden('/servers/01a2/configs')).toBe(false);
+    expect(isRouteHidden('/all-players/76561198000000001')).toBe(true);
+    expect(isRouteHidden('/all-players')).toBe(false);
   });
 
   it('keeps hidden sections out of the nav tree, ⌘K and the settings columns', () => {
