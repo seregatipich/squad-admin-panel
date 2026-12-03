@@ -41,45 +41,14 @@ const KNOWN_DEBT: ReadonlyArray<{
   key: string;
   owner: string;
   why: string;
-}> = [
-  {
-    file: 'app/(dashboard)/servers/[id]/player-card-panels.tsx',
-    path: '/players/{x}/moderation-actions',
-    key: 'action_type',
-    owner: 'Dev B (player card)',
-    why: 'GET /players/{id}/moderation-actions takes cursor and limit only (the filter must be client-side); the panel also reads `actions` instead of `items`',
-  },
-  {
-    file: 'app/(dashboard)/servers/[id]/player-card-prefetch.ts',
-    path: '/players/{x}/moderation-actions',
-    key: 'active_bans',
-    owner: 'Dev B (player card)',
-    why: 'no active_bans filter in the backend; PlayerActionCard reads `actions` instead of `items`',
-  },
-  {
-    file: 'app/(dashboard)/servers/[id]/player-card-prefetch.ts',
-    path: '/players/{x}/presence/daily',
-    key: 'range',
-    owner: 'Dev B (player card)',
-    why: 'the backend takes from and to (PeriodQuery, players/types.rs:195), not range',
-  },
-];
+}> = [];
 
 /**
  * Calls whose path or query keys the scanner cannot resolve. They are only partly checked, so a NEW
  * one fails: write the path as a literal and the query as an object literal, or add it here after
  * checking it by hand.
  */
-const UNRESOLVED_BASELINE: ReadonlyArray<{ prefix: string; why: string }> = [
-  {
-    prefix: 'lib/data/moderation.ts: GET /players/{x}/notes (spread ...query)',
-    why: '`query` is a PageQuery {cursor, limit}',
-  },
-  {
-    prefix: 'lib/data/moderation.ts: GET /players/{x}/moderation-actions (spread ...query)',
-    why: '`query` is a PageQuery {cursor, limit}',
-  },
-];
+const UNRESOLVED_BASELINE: ReadonlyArray<{ prefix: string; why: string }> = [];
 
 let visible: Set<string>;
 let calls: FoundCall[];
