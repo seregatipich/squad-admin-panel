@@ -267,7 +267,8 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         href: '/settings/chat-flags',
         labelKey: 'nav.chatFlags',
         hintKey: 'nav.hint.chatFlags',
-        permission: 'role:edit',
+        // Every /settings/chat-flag-rules route needs bans:rules_manage (moderation/routes.rs:354).
+        permission: 'bans:rules_manage',
       },
       {
         href: '/settings/alt-detection',
