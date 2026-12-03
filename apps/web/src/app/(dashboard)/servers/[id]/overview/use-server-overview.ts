@@ -105,6 +105,8 @@ export interface ServerOverviewReady {
   canSyncAdminsCfg: boolean;
   canViewCombat: boolean;
   modPermissions: readonly string[];
+  /** `players.id` of the operator, `null` for a service account or before `/me` answers. */
+  selfPlayerId: string | null;
   panelPermissions: readonly string[];
   statusView: { state: StatusState; label: string };
   currentMap: string | null;
@@ -184,6 +186,7 @@ export function useServerOverview(id: string): ServerOverview {
     canSyncAdminsCfg,
     canViewCombat: me?.combat_view === true,
     modPermissions,
+    selfPlayerId: me?.player_id && /^\d+$/.test(me.player_id) ? me.player_id : null,
     panelPermissions,
     statusView: STATUS_VIEW[server.status] ?? { state: 'idle', label: server.status },
     currentMap: live?.layer ? currentMapName(live.layer, null) : null,

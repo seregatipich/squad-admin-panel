@@ -29,6 +29,7 @@ import {
 import { cn } from '@/lib/utils';
 import { PlayerNickMenu } from './PlayerNickMenu';
 import type { QuickRequest, quickAbilities } from './QuickModerationDialog';
+import { SELF_ACTION_HINT } from './quick-abilities';
 import {
   formatTimeOnServer,
   isNewPlayer,
@@ -510,7 +511,10 @@ export function PlayerQuickActions({
         <IconButton
           size={buttonSize}
           icon={<WarningIcon className="size-[18px]" />}
-          label={`Предупредить: ${player.name}`}
+          label={
+            player.is_self ? `Предупредить: ${SELF_ACTION_HINT}` : `Предупредить: ${player.name}`
+          }
+          disabled={player.is_self === true}
           onClick={() => onQuickAction({ action: 'warn', target })}
         />
       ) : null}
@@ -518,7 +522,8 @@ export function PlayerQuickActions({
         <IconButton
           size={buttonSize}
           icon={<LogoutIcon className="size-[18px]" />}
-          label={`Кик: ${player.name}`}
+          label={player.is_self ? `Кик: ${SELF_ACTION_HINT}` : `Кик: ${player.name}`}
+          disabled={player.is_self === true}
           onClick={() => onQuickAction({ action: 'kick', target })}
         />
       ) : null}
@@ -527,7 +532,8 @@ export function PlayerQuickActions({
           size={buttonSize}
           tone="destructive"
           icon={<BanIcon className="size-[18px]" />}
-          label={`Бан: ${player.name}`}
+          label={player.is_self ? `Бан: ${SELF_ACTION_HINT}` : `Бан: ${player.name}`}
+          disabled={player.is_self === true}
           onClick={() => onQuickAction({ action: 'ban', target })}
         />
       ) : null}

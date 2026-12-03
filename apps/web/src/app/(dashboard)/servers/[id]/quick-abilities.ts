@@ -6,3 +6,6 @@ export function quickAbilities(permissions: readonly string[]) {
     ban: permissions.includes('mod:ban_temp') || permissions.includes('mod:ban_perm'),
   };
 }
+
+/** Hint on kick, warn and ban for the operator's own row (the backend answers `403 insufficient_rank`). */
+export const SELF_ACTION_HINT = 'Нельзя применить к себе';

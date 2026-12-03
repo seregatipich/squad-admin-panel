@@ -23,13 +23,15 @@ const PLAYER: RosterPlayer = {
 
 function Harness({
   onQuickAction,
+  self = false,
 }: {
   onQuickAction: (request: import('./QuickModerationDialog').QuickRequest) => void;
+  self?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <PlayerRosterActionsMenu
-      player={PLAYER}
+      player={self ? { ...PLAYER, is_self: true } : PLAYER}
       serverId="srv-1"
       serverName={undefined}
       canChat={false}
@@ -50,5 +52,18 @@ describe('PlayerRosterActionsMenu', () => {
     expect(onQuick).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'kick', target: { playerId: 'p-1', name: 'Alpha' } }),
     );
+  });
+
+  it('disables kick and warn on the operator own row with a hint', () => {
+    const onQuick = vi.fn();
+    render(<Harness onQuickAction={onQuick} self />);
+    fireEvent.click(screen.getByRole('button', { name: 'Действия: Alpha' }));
+    for (const name of [/Кикнуть/, /Предупредить/]) {
+      const item = screen.getByRole('menuitem', { name });
+      expect(item).toBeDisabled();
+      expect(item).toHaveTextContent('Нельзя применить к себе');
+      fireEvent.click(item);
+    }
+    expect(onQuick).not.toHaveBeenCalled();
   });
 });

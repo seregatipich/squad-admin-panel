@@ -41,6 +41,7 @@ export function OverviewDesktop({ model }: { model: ServerOverviewReady }) {
                 canChat={model.canChat}
                 canSquadActions={model.canSquadActions}
                 modPermissions={model.modPermissions}
+                selfPlayerId={model.selfPlayerId}
                 panelPermissions={model.panelPermissions}
                 canViewCombat={model.canViewCombat}
                 onTeamSummary={setTeams}
