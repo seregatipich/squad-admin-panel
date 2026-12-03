@@ -137,10 +137,12 @@ const ROSTER = {
 
 /** Ростер на GET, отчёт «применено» на POST массового действия. */
 function stubRosterFetch(
-  bulkResult: { applied: number; failed: number; results: unknown[] } = {
-    applied: 1,
+  bulkResult: { succeeded: number; failed: number; items: unknown[] } = {
+    succeeded: 1,
     failed: 0,
-    results: [{ player_id: 'x', status: 'applied' }],
+    items: [
+      { index: 0, ok: true, status: 200, code: null, message: null, action_id: 1, ban_id: null },
+    ],
   },
   roster: unknown = ROSTER,
 ) {
@@ -156,7 +158,7 @@ function stubRosterFetch(
 
 function bulkPosts(fetchMock: ReturnType<typeof stubRosterFetch>) {
   return fetchMock.mock.calls.filter(
-    (call) => call[0] === '/api/v1/moderation-actions/bulk' && call[1]?.method === 'POST',
+    (call) => call[0] === '/api/v1/moderation/bulk' && call[1]?.method === 'POST',
   );
 }
 
@@ -357,7 +359,7 @@ describe('LivePlayers — колонки команд и порядок в от�
       const longName = 'VeryLongSteamNameWithoutAnySpacesAtAll';
       stubRosterViewport(false);
       stubRosterFetch(
-        { applied: 0, failed: 0, results: [] },
+        { succeeded: 0, failed: 0, items: [] },
         {
           ...ROSTER,
           players: ROSTER.players.map((player) =>
@@ -655,12 +657,11 @@ describe('LivePlayers — быстрые действия над игроком'
 
       await waitFor(() => expect(bulkPosts(fetchMock)).toHaveLength(1));
       const body = JSON.parse(String(bulkPosts(fetchMock)[0]?.[1]?.body));
-      expect(body).toMatchObject({
-        server_id: 'srv-1',
-        action_type: 'kick',
-        player_ids: ['019e2000-0000-7000-8000-0000000000aa'],
-        reason: 'тимкил',
+      expect(body).toEqual({
         confirm_bulk: true,
+        action: 'kick',
+        text: 'тимкил',
+        items: [{ server_id: 'srv-1', player: '019e2000-0000-7000-8000-0000000000aa' }],
       });
       await waitFor(() =>
         expect(screen.queryByRole('heading', { name: 'Кикнуть игрока' })).not.toBeInTheDocument(),
@@ -690,7 +691,7 @@ describe('LivePlayers — быстрые действия над игроком'
 
       await waitFor(() => expect(bulkPosts(fetchMock)).toHaveLength(1));
       const body = JSON.parse(String(bulkPosts(fetchMock)[0]?.[1]?.body));
-      expect(body).toMatchObject({ action_type: 'ban', ban_length: '1h' });
+      expect(body).toMatchObject({ action: 'ban', duration_minutes: 60 });
     },
     TEST_TIMEOUT_MS,
   );
@@ -699,13 +700,17 @@ describe('LivePlayers — быстрые действия над игроком'
     'keeps the dialog open and explains why a target was not affected',
     async () => {
       stubRosterFetch({
-        applied: 0,
+        succeeded: 0,
         failed: 1,
-        results: [
+        items: [
           {
-            player_id: '019e2000-0000-7000-8000-0000000000aa',
-            status: 'failed',
-            error: 'target_offline',
+            index: 0,
+            ok: false,
+            status: 504,
+            code: 'timeout',
+            message: 'timeout',
+            action_id: null,
+            ban_id: null,
           },
         ],
       });
@@ -718,7 +723,7 @@ describe('LivePlayers — быстрые действия над игроком'
         fireEvent.click(screen.getByRole('button', { name: 'Предупредить' }));
       });
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Игрок не в сети');
+      expect(await screen.findByRole('alert')).toHaveTextContent('Сервер не ответил вовремя');
       expect(screen.getByRole('heading', { name: 'Предупредить игрока' })).toBeInTheDocument();
     },
     TEST_TIMEOUT_MS,
@@ -821,7 +826,9 @@ describe('LivePlayers — устойчивость к ответам API', () =>
   it(
     'shows a Russian message for a request-level 403 instead of the machine code',
     async () => {
-      await submitWarn(new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 }));
+      await submitWarn(
+        new Response(JSON.stringify({ code: 'forbidden', message: 'forbidden' }), { status: 403 }),
+      );
       const alert = await screen.findByRole('alert');
       expect(alert).toHaveTextContent('Недостаточно прав');
       expect(alert).not.toHaveTextContent('forbidden');
