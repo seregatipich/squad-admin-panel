@@ -238,7 +238,8 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         href: '/settings/groups',
         labelKey: 'nav.groups',
         hintKey: 'nav.hint.groups',
-        permission: 'role:view',
+        // GET /roles needs roles:read (roles/routes.rs:43); changes need roles:manage, checked by the page.
+        permission: 'roles:read',
       },
       {
         href: '/settings/tokens',

@@ -13,6 +13,7 @@ const ALL_PERMISSIONS = [
   'whitelist:view',
   'integration:manage',
   'matches:read',
+  'roles:read',
 ];
 
 function stubMe(permissions: string[]) {
