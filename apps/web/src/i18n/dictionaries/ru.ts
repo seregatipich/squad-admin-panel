@@ -106,7 +106,6 @@ export const ru = {
   'nav.hint.banSources': 'внешние списки',
   'nav.hint.remoteLists': 'админы и баны по ссылке',
   'nav.hint.seasons': 'периоды статистики',
-  'nav.hint.messageTemplates': 'ответы админов',
   'nav.hint.alerts': 'пороги и каналы',
   'nav.hint.automation': 'правила и триггеры',
   'nav.hint.discord': 'вебхуки и роли',
