@@ -14,6 +14,8 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   '/servers/*/monitoring',
   '/servers/*/schedule',
   '/clans',
+  // Player profiles (zone of Dev B): their links lead here until the profile routes exist.
+  '/all-players/*',
   '/logs',
   '/users',
   '/settings/account',
@@ -38,6 +40,7 @@ function matchesPrefix(path: string, prefix: string): boolean {
   const [head = '', tail = ''] = prefix.split('*');
   if (!path.startsWith(head)) return false;
   const rest = path.slice(head.length);
+  if (tail === '') return rest !== '';
   const slash = rest.indexOf('/');
   if (slash <= 0) return false;
   const after = rest.slice(slash);
