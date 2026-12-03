@@ -18,6 +18,6 @@ export function AuthorLink({
       {text}
     </Link>
   ) : (
-    <>{text}</>
+    text
   );
 }
