@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef } from 'react';
 import { BreadcrumbItem, BreadcrumbSeparator } from '@/components/shadcn/breadcrumb';
 import { Button } from '@/components/shadcn/button';
 import {
@@ -17,7 +16,6 @@ import {
 import { CheckIcon, ChevronDownIcon, PlusIcon } from '@/components/ui/icons';
 import { t } from '@/i18n/translate';
 import { serverIdFromLocation } from '@/lib/shell-trail';
-import { useLiveSubscription } from '@/lib/use-live-bus';
 import { useApiResource } from '@/lib/use-polled-resource';
 
 interface ServerChip {
@@ -27,11 +25,10 @@ interface ServerChip {
 }
 
 /**
- * Quiet period before a live status event refetches the list, so a burst
- * (a restart walks through several states; a bulk delete emits one event per
- * server) costs one `GET /api/v1/servers` instead of one per event.
+ * How often the list is re-read while the bar is shown and the tab is visible. The backend has no
+ * account-wide status channel (`GET /ws` channel `servers` needs one `server_id`), so statuses are polled.
  */
-const REFRESH_DEBOUNCE_MS = 500;
+const SERVERS_POLL_MS = 5000;
 
 const NO_SERVERS: ServerChip[] = [];
 
@@ -62,10 +59,9 @@ function Slash() {
  * It sits in the shell header on `/servers/:id/...`. Trigger and menu show only the
  * name (and status dot); player counts live on server pages, not here.
  *
- * Live updates are cheap on purpose, because the switcher is mounted in the
- * shared layout of every page: events are ignored where it is hidden, and
- * `server.status`/`server.deleted` refetch once per burst, with each new
- * request aborting the previous one so an older response never lands last.
+ * Polling is cheap on purpose, because the switcher is mounted in the
+ * shared layout of every page: nothing is fetched where it is hidden or while
+ * the tab is hidden, and a tick never overlaps a request still in flight.
  *
  * `lead` / `trail` draw the slashes around the crumb. When the list is still
  * empty but crumbs sit on both sides, the leading slash stays so the trail
@@ -94,35 +90,14 @@ export function ServerBar({
   const serverId = serverIdFromLocation(pathname, search);
   const inContext = serverId !== null;
 
-  const inContextRef = useRef(inContext);
-  inContextRef.current = inContext;
   // Outside the pages where the bar is shown the list is neither fetched nor kept.
+  // A failed refresh keeps the last known list: dropping it would hide the
+  // whole switcher until some later poll succeeds.
   const serversRead = useApiResource<{ items?: ServerChip[] }>(
     inContext ? '/api/v1/servers' : null,
+    { intervalMs: SERVERS_POLL_MS },
   );
-  // A failed refresh keeps the last known list: dropping it would hide the
-  // whole switcher until some later event happened to refetch.
-  const { refresh } = serversRead;
   const servers = serversRead.data?.items ?? NO_SERVERS;
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const scheduleRefresh = useCallback(() => {
-    if (!inContextRef.current) return;
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      debounceRef.current = null;
-      void refresh();
-    }, REFRESH_DEBOUNCE_MS);
-  }, [refresh]);
-
-  useEffect(
-    () => () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    },
-    [],
-  );
-  useLiveSubscription('server.status', scheduleRefresh);
-  useLiveSubscription('server.deleted', scheduleRefresh);
 
   // Nothing to switch between, or nothing to switch on. A slash still separates
   // the crumbs that sit on either side of the missing switcher.

@@ -7,8 +7,8 @@ import {
   type EventFilters,
   eventActor,
   eventKey,
-  eventsBatchAffectsList,
   eventsQuery,
+  eventsWindowIsLive,
   hasActiveFilters,
   kindLabel,
   PLAYER_QUERY_MAX_LENGTH,
@@ -153,53 +153,20 @@ describe('rows', () => {
   });
 });
 
-describe('eventsBatchAffectsList', () => {
-  const batch = (server_id: string | null, kinds: string[]) => ({ server_id, kinds });
+describe('eventsWindowIsLive', () => {
   const now = new Date('2026-12-03T12:00:00');
 
-  it('refreshes the default list for any server', () => {
-    expect(
-      eventsBatchAffectsList(batch(A, ['PLAYER_DIED']), defaultFilters(), undefined, now),
-    ).toBe(true);
+  it('polls the default window', () => {
+    expect(eventsWindowIsLive(defaultFilters(), now)).toBe(true);
   });
 
-  it('on a server page or with a server filter, reacts only to that server', () => {
-    expect(eventsBatchAffectsList(batch(B, []), defaultFilters(), A, now)).toBe(false);
-    expect(eventsBatchAffectsList(batch(B, []), filters({ servers: [A] }), undefined, now)).toBe(
-      false,
-    );
-    expect(eventsBatchAffectsList(batch(A, []), filters({ servers: [A] }), undefined, now)).toBe(
-      true,
-    );
-  });
-
-  it('skips batches whose types the list filters out and windows that already ended', () => {
+  it('skips windows that already ended', () => {
+    expect(eventsWindowIsLive(filters({ preset: 'yesterday' }), now)).toBe(false);
     expect(
-      eventsBatchAffectsList(
-        batch(A, ['CHAT_MESSAGE']),
-        filters({ kinds: ['PLAYER_DIED'] }),
-        undefined,
-        now,
-      ),
+      eventsWindowIsLive(filters({ preset: 'custom', from: '2026-11-01', to: '2026-11-02' }), now),
     ).toBe(false);
     expect(
-      eventsBatchAffectsList(batch(A, []), filters({ preset: 'yesterday' }), undefined, now),
-    ).toBe(false);
-    expect(
-      eventsBatchAffectsList(
-        batch(A, []),
-        filters({ preset: 'custom', from: '2026-11-01', to: '2026-11-02' }),
-        undefined,
-        now,
-      ),
-    ).toBe(false);
-    expect(
-      eventsBatchAffectsList(
-        batch(A, []),
-        filters({ preset: 'custom', from: '2026-12-01', to: '2026-12-03' }),
-        undefined,
-        now,
-      ),
+      eventsWindowIsLive(filters({ preset: 'custom', from: '2026-12-01', to: '2026-12-03' }), now),
     ).toBe(true);
   });
 });
