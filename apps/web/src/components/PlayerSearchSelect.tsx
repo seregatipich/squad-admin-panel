@@ -1,11 +1,13 @@
 'use client';
 
-import type { PlayerSearchResponse } from '@squad/shared-types';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Skeleton, TextInput } from '@/components/ui';
-import { apiFetch } from '@/lib/api';
+import { listPlayers, playerLabel } from '@/lib/data/players';
+
+const SUGGESTION_LIMIT = 8;
 
 export interface PickedPlayer {
+  /** `players.id` as a string. */
   id: string;
   canonical_name: string;
 }
@@ -51,13 +53,14 @@ export function PlayerSearchSelect({
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const data = await apiFetch<PlayerSearchResponse>(
-          `/api/v1/players/search?q=${encodeURIComponent(needle)}`,
+        // `GET /players?q=` (nickname, SteamID64 or EOS ID), one short page of suggestions.
+        const page = await listPlayers(
+          { q: needle, limit: SUGGESTION_LIMIT },
           { signal: controller.signal },
         );
         if (!cancelled) {
           setResults(
-            data.items.map((item) => ({ id: item.id, canonical_name: item.canonical_name })),
+            page.items.map((item) => ({ id: String(item.id), canonical_name: playerLabel(item) })),
           );
           setActiveIndex(0);
           setOpen(true);
