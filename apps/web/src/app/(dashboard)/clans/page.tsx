@@ -41,7 +41,7 @@ import { useCursorList } from '@/lib/use-cursor-list';
 import { fromDateTimeInput, priorityBadge, sourceLabel } from './clan-model';
 
 /** Rows per `GET /clans` page. */
-export const CLANS_PAGE_LIMIT = 100;
+const CLANS_PAGE_LIMIT = 100;
 
 type SourceFilter = '' | ClanSource;
 
