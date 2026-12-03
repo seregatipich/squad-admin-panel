@@ -1,93 +1,99 @@
 import type { CSSProperties } from 'react';
-import { isArrayOf, isFiniteNumber, isNullableString, isRecord } from '@/lib/json-guards';
+import type { PlayerId } from '@/lib/ids';
+import { isArrayOf, isFiniteNumber, isRecord } from '@/lib/json-guards';
 
 import {
   buildWeekGrid,
   DAY_MS,
   fmtDuration,
-  HOUR_MS,
   type PresenceSession,
   utcDayKey,
   WEEK_DAYS,
 } from '../presence';
 
-/** A single player's session as returned by `/compare-online` (same shape as `PresenceSession`). */
-export type CompareSession = PresenceSession;
-
-interface ComparePlayer {
-  id: string;
-  canonical_name: string;
-  steam_id64: string | null;
-}
-
-interface CompareOverlapInterval {
+/** `OnlineInterval` (`players/types.rs:617`): a session clipped to the period. */
+export interface OnlineInterval {
+  server_id: string;
   from: string;
   to: string;
 }
 
+/** `PlayerOnline`: one compared player's minutes and sessions, oldest first. */
+export interface PlayerOnline {
+  player_id: PlayerId;
+  minutes: number;
+  intervals: OnlineInterval[];
+}
+
+/** `OnlineOverlap`: a time when at least two compared players were on one server. */
+export interface OnlineOverlap {
+  server_id: string;
+  from: string;
+  to: string;
+  players: PlayerId[];
+}
+
+/** `CompareOnline` — the body of `GET /players/compare-online`. */
 export interface CompareOnlineResponse {
-  window: { from: string; to: string };
-  players: [ComparePlayer, ComparePlayer];
-  sessions: { a: CompareSession[]; b: CompareSession[] };
-  overlap: {
-    total_seconds: number;
-    concurrent_count: number;
-    intervals: CompareOverlapInterval[];
-  };
+  from: string;
+  to: string;
+  /** In the requested order: this player first, the second one next. */
+  players: PlayerOnline[];
+  overlaps: OnlineOverlap[];
 }
 
-function isComparePlayer(value: unknown): value is ComparePlayer {
+/** `GET /players/compare-online?players=a,b&from&to` (2–10 players, at most 31 days). */
+export function compareOnlinePath(a: PlayerId, b: PlayerId, from: string, to: string): string {
+  const params = new URLSearchParams({ players: `${a},${b}`, from, to });
+  return `/api/v1/players/compare-online?${params.toString()}`;
+}
+
+function isInterval(value: unknown): value is OnlineInterval {
   return (
     isRecord(value) &&
-    typeof value.id === 'string' &&
-    typeof value.canonical_name === 'string' &&
-    isNullableString(value.steam_id64)
+    typeof value.server_id === 'string' &&
+    typeof value.from === 'string' &&
+    typeof value.to === 'string'
   );
 }
 
-function isCompareSession(value: unknown): value is CompareSession {
+function isPlayerOnline(value: unknown): value is PlayerOnline {
   return (
     isRecord(value) &&
-    typeof value.id === 'string' &&
-    typeof value.mode === 'string' &&
-    typeof value.connected_at === 'string' &&
-    isNullableString(value.disconnected_at)
+    isFiniteNumber(value.player_id) &&
+    isFiniteNumber(value.minutes) &&
+    isArrayOf(value.intervals, isInterval)
   );
 }
 
-function isOverlapInterval(value: unknown): value is CompareOverlapInterval {
-  return isRecord(value) && typeof value.from === 'string' && typeof value.to === 'string';
+function isOverlap(value: unknown): value is OnlineOverlap {
+  return isInterval(value) && isArrayOf((value as { players?: unknown }).players, isFiniteNumber);
 }
 
 /**
- * Validates a decoded `/compare-online` body; `null` on shape mismatch so the view reports an
- * error instead of crashing.
+ * Validates a decoded `/players/compare-online` body; `null` on shape mismatch so the view
+ * reports an error instead of crashing.
  */
 export function parseCompareOnlineResponse(json: unknown): CompareOnlineResponse | null {
   if (!isRecord(json)) return null;
-  const { window, players, sessions, overlap } = json;
-  if (!isRecord(window) || typeof window.from !== 'string' || typeof window.to !== 'string') {
-    return null;
-  }
-  if (!Array.isArray(players) || players.length !== 2 || !players.every(isComparePlayer)) {
-    return null;
-  }
-  if (
-    !isRecord(sessions) ||
-    !isArrayOf(sessions.a, isCompareSession) ||
-    !isArrayOf(sessions.b, isCompareSession)
-  ) {
-    return null;
-  }
-  if (
-    !isRecord(overlap) ||
-    !isFiniteNumber(overlap.total_seconds) ||
-    !isFiniteNumber(overlap.concurrent_count) ||
-    !isArrayOf(overlap.intervals, isOverlapInterval)
-  ) {
-    return null;
-  }
+  const { from, to, players, overlaps } = json;
+  if (typeof from !== 'string' || typeof to !== 'string') return null;
+  if (!isArrayOf(players, isPlayerOnline) || players.length < 2) return null;
+  if (!isArrayOf(overlaps, isOverlap)) return null;
   return json as unknown as CompareOnlineResponse;
+}
+
+/** Backend intervals as week-grid sessions (`buildWeekGrid` reads only the times). */
+export function intervalsAsSessions(intervals: readonly OnlineInterval[]): PresenceSession[] {
+  return intervals.map((interval, index) => ({
+    id: String(index),
+    server_id: interval.server_id,
+    server_name: null,
+    server_slug: null,
+    mode: 'online',
+    connected_at: interval.from,
+    disconnected_at: interval.to,
+  }));
 }
 
 /** One 1-hour cell of the co-presence week grid. */
@@ -107,92 +113,38 @@ export interface CompareWeekGrid {
   cells: CompareCell[][];
 }
 
-interface RawInterval {
-  startMs: number;
-  endMs: number;
-}
-
-/** Clamps sessions to `[rangeStart, rangeEnd)`, treating an open session as running until `nowMs`. */
-function clampToRange(
-  sessions: readonly CompareSession[],
-  rangeStart: number,
-  rangeEnd: number,
-  nowMs: number,
-): RawInterval[] {
-  const clamped: RawInterval[] = [];
-  for (const session of sessions) {
-    const rawStart = Date.parse(session.connected_at);
-    const rawEnd = session.disconnected_at ? Date.parse(session.disconnected_at) : nowMs;
-    if (!Number.isFinite(rawStart) || !Number.isFinite(rawEnd)) continue;
-    const startMs = Math.max(rawStart, rangeStart);
-    const endMs = Math.min(rawEnd, rangeEnd);
-    if (endMs > startMs) clamped.push({ startMs, endMs });
-  }
-  return clamped;
-}
-
-/** Merges overlapping/touching intervals into the smallest disjoint set, sorted by start time. */
-function mergeIntervals(intervals: readonly RawInterval[]): RawInterval[] {
-  if (intervals.length === 0) return [];
-  const sorted = [...intervals].sort((a, b) => a.startMs - b.startMs);
-  const merged: RawInterval[] = [];
-  for (const current of sorted) {
-    const last = merged.at(-1);
-    if (last && current.startMs <= last.endMs) {
-      last.endMs = Math.max(last.endMs, current.endMs);
-    } else {
-      merged.push({ ...current });
-    }
-  }
-  return merged;
-}
-
-/** Total seconds the two (already merged, disjoint) interval lists overlap. Touching endpoints do not count. */
-function overlapSecondsBetween(a: readonly RawInterval[], b: readonly RawInterval[]): number {
-  let total = 0;
-  let i = 0;
-  let j = 0;
-  for (let left = a[i], right = b[j]; left && right; left = a[i], right = b[j]) {
-    const start = Math.max(left.startMs, right.startMs);
-    const end = Math.min(left.endMs, right.endMs);
-    if (start < end) total += (end - start) / 1000;
-    if (left.endMs < right.endMs) i++;
-    else j++;
-  }
-  return total;
-}
-
 /**
- * Builds the 7x24 co-presence week grid by overlaying both players' sessions. Reuses
- * {@link buildWeekGrid} per player, then computes per-cell overlap with a local interval
- * intersection (duplicated from `apps/api/src/lib/compare-online.ts`; web cannot import API code).
+ * Builds the 7x24 co-presence week grid: each player's online seconds per hour from their
+ * intervals, and the shared seconds from the backend's `overlaps` (no client-side intersection).
  */
 export function buildCompareWeekGrid(
-  sessionsA: readonly CompareSession[],
-  sessionsB: readonly CompareSession[],
+  data: Pick<CompareOnlineResponse, 'players' | 'overlaps'>,
   weekStartMs: number,
-  nowMs: number,
 ): CompareWeekGrid {
-  const gridA = buildWeekGrid([...sessionsA], weekStartMs, nowMs);
-  const gridB = buildWeekGrid([...sessionsB], weekStartMs, nowMs);
-
+  const [a, b] = data.players;
+  const nowMs = weekStartMs + WEEK_DAYS * DAY_MS;
+  const gridA = buildWeekGrid(intervalsAsSessions(a?.intervals ?? []), weekStartMs, nowMs);
+  const gridB = buildWeekGrid(intervalsAsSessions(b?.intervals ?? []), weekStartMs, nowMs);
+  const gridBoth = buildWeekGrid(intervalsAsSessions(data.overlaps), weekStartMs, nowMs);
   const cells: CompareCell[][] = gridA.days.map((_, dayIndex) =>
-    Array.from({ length: 24 }, (_, hour) => {
-      const cellStart = weekStartMs + dayIndex * DAY_MS + hour * HOUR_MS;
-      const cellEnd = cellStart + HOUR_MS;
-      const aIntervals = mergeIntervals(clampToRange(sessionsA, cellStart, cellEnd, nowMs));
-      const bIntervals = mergeIntervals(clampToRange(sessionsB, cellStart, cellEnd, nowMs));
-      return {
-        dayIndex,
-        hour,
-        aSeconds: gridA.cells[dayIndex]?.[hour]?.total_seconds ?? 0,
-        bSeconds: gridB.cells[dayIndex]?.[hour]?.total_seconds ?? 0,
-        overlapSeconds: overlapSecondsBetween(aIntervals, bIntervals),
-      };
-    }),
+    Array.from({ length: 24 }, (_, hour) => ({
+      dayIndex,
+      hour,
+      aSeconds: gridA.cells[dayIndex]?.[hour]?.total_seconds ?? 0,
+      bSeconds: gridB.cells[dayIndex]?.[hour]?.total_seconds ?? 0,
+      overlapSeconds: gridBoth.cells[dayIndex]?.[hour]?.total_seconds ?? 0,
+    })),
   );
-
   return { days: gridA.days, cells };
+}
+
+/** Seconds of the backend's overlaps (they do not intersect each other for one server pair). */
+export function overlapTotalSeconds(overlaps: readonly OnlineOverlap[]): number {
+  return overlaps.reduce(
+    (total, overlap) =>
+      total + Math.max(0, (Date.parse(overlap.to) - Date.parse(overlap.from)) / 1000),
+    0,
+  );
 }
 
 const PLAYER_A_HEX = '#6c8fa3'; // steel
@@ -246,9 +198,9 @@ export function cellTitle(cell: CompareCell, dayKey: string): string {
   return `${dayKey} ${hourLabel} — ${parts.join(' · ')}`;
 }
 
-/** «Совместный онлайн за период: Xч Yм · одновременных заходов: N» summary line. */
-export function summaryLabel(totalSeconds: number, concurrentCount: number): string {
-  return `Совместный онлайн за период: ${fmtDuration(totalSeconds)} · одновременных заходов: ${concurrentCount}`;
+/** «Совместный онлайн за период: Xч Yм · совпадений: N» summary line. */
+export function summaryLabel(totalSeconds: number, overlapCount: number): string {
+  return `Совместный онлайн за период: ${fmtDuration(totalSeconds)} · совпадений: ${overlapCount}`;
 }
 
 /** Day-key of the Monday..Sunday(-equivalent) week ending `endDay`, one week earlier. */

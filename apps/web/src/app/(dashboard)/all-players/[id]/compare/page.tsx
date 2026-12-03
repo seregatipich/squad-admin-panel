@@ -4,7 +4,7 @@ import { use } from 'react';
 
 import { InlineBanner, PageContainer, PageHeader } from '@/components/ui';
 import { useDetailCrumb } from '@/lib/detail-crumb';
-import { isUuid } from '@/lib/uuid';
+import { parsePlayerId } from '@/lib/ids';
 import { CompareOnlineView } from './CompareOnlineView';
 
 export default function ComparePlayerOnlinePage({
@@ -14,20 +14,18 @@ export default function ComparePlayerOnlinePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ other?: string | string[] }>;
 }) {
-  const { id: playerId } = use(params);
+  const { id: rawId } = use(params);
   const { other } = use(searchParams);
-  const requestedOther = Array.isArray(other) ? other[0] : other;
-  // Both ids end up in API paths; a decoded route value that is not a UUID
-  // could steer the request elsewhere (#472), so it is never used.
+  const playerId = parsePlayerId(rawId);
+  const requestedOther = parsePlayerId((Array.isArray(other) ? other[0] : other) ?? '');
+  // Both ids end up in an API query; anything but a positive `players.id` is never used.
   const initialOther =
-    requestedOther && isUuid(requestedOther) && requestedOther !== playerId
-      ? requestedOther
-      : undefined;
+    requestedOther !== null && requestedOther !== playerId ? requestedOther : undefined;
 
   // Крошка «Игроки / Сравнение» вместо одной «Игроки» (§2.C).
-  useDetailCrumb(`/all-players/${playerId}/compare`, 'Сравнение');
+  useDetailCrumb(`/all-players/${rawId}/compare`, 'Сравнение');
 
-  if (!isUuid(playerId)) {
+  if (playerId === null) {
     return (
       <PageContainer width="wide">
         <PageHeader
