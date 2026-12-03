@@ -12,6 +12,7 @@ import {
 import { ApiError } from '@/lib/api';
 import { describeApiError } from '@/lib/api-error-text';
 import { type BulkItemResult, type BulkResponse, bulkModerate } from '@/lib/data/moderation';
+import { backendErrorText } from '@/lib/error-texts';
 import {
   BAN_LENGTHS,
   BanLengthField,
@@ -38,7 +39,7 @@ const ACTION_LABEL: Record<BulkActionType, string> = {
 
 /**
  * Russian texts for `BulkItemResult.code` of `POST /moderation/bulk`, shared with the live-roster
- * quick-moderation dialog. An unknown code falls back to the backend `message`.
+ * quick-moderation dialog. An unknown code falls back to the shared text of `lib/error-texts`.
  */
 export const TARGET_ERROR_LABEL: Record<string, string> = {
   not_found: 'Игрок не найден',
@@ -50,9 +51,9 @@ export const TARGET_ERROR_LABEL: Record<string, string> = {
   invalid_args: 'Некорректный запрос',
 };
 
-/** One failed item, in Russian. */
-export function bulkItemError(item: Pick<BulkItemResult, 'code' | 'message'>): string {
-  return TARGET_ERROR_LABEL[item.code ?? ''] ?? item.message ?? item.code ?? 'Не удалось применить';
+/** One failed item, in Russian: the backend's English `message` is never shown. */
+export function bulkItemError(item: Pick<BulkItemResult, 'code'>): string {
+  return TARGET_ERROR_LABEL[item.code ?? ''] ?? backendErrorText(item.code);
 }
 
 /** Russian texts for the request-level error codes of `POST /moderation/bulk`. */

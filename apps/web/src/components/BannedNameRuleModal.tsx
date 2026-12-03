@@ -20,7 +20,8 @@ import {
   Select,
   TextInput,
 } from '@/components/ui';
-import { ApiError, apiFetch } from '@/lib/api';
+import { apiFetch } from '@/lib/api';
+import { describeMutationError } from '@/lib/mutation-error';
 
 /** A `NameRuleView` from `GET/POST/PATCH /banned-names` (moderation/types.rs:369). */
 export interface BannedNameRule {
@@ -170,15 +171,7 @@ export function BannedNameRuleModal({
       );
       onSaved(rule);
     } catch (submitError) {
-      if (submitError instanceof ApiError) {
-        setError(
-          submitError.errorCode() ??
-            submitError.errorBody()?.message ??
-            `HTTP ${submitError.status}`,
-        );
-      } else {
-        setError((submitError as Error).message);
-      }
+      setError(describeMutationError(submitError).message);
     } finally {
       setSubmitting(false);
     }

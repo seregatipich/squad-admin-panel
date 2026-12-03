@@ -104,13 +104,30 @@ describe('QuickModerationDialog → POST /moderation/bulk', () => {
     expect(triggerPermach).not.toHaveBeenCalled();
   });
 
-  it('falls back to the backend message for an unknown code', async () => {
+  it('shows a generic Russian text, not the backend message, for an unknown code', async () => {
     stubFetch(() =>
       answer({ ...okItem, ok: false, status: 409, code: 'odd', message: 'Odd thing' }),
     );
     renderDialog('warn');
     submit(/^предупредить$/i);
-    expect(await screen.findByText('Odd thing')).toBeTruthy();
+    expect(await screen.findByText('Не удалось выполнить действие. Повторите позже.')).toBeTruthy();
+    expect(screen.queryByText('Odd thing')).toBeNull();
+  });
+
+  it('translates the rank refusal of an item', async () => {
+    stubFetch(() =>
+      answer({
+        ...okItem,
+        ok: false,
+        status: 403,
+        code: 'insufficient_rank',
+        message: 'target has an equal or higher rank',
+      }),
+    );
+    renderDialog('kick');
+    submit(/^кик$/i);
+    expect(await screen.findByText(/равным или более высоким рангом/)).toBeTruthy();
+    expect(screen.queryByText(/target has/)).toBeNull();
   });
 
   it('reports a malformed answer', async () => {
