@@ -18,7 +18,6 @@ import { describeKnownError } from '@/lib/api-error-text';
 import { describeLoadError } from '@/lib/load-error';
 import { usePolledResource } from '@/lib/use-polled-resource';
 import { fmtDuration, utcDayKey, weekStartMsForEndDay } from '../presence';
-import { SteamFriendCheck } from '../SteamFriendCheck';
 import {
   buildCompareWeekGrid,
   cellStyle,
@@ -163,7 +162,6 @@ export function CompareOnlineView({
             <span className="min-w-0 truncate" title={other.canonical_name}>
               <Badge>{other.canonical_name}</Badge>
             </span>
-            <SteamFriendCheck key={other.id} playerId={playerId} otherPlayerId={other.id} />
             <IconButton
               size="sm"
               icon={<CloseIcon />}
