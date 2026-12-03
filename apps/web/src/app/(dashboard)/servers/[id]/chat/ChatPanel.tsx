@@ -132,7 +132,6 @@ export const ChatPanel = memo(function ChatPanel({
       >
         <ChatComposer
           serverId={serverId}
-          serverName={serverName}
           canChat={canChat}
           fieldId={broadcastFieldId(serverId)}
           largeText={variant === 'stream'}

@@ -386,7 +386,6 @@ export const LivePlayers = memo(function LivePlayers({
       {quickOpened ? (
         <QuickModerationDialog
           serverId={serverId}
-          {...(serverName ? { serverName } : {})}
           request={quick}
           permissions={modPermissions}
           onClose={() => setQuick(null)}

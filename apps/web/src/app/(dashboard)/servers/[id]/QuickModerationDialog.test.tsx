@@ -19,19 +19,11 @@ afterEach(() => {
 const TARGET = { playerId: 'p-1', name: 'ProCheater' };
 const ALL_PERMS = ['mod:warn', 'mod:kick', 'mod:ban_temp', 'mod:ban_perm'];
 
-/**
- * fetch stub: the dialog GETs message-templates on open and POSTs the bulk
- * endpoint on submit. `bulkBody` answers the POST; templates answer `[]`.
- */
+/** fetch stub: the dialog POSTs the bulk endpoint on submit; `bulkBody` answers it. */
 function stubFetch(bulkBody: unknown = { applied: 1, failed: 0, results: [] }) {
-  return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url.includes('message-templates')) {
-      return Promise.resolve(new Response('[]', { status: 200 }));
-    }
-    void init;
-    return Promise.resolve(new Response(JSON.stringify(bulkBody), { status: 200 }));
-  });
+  return vi.fn((_input: RequestInfo | URL, _init?: RequestInit) =>
+    Promise.resolve(new Response(JSON.stringify(bulkBody), { status: 200 })),
+  );
 }
 
 function renderDialog(action: 'warn' | 'kick' | 'ban' = 'ban', banSubject?: 'nick') {
@@ -144,10 +136,7 @@ describe('QuickModerationDialog ban subject', () => {
 describe('QuickModerationDialog — несколько видов бана', () => {
   function stubBulkSequence(...answers: Array<() => Response>) {
     const queue = [...answers];
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      if (String(input).includes('message-templates')) {
-        return Promise.resolve(new Response('[]', { status: 200 }));
-      }
+    const fetchMock = vi.fn((_input: RequestInfo | URL) => {
       const next = queue.shift();
       if (!next) throw new Error('unexpected extra bulk POST');
       return Promise.resolve(next());
@@ -212,10 +201,7 @@ describe('QuickModerationDialog — несколько видов бана', () 
       () => Promise.reject(new TypeError('Failed to fetch')),
       () => Promise.resolve(appliedBody()),
     ];
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      if (String(input).includes('message-templates')) {
-        return Promise.resolve(new Response('[]', { status: 200 }));
-      }
+    const fetchMock = vi.fn((_input: RequestInfo | URL) => {
       return (queue.shift() as () => Promise<Response>)();
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -264,95 +250,6 @@ describe('QuickModerationDialog — несколько видов бана', () 
   });
 });
 
-describe('QuickModerationDialog layout and templates', () => {
-  const TEMPLATE = {
-    id: 't-1',
-    title: 'Правила',
-    body: '{player}, правила сервера {server}: без читов',
-    category: 'warn',
-    locale: 'ru',
-    sort_order: 0,
-    is_enabled: true,
-    created_by: null,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
-  };
-
-  function stubTemplates(...templates: Array<typeof TEMPLATE>) {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() =>
-        Promise.resolve(
-          new Response(JSON.stringify(templates.length > 0 ? templates : [TEMPLATE]), {
-            status: 200,
-          }),
-        ),
-      ),
-    );
-  }
-
-  function renderWithServerName(serverName: string | undefined) {
-    return render(
-      <QuickModerationDialog
-        serverId="srv-1"
-        {...(serverName ? { serverName } : {})}
-        request={{ action: 'warn', target: TARGET }}
-        permissions={ALL_PERMS}
-        onClose={() => {}}
-        onApplied={() => {}}
-      />,
-    );
-  }
-
-  it('puts the reason field before the template list', async () => {
-    stubTemplates();
-    renderWithServerName('Deadline Training');
-    const templates = await screen.findByRole('list', { name: /шаблоны сообщений/i });
-    const reason = screen.getByLabelText(/причина/i);
-    expect(
-      reason.compareDocumentPosition(templates) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-  });
-
-  it('fills {player} and {server} from the target and the server name when a template is picked', async () => {
-    stubTemplates();
-    renderWithServerName('Deadline Training');
-    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
-    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toBe(
-      'ProCheater, правила сервера Deadline Training: без читов',
-    );
-  });
-
-  it('puts a multi-line template into the reason as one line, which AdminKick and AdminBan require', async () => {
-    stubTemplates({ ...TEMPLATE, body: '{player}, правила сервера:\r\n  без читов\nбез багов' });
-    renderWithServerName('Deadline Training');
-    fireEvent.click(await screen.findByRole('button', { name: /правила/i }));
-    expect((screen.getByLabelText(/причина/i) as HTMLTextAreaElement).value).toBe(
-      'ProCheater, правила сервера: без читов без багов',
-    );
-  });
-
-  it('does not offer a {server} template when the server name is unknown', async () => {
-    stubTemplates();
-    renderWithServerName(undefined);
-    await screen.findByLabelText(/причина/i);
-    expect(await screen.findByText(/ни один из шаблонов не подходит/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /правила/i })).not.toBeInTheDocument();
-  });
-
-  it('opens the ban form wide and keeps warn and kick compact', async () => {
-    stubTemplates();
-    const ban = renderDialog('ban');
-    await screen.findByLabelText(subjectLabel('eos'));
-    expect(ban.container.querySelector('dialog')?.className).toContain('max-w-[860px]');
-    cleanup();
-
-    const warn = renderDialog('warn');
-    await screen.findByLabelText(/причина/i);
-    expect(warn.container.querySelector('dialog')?.className).toContain('max-w-[420px]');
-  });
-});
-
 describe('QuickModerationDialog permach effect', () => {
   const appliedRow = { player_id: 'p-1', status: 'applied' };
   const failedRow = { player_id: 'p-1', status: 'failed', error: 'target_offline' };
@@ -363,10 +260,7 @@ describe('QuickModerationDialog permach effect', () => {
     const queue = [...answers];
     vi.stubGlobal(
       'fetch',
-      vi.fn((input: RequestInfo | URL) => {
-        if (String(input).includes('message-templates')) {
-          return Promise.resolve(new Response('[]', { status: 200 }));
-        }
+      vi.fn((_input: RequestInfo | URL) => {
         const next = queue.shift();
         if (!next) throw new Error('unexpected extra bulk POST');
         return Promise.resolve(next());
@@ -400,7 +294,7 @@ describe('QuickModerationDialog permach effect', () => {
   it('fires once, not once per subject, when EOS and Steam are both applied', async () => {
     stubBulk(answer(appliedRow), answer(appliedRow));
     await banWith(['eos', 'steam'], 'Навсегда');
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(triggerPermach).toHaveBeenCalledTimes(1);
   });
 
@@ -421,7 +315,7 @@ describe('QuickModerationDialog permach effect', () => {
   it('does not fire for a temporary ban', async () => {
     stubBulk(answer(appliedRow));
     await banWith(['eos'], '7 дней');
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(triggerPermach).not.toHaveBeenCalled();
   });
 
@@ -448,7 +342,7 @@ describe('QuickModerationDialog permach effect', () => {
   it('does not fire for rule subjects (nick, IP) even with the permanent length picked', async () => {
     stubBulk(answer(appliedRow), answer(appliedRow));
     await banWith(['nick', 'ip'], 'Навсегда');
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(triggerPermach).not.toHaveBeenCalled();
   });
 
@@ -474,7 +368,7 @@ describe('QuickModerationDialog permach effect', () => {
       fireEvent.click(
         screen.getByRole('button', { name: action === 'warn' ? /^предупредить$/i : /^кик$/i }),
       );
-      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
       cleanup();
     }
     expect(triggerPermach).not.toHaveBeenCalled();

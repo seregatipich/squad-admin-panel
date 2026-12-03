@@ -5,34 +5,6 @@ import { SquadMessageModal, type SquadMessageTarget } from './SquadMessageModal'
 
 const TEST_TIMEOUT_MS = 15_000;
 
-const TEMPLATES = [
-  {
-    id: 't1',
-    title: 'Тимчат-варн',
-    body: '{player}, соблюдай тимчат!',
-    category: 'warn',
-    locale: 'ru',
-    sort_order: 0,
-    is_enabled: true,
-    created_by: null,
-    created_at: '2026-01-01T00:00:00.000Z',
-    updated_at: '2026-01-01T00:00:00.000Z',
-  },
-];
-
-const SERVER_TEMPLATE = {
-  id: 't2',
-  title: 'Правила сервера',
-  body: '{player}, правила сервера {server}: без читов',
-  category: 'warn',
-  locale: 'ru',
-  sort_order: 1,
-  is_enabled: true,
-  created_by: null,
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
-};
-
 const TARGET: SquadMessageTarget = {
   serverId: 'srv-1',
   serverName: 'Server One',
@@ -42,16 +14,9 @@ const TARGET: SquadMessageTarget = {
   leaderName: 'SquadLeaderNick',
 };
 
-function mockFetch(
-  overrides: { message?: () => Promise<Response>; templates?: typeof TEMPLATES } = {},
-) {
-  return vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+function mockFetch(overrides: { message?: () => Promise<Response> } = {}) {
+  return vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
-    if (url.endsWith('/api/v1/message-templates') && (!init || init.method === undefined)) {
-      return Promise.resolve(
-        new Response(JSON.stringify(overrides.templates ?? TEMPLATES), { status: 200 }),
-      );
-    }
     if (url.includes('/squads/2/message')) {
       return overrides.message
         ? overrides.message()
@@ -82,76 +47,6 @@ describe('SquadMessageModal', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
-
-  it(
-    'substitutes {player} with the squad leader nickname when a template is picked',
-    async () => {
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      expect(
-        screen.getByRole('dialog', { name: 'Сообщение отряду «Команда 1 · Отряд 2»' }),
-      ).toBeInTheDocument();
-      fireEvent.click(await screen.findByText('Тимчат-варн'));
-
-      const textarea = await screen.findByPlaceholderText(/текст сообщения/i);
-      expect(textarea).toHaveValue('SquadLeaderNick, соблюдай тимчат!');
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'substitutes {server} with the server display name and posts the resolved text',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ templates: [SERVER_TEMPLATE] }));
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      fireEvent.click(await screen.findByText('Правила сервера'));
-
-      const resolved = 'SquadLeaderNick, правила сервера Server One: без читов';
-      expect(await screen.findByPlaceholderText(/текст сообщения/i)).toHaveValue(resolved);
-
-      fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
-      fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Отправить сообщение' }));
-      await waitFor(() => {
-        const post = vi
-          .mocked(fetch)
-          .mock.calls.find(([url]) => String(url).includes('/squads/2/message'));
-        expect(JSON.parse(String(post?.[1]?.body))).toEqual({ message: resolved });
-      });
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'does not offer a {player} template when the squad has no known leader',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ templates: [...TEMPLATES, SERVER_TEMPLATE] }));
-      render(
-        <SquadMessageModal
-          target={{ ...TARGET, leaderName: null }}
-          onOpenChange={() => undefined}
-        />,
-      );
-      await screen.findByPlaceholderText(/текст сообщения/i);
-      expect(screen.queryByText('Тимчат-варн')).not.toBeInTheDocument();
-      expect(screen.queryByText('Правила сервера')).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'does not offer a {server} template when the server name is unknown',
-    async () => {
-      vi.stubGlobal('fetch', mockFetch({ templates: [...TEMPLATES, SERVER_TEMPLATE] }));
-      render(
-        <SquadMessageModal
-          target={{ ...TARGET, serverName: null }}
-          onOpenChange={() => undefined}
-        />,
-      );
-      expect(await screen.findByText('Тимчат-варн')).toBeInTheDocument();
-      expect(screen.queryByText('Правила сервера')).not.toBeInTheDocument();
-    },
-    TEST_TIMEOUT_MS,
-  );
 
   it(
     'disables send while the message is shorter than 2 characters',
@@ -271,33 +166,6 @@ describe('SquadMessageModal', () => {
       render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
       const input = await screen.findByPlaceholderText(/текст сообщения/i);
       expect(input.tagName).toBe('INPUT');
-    },
-    TEST_TIMEOUT_MS,
-  );
-
-  it(
-    'flattens a multi-line template into one line',
-    async () => {
-      vi.stubGlobal(
-        'fetch',
-        vi.fn((input: RequestInfo | URL) =>
-          String(input).endsWith('/api/v1/message-templates')
-            ? Promise.resolve(
-                new Response(
-                  JSON.stringify([
-                    { ...TEMPLATES[0], title: 'Две строки', body: 'Строка 1\nСтрока 2' },
-                  ]),
-                ),
-              )
-            : Promise.reject(new Error('unexpected fetch')),
-        ),
-      );
-      render(<SquadMessageModal target={TARGET} onOpenChange={() => undefined} />);
-      fireEvent.click(await screen.findByText('Две строки'));
-
-      expect(await screen.findByPlaceholderText(/текст сообщения/i)).toHaveValue(
-        'Строка 1 Строка 2',
-      );
     },
     TEST_TIMEOUT_MS,
   );
