@@ -4,7 +4,7 @@
  * (owned by the client/auth workstream); swapping it for the typed
  * `@squad/api-client` client later changes this file only.
  */
-import { apiFetch } from '@/lib/api';
+import { apiFetch, apiSend } from '@/lib/api';
 
 /** A path under the backend's `/api/v1` base. */
 export type ApiPath = `/${string}`;
@@ -51,6 +51,15 @@ export function sendJson<T>(
   body?: unknown,
 ): Promise<T> {
   return apiFetch<T>(apiPath(path), body === undefined ? { method } : { method, json: body });
+}
+
+/** A request whose success has no body (`204`, e.g. `DELETE /notes/{id}`). */
+export function sendEmpty(
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: ApiPath,
+  body?: unknown,
+): Promise<void> {
+  return apiSend(apiPath(path), body === undefined ? { method } : { method, json: body });
 }
 
 /** A backend `Page<T>` in the shape `useCursorList` pages with. */
