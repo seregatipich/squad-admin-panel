@@ -17,10 +17,6 @@ export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
   // Player profiles (zone of Dev B): their links lead here until the profile routes exist.
   '/all-players/*',
   '/logs',
-  // Dev B zone, not on garnison-backend yet: /suspects filters (q, sort, mark_type_ids,
-  // no_active_ban) and the Suspect shape differ; mark types are {code,title,active} with no reorder.
-  '/suspects',
-  '/settings/mark-types',
   '/users',
   '/settings/groups',
   '/settings/backup',
