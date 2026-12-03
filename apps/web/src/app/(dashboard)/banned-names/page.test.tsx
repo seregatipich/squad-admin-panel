@@ -11,7 +11,7 @@ vi.mock('@/lib/me-context', async (importOriginal) => {
   return {
     ...actual,
     useMe: () => ({
-      me: { permissions: manageRules ? ['bans:rules_manage'] : [] },
+      me: { permissions: [], can_manage_ban_sources: manageRules },
       loading: false,
       refresh: () => {},
     }),
