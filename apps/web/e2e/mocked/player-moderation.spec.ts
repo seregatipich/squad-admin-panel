@@ -44,7 +44,6 @@ async function openRoster({ page, api }: { page: Page; api: PanelApi }) {
   await api.respond('GET', `/api/v1/servers/${SERVER_ID}`, { json: serverDetail('running', 1) });
   await api.respond('GET', `/api/v1/servers/${SERVER_ID}/roster`, { json: ROSTER });
   await api.respond('GET', '/api/v1/marks/active-summary', { json: { items: [] } });
-  await api.respond('GET', '/api/v1/message-templates', { json: [] });
   await api.respond('GET', `/api/v1/players/${PLAYER_ID}/moderation-actions`, {
     json: { actions: [] },
   });

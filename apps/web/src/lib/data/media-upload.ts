@@ -1,8 +1,11 @@
 import { ApiError } from '@/lib/api';
 import { backendErrorText } from '@/lib/error-texts';
 
-/** `POST /public/media` (`features/media/routes.rs:113-120`): the file is the raw request body. */
-export const PUBLIC_MEDIA_PATH = '/api/v1/public/media';
+/**
+ * `POST /public/media` (`features/media/routes.rs:113-120`): the file is the raw request body. The method sits
+ * next to the path because the api-contract scanner reads it from there (the upload goes through `XMLHttpRequest`).
+ */
+export const PUBLIC_UPLOAD = { path: '/api/v1/public/media', method: 'POST' } as const;
 
 /** Header of the one-time token (`features/media/service.rs:46`, `UPLOAD_TOKEN_HEADER`). */
 export const UPLOAD_TOKEN_HEADER = 'X-Upload-Token';
@@ -51,7 +54,7 @@ export const ACCEPTED_UPLOAD_TYPES = [
  * token never goes into the query: it is the {@link UPLOAD_TOKEN_HEADER} header.
  */
 export function publicUploadUrl(fileName: string): string {
-  return `${PUBLIC_MEDIA_PATH}?name=${encodeURIComponent(fileName)}`;
+  return `${PUBLIC_UPLOAD.path}?name=${encodeURIComponent(fileName)}`;
 }
 
 /** Texts of this screen for the status without a usable envelope (a proxy page, an empty body). */
@@ -67,7 +70,7 @@ const STATUS_TEXTS: Readonly<Record<number, string>> = {
  * spent, so the uploader is not told about a missing permission.
  */
 export function publicUploadErrorMessage(status: number, responseText: string): string {
-  const code = new ApiError(PUBLIC_MEDIA_PATH, status, responseText).errorBody()?.code;
+  const code = new ApiError(PUBLIC_UPLOAD.path, status, responseText).errorBody()?.code;
   if (code !== undefined) return backendErrorText(code);
   return STATUS_TEXTS[status] ?? `Не удалось загрузить файл (код ${status}).`;
 }

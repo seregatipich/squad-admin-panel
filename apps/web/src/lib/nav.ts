@@ -95,12 +95,6 @@ const RAW_NAV_GROUPS: RawNavGroup[] = [
         hintKey: 'nav.hint.servers',
         permission: 'server:view',
       },
-      {
-        href: '/servers/archive',
-        labelKey: 'nav.serversArchive',
-        hintKey: 'nav.hint.serversArchive',
-        permission: 'server:view',
-      },
     ],
   },
   {
@@ -248,12 +242,6 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         labelKey: 'nav.tokens',
         hintKey: 'nav.hint.tokens',
       },
-      {
-        href: '/settings/backup',
-        labelKey: 'nav.backup',
-        hintKey: 'nav.hint.backup',
-        permission: 'host:manage',
-      },
     ],
   },
   {
@@ -329,12 +317,6 @@ const RAW_SETTINGS_COLUMNS: RawNavItem[] = [
         hintKey: 'nav.hint.automation',
         // The page reads GET /api/v1/automation-rules, which needs trigger:view.
         permission: 'trigger:view',
-      },
-      {
-        href: '/settings/integrations/discord',
-        labelKey: 'nav.discord',
-        hintKey: 'nav.hint.discord',
-        permission: 'integration:manage',
       },
       {
         href: '/settings/integrations/geoip',
@@ -444,7 +426,7 @@ export function isNavHrefActive(pathname: string, href: string | undefined): boo
  * Finds the top-bar entry that owns `pathname`, so the bar can mark it active.
  *
  * Matching is longest-prefix, which is what makes nesting work: both
- * `/settings/groups` and `/settings/integrations/discord` live under the
+ * `/settings/groups` and `/settings/integrations/geoip` live under the
  * settings entry, and `/servers/01a0/monitoring` under servers — while
  * `/dashboard` does not lose to a shorter accidental prefix.
  *

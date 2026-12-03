@@ -35,7 +35,8 @@ function exportsMetadata(relativePath: string): boolean {
 
 describe('page titles', () => {
   it('finds the pages it is supposed to guard', () => {
-    expect(appFiles('page.tsx').length).toBeGreaterThan(60);
+    // 55 pages after the archive, backup, message-templates and Discord pages were deleted.
+    expect(appFiles('page.tsx').length).toBeGreaterThan(50);
   });
 
   it('gives every page its own title', () => {

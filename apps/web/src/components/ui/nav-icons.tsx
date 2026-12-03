@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react';
 import {
-  ArchiveIcon,
   BanIcon,
   BarChartIcon,
   BoltIcon,
@@ -12,8 +11,6 @@ import {
   CrosshairIcon,
   CrownIcon,
   DashboardIcon,
-  DatabaseIcon,
-  DiscordIcon,
   EyeIcon,
   FilterIcon,
   GlobeIcon,
@@ -63,7 +60,6 @@ const BY_HREF: Record<string, Entry> = {
 
   '/servers': [ServerIcon, 'indigo'],
   '/servers/new': [ServerPlusIcon, 'indigo'],
-  '/servers/archive': [ArchiveIcon, 'indigo'],
 
   '/players': [UsersIcon, 'teal'],
   '/suspects': [EyeIcon, 'teal'],
@@ -91,7 +87,6 @@ const BY_HREF: Record<string, Entry> = {
   '/settings/account': [UserIcon, 'emerald'],
   '/settings/groups': [UsersIcon, 'emerald'],
   '/settings/tokens': [KeyIcon, 'emerald'],
-  '/settings/backup': [DatabaseIcon, 'emerald'],
   '/settings/mark-types': [TagIcon, 'emerald'],
   '/settings/chat-flags': [FilterIcon, 'emerald'],
   '/settings/alt-detection': [RadarIcon, 'emerald'],
@@ -101,7 +96,6 @@ const BY_HREF: Record<string, Entry> = {
   '/settings/seasons': [LayersIcon, 'emerald'],
   '/settings/alerts': [WarningIcon, 'emerald'],
   '/settings/automation': [BoltIcon, 'emerald'],
-  '/settings/integrations/discord': [DiscordIcon, 'emerald'],
   '/settings/integrations/geoip': [GlobeIcon, 'emerald'],
 };
 

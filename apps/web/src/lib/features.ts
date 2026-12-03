@@ -6,18 +6,17 @@
  *
  * Server sections are given as `/servers/*` + suffix: `/servers/*\/settings` hides the settings
  * tab of every server.
+ *
+ * The list is empty: every section either calls routes the backend has or was deleted
+ * (`/servers/archive`, `/settings/backup`, `/settings/message-templates` and the Discord settings had
+ * none, `/upload` was adapted to `POST /public/media`). The mechanism stays for the next unfinished section.
  */
-export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [
-  '/servers/archive',
-  '/settings/backup',
-  '/settings/message-templates',
-  '/settings/integrations/discord',
-];
+export const HIDDEN_ROUTE_PREFIXES: readonly string[] = [];
 
 /** Path of the placeholder a hidden section's URL shows. */
 export const SOON_PATH = '/soon';
 
-function matchesPrefix(path: string, prefix: string): boolean {
+export function matchesPrefix(path: string, prefix: string): boolean {
   if (!prefix.includes('*')) return path === prefix || path.startsWith(`${prefix}/`);
   const [head = '', tail = ''] = prefix.split('*');
   if (!path.startsWith(head)) return false;

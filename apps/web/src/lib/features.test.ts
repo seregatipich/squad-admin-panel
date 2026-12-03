@@ -1,22 +1,39 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 let isRouteHidden: typeof import('./features').isRouteHidden;
+let matchesPrefix: typeof import('./features').matchesPrefix;
+let HIDDEN_ROUTE_PREFIXES: typeof import('./features').HIDDEN_ROUTE_PREFIXES;
 let nav: typeof import('./nav');
 
 beforeAll(async () => {
   vi.stubEnv('SAP_SHOW_ALL_SECTIONS', '');
   vi.resetModules();
-  ({ isRouteHidden } = await import('./features'));
+  ({ isRouteHidden, matchesPrefix, HIDDEN_ROUTE_PREFIXES } = await import('./features'));
   nav = await import('./nav');
 });
 
 describe('isRouteHidden', () => {
-  it('hides a section and the pages under it, not its neighbours', () => {
-    expect(isRouteHidden('/settings/backup')).toBe(true);
-    expect(isRouteHidden('/settings/backup/42?tab=x')).toBe(true);
-    expect(isRouteHidden('/settings/backupx')).toBe(false);
-    expect(isRouteHidden('/servers')).toBe(false);
-    expect(isRouteHidden('/dashboard')).toBe(false);
+  it('hides nothing: the list is empty and the deleted sections have no page left', () => {
+    expect(HIDDEN_ROUTE_PREFIXES).toEqual([]);
+    for (const path of [
+      '/settings/backup',
+      '/settings/message-templates',
+      '/settings/integrations/discord',
+      '/dashboard',
+      '/servers',
+    ]) {
+      expect(isRouteHidden(path)).toBe(false);
+    }
+  });
+
+  it('matches a prefix and the pages under it, not its neighbours', () => {
+    expect(matchesPrefix('/settings/backup', '/settings/backup')).toBe(true);
+    expect(matchesPrefix('/settings/backup/42', '/settings/backup')).toBe(true);
+    expect(matchesPrefix('/settings/backupx', '/settings/backup')).toBe(false);
+    expect(matchesPrefix('/servers/01a2/settings', '/servers/*/settings')).toBe(true);
+    expect(matchesPrefix('/servers/01a2/settings/x', '/servers/*/settings')).toBe(true);
+    expect(matchesPrefix('/servers/01a2', '/servers/*/settings')).toBe(false);
+    expect(matchesPrefix('/servers/new', '/servers/new')).toBe(true);
   });
 
   it('matches server sections of any server id', () => {
