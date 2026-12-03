@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiError } from '@/test-support';
 import { classifyLoadFailure } from './access';
 import { listChat } from './chat';
-import { listEvents } from './events';
+import { exportEvents, listEvents } from './events';
 import {
   clearPlayerNames,
   listPlayers,
@@ -68,6 +68,35 @@ describe('request shapes', () => {
       '/api/v1/chat?server_id=s1&player_id=1002&q=%D0%B3%D0%B3&flagged=true&from=F&to=T',
       '/api/v1/events?player_id=1002&types=PLAYER_DIED%2CCHAT_MESSAGE&limit=100',
     ]);
+  });
+});
+
+describe('exportEvents', () => {
+  it('asks GET /events for NDJSON without paging and returns the body as a Blob', async () => {
+    const calls: Array<{ url: string; accept: string | null }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push({
+          url: String(input),
+          accept: new Headers(init?.headers).get('accept'),
+        });
+        return Promise.resolve(
+          new Response('{"id":1}\n{"id":2}\n', {
+            headers: { 'content-type': 'application/x-ndjson' },
+          }),
+        );
+      }),
+    );
+    const blob = await exportEvents({ serverId: 's1', types: ['PLAYER_DIED'], playerId: 7 });
+    expect(calls).toEqual([
+      {
+        url: '/api/v1/events?server_id=s1&player_id=7&types=PLAYER_DIED',
+        accept: 'application/x-ndjson',
+      },
+    ]);
+    expect(await blob.text()).toBe('{"id":1}\n{"id":2}\n');
+    expect(blob.type).toBe('application/x-ndjson');
   });
 });
 
