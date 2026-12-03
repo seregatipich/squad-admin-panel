@@ -1,8 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DossierSection } from '@/components/DossierSection';
 import { LoadMoreFooter } from '@/components/ListControls';
-import { RecentMatchesSection } from '@/components/RecentMatchesSection';
 import { ListCard, ResponsiveList } from '@/components/templates';
 import {
   AlertDialog,
@@ -16,7 +14,6 @@ import {
   InlineBanner,
   PageContainer,
   PageHeader,
-  SegmentedControl,
   Skeleton,
   SkeletonTable,
   Table,
@@ -33,13 +30,7 @@ import { describeLoadError } from '@/lib/load-error';
 import { useMe } from '@/lib/me-context';
 import { useLatestRequest } from '@/lib/use-latest-request';
 import { useLiveSubscription } from '@/lib/use-live-bus';
-import { AccountIdentity } from './AccountIdentity';
-import {
-  type AccountNames,
-  describeDevice,
-  formatPermissionCount,
-  formatRelative,
-} from './helpers';
+import { describeDevice, formatPermissionCount, formatRelative } from './helpers';
 
 type SessionRevokedEvent = Extract<LiveEvent, { type: 'session.revoked' }>;
 
@@ -57,15 +48,11 @@ interface ActiveSession {
 /** Какую сессию оператор попросил завершить: одну конкретную или все сразу. */
 type PendingRevoke = { kind: 'one'; id: string } | { kind: 'all' };
 
-type AccountTab = 'stats' | 'profile';
-
 const SESSIONS_PAGE = 20;
 
 export default function AccountSettings() {
-  const [tab, setTab] = useState<AccountTab>('stats');
   const [permsOpen, setPermsOpen] = useState(false);
   const { me } = useMe();
-  const [names, setNames] = useState<AccountNames | null>(null);
   const [sessions, setSessions] = useState<ActiveSession[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   // Список уже загружен целиком; показываем его порциями, текущая сессия всегда первой (§1.3).
@@ -77,33 +64,13 @@ export default function AccountSettings() {
   // Растёт при каждой мутации списка сессий; loadSessions отбрасывает ответ, если ревизия сменилась.
   const sessionsRevisionRef = useRef(0);
   // Какой запрос упал последним: «Повторить» повторяет именно его.
-  const lastFailedRef = useRef<'profile' | 'sessions' | null>(null);
+  const lastFailedRef = useRef<'sessions' | null>(null);
 
   const onSessionRevoked = useCallback((event: SessionRevokedEvent) => {
     // Редирект своей вкладки делает <ForcedLogout /> в layout; здесь только убираем строку.
     setSessions((prev) => prev.filter((s) => s.id !== event.data.session_id));
   }, []);
   useLiveSubscription('session.revoked', onSessionRevoked);
-
-  // История ников не меняется в пределах визита: грузится один раз.
-  const startProfileRequest = useLatestRequest();
-  const loadProfile = useCallback(async () => {
-    const request = startProfileRequest();
-    try {
-      const loaded = await apiFetch<AccountNames>('/api/v1/me/names', request);
-      if (request.signal.aborted) return;
-      setNames(loaded);
-      // Снимается только ошибка ЭТОГО же запроса; «Сессия завершена» опрос не стирает.
-      if (lastFailedRef.current === 'profile') {
-        lastFailedRef.current = null;
-        setMsg((prev) => (prev?.kind === 'err' ? null : prev));
-      }
-    } catch (e) {
-      if (request.signal.aborted) return;
-      lastFailedRef.current = 'profile';
-      setMsg({ kind: 'err', text: describeLoadError(e) });
-    }
-  }, [startProfileRequest]);
 
   const startSessionsRequest = useLatestRequest();
   const loadSessions = useCallback(async () => {
@@ -127,14 +94,12 @@ export default function AccountSettings() {
   }, [startSessionsRequest]);
 
   const retry = useCallback(() => {
-    if (lastFailedRef.current === 'sessions') void loadSessions();
-    else void loadProfile();
-  }, [loadProfile, loadSessions]);
+    void loadSessions();
+  }, [loadSessions]);
 
   useEffect(() => {
-    void loadProfile();
     void loadSessions();
-  }, [loadProfile, loadSessions]);
+  }, [loadSessions]);
 
   useEffect(() => {
     const t = setInterval(() => {
@@ -193,7 +158,7 @@ export default function AccountSettings() {
         {/* Ник стоит в `actions`, у правого края строки заголовка: слева на этой
           странице всего одно слово, и оператор, у которого открыто несколько
           панелей, по нему не поймёт, под каким аккаунтом смотрит. */}
-        <PageHeader title="Аккаунт" actions={<AccountIdentity names={names} />} />
+        <PageHeader title="Аккаунт" />
 
         {msg ? (
           <InlineBanner
@@ -212,35 +177,10 @@ export default function AccountSettings() {
           />
         ) : null}
 
-        {/* §2.G: две вкладки вместо простыни. Статистика — первая и открыта
-          по умолчанию намеренно: SteamID64 и число ключей оператор смотрит раз
-          в жизни, а свои цифры — постоянно. Обе панели смонтированы (запросы
-          прежние), неактивная скрыта. */}
-        <SegmentedControl
-          ariaLabel="Разделы аккаунта"
-          value={tab}
-          onChange={(value) => setTab(value as AccountTab)}
-          items={[
-            { value: 'stats', label: 'Моя игровая статистика' },
-            { value: 'profile', label: 'Профиль и вход' },
-          ]}
-        />
-
-        {/* Блоки те же, что и на карточке игрока: маршрут досье пропускает
-          владельца сессии без `combat:view`, а «Последние матчи» и так открыты
-          любому, у кого есть доступ в панель. */}
-        {me === null ? null : (
-          <div hidden={tab !== 'stats'} className="space-y-4">
-            <DossierSection
-              playerId={me.player_id}
-              title="Игровая статистика"
-              serverFilter={false}
-            />
-            <RecentMatchesSection playerId={me.player_id} />
-          </div>
-        )}
-
-        <div hidden={tab !== 'profile'} className="space-y-4">
+        {/* «Моя игровая статистика» (досье, последние матчи) и история ников
+          (`/me/names`) сняты: их маршрутов нет в garnison-backend. Вернутся
+          вместе с профилем игрока на `/players/{id}/dossier` и `/matches`. */}
+        <div className="space-y-4">
           {me === null ? (
             <Skeleton variant="card" count={2} label="Загрузка профиля" />
           ) : (
