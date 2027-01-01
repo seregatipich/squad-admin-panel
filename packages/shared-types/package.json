@@ -54,10 +54,10 @@
     "clean": "rm -rf dist .cache .turbo"
   },
   "dependencies": {
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "typescript": "^5.7.2",
-    "vitest": "^5.0.3"
+    "vitest": "^5.1.2"
   }
 }
